@@ -1,5 +1,5 @@
 <template>
-  <div class="card p-4">
+  <div class="dashboard-panel">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ !enableRankingView || activeView === 'model_distribution'
@@ -101,13 +101,13 @@
     </div>
     <div
       v-else-if="activeView === 'model_distribution' && displayModelStats.length > 0 && chartData"
-      class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6"
+      class="distribution-layout"
     >
-      <div class="h-48 w-48 shrink-0">
+      <div class="h-40 w-40 shrink-0">
         <Doughnut :data="chartData" :options="doughnutOptions" />
       </div>
-      <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
-        <table class="w-full text-xs">
+      <div class="distribution-legend">
+        <table class="distribution-table w-full text-xs">
           <thead>
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('admin.dashboard.model') }}</th>
@@ -152,7 +152,7 @@
                   ${{ formatCost(model.cost) }}
                 </td>
               </tr>
-              <tr v-if="expandedKey === `model-${model.model}`">
+              <tr v-if="enableBreakdown && expandedKey === `model-${model.model}`">
                 <td :colspan="distributionColspan" class="p-0">
                   <UserBreakdownSubTable
                     :items="breakdownItems"
@@ -182,12 +182,12 @@
     >
       {{ t('admin.dashboard.failedToLoad') }}
     </div>
-    <div v-else-if="rankingDisplayItems.length > 0 && rankingChartData" class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
-      <div class="h-48 w-48 shrink-0">
+    <div v-else-if="rankingDisplayItems.length > 0 && rankingChartData" class="distribution-layout">
+      <div class="h-40 w-40 shrink-0">
         <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" />
       </div>
-      <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
-        <table class="w-full text-xs">
+      <div class="distribution-legend">
+        <table class="distribution-table w-full text-xs">
           <thead>
             <tr class="text-gray-500 dark:text-gray-400">
               <th class="pb-2 text-left">{{ t('admin.dashboard.spendingRankingUser') }}</th>
@@ -243,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
 import { Doughnut } from 'vue-chartjs'
@@ -299,16 +299,31 @@ const props = withDefaults(defineProps<{
   rankingError: false
 })
 
+// The breakdown API has one model predicate. It cannot combine a selected
+// requested model with a different upstream/mapping dimension.
+const enableBreakdown = computed(() => props.enableBreakdown && !props.filters?.model)
 const expandedKey = ref<string | null>(null)
 const breakdownItems = ref<UserBreakdownItem[]>([])
 const breakdownLoading = ref(false)
+let breakdownRequest = 0
+const clearBreakdown = () => {
+  breakdownRequest++
+  expandedKey.value = null
+  breakdownItems.value = []
+  breakdownLoading.value = false
+}
+watch(() => [enableBreakdown.value, props.startDate, props.endDate, props.filters, props.source], clearBreakdown, { deep: true, flush: 'sync' })
+onBeforeUnmount(clearBreakdown)
+
 
 const toggleBreakdown = async (type: string, id: string) => {
   const key = `${type}-${id}`
   if (expandedKey.value === key) {
-    expandedKey.value = null
+    clearBreakdown()
     return
   }
+  if (!enableBreakdown.value) return
+  const request = ++breakdownRequest
   expandedKey.value = key
   breakdownLoading.value = true
   breakdownItems.value = []
@@ -320,11 +335,11 @@ const toggleBreakdown = async (type: string, id: string) => {
       model: id,
       model_source: props.source,
     })
-    breakdownItems.value = res.users || []
+    if (request === breakdownRequest) breakdownItems.value = res.users || []
   } catch {
-    breakdownItems.value = []
+    if (request === breakdownRequest) breakdownItems.value = []
   } finally {
-    breakdownLoading.value = false
+    if (request === breakdownRequest) breakdownLoading.value = false
   }
 }
 

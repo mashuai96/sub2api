@@ -20,3 +20,6 @@ backend/migrations/*.sql text eol=lf
 
 # Dockerfile
 Dockerfile text eol=lf
+
+# This reviewed embedded artifact is identified by its exact SHA-256.
+backend/internal/pkg/modeltrace/data/unified_bank.json text eol=lf

@@ -2,19 +2,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import UserEditModal from '../UserEditModal.vue'
+import type { UsageViewMode, UsageViewPreferenceMode } from '@/api/usageView'
 
-const { update, updateUserAttributeValues, showSuccess, showError, auth } = vi.hoisted(() => ({
+const preference = (mode: UsageViewPreferenceMode = 'default', defaultMode: UsageViewMode = 'legacy_2_19_4') => ({
+  mode, default_mode: defaultMode, effective_mode: mode === 'default' ? defaultMode : mode
+})
+
+const { update, getUsageView, reloadUsageView, updateUserAttributeValues, showSuccess, showError, auth } = vi.hoisted(() => ({
   update: vi.fn(),
+  getUsageView: vi.fn(),
+  reloadUsageView: vi.fn(),
   updateUserAttributeValues: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
-  auth: { isSimpleMode: false, isAdmin: false }
+  auth: { isSimpleMode: false, isAdmin: false, user: { id: 1 } }
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/stores/usageView', () => ({ useUsageViewStore: () => ({ load: reloadUsageView }) }))
 
 vi.mock('@/api/admin', () => ({
   adminAPI: {
-    users: { update },
+    users: { update, getUsageView },
     userAttributes: { updateUserAttributeValues }
   }
 }))
@@ -204,5 +212,187 @@ describe('UserEditModal content moderation controls', () => {
     const observer = mountModal(1)
     await flushPromises()
     expect(observer.findComponent({ name: 'ModerationUserPanel' }).exists()).toBe(false)
+  })
+})
+
+describe('UserEditModal usage display version', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    auth.isAdmin = true
+    auth.user = { id: 1 }
+    getUsageView.mockReset().mockResolvedValue(preference())
+    update.mockReset().mockResolvedValue({})
+    updateUserAttributeValues.mockReset().mockResolvedValue({})
+    reloadUsageView.mockResolvedValue(undefined)
+  })
+
+  it('reads the edited user and saves the chosen version only when the form is submitted', async () => {
+    const wrapper = mountModal(2)
+    await flushPromises()
+    expect(getUsageView).toHaveBeenCalledWith(7)
+    await wrapper.get('input[value="latest"]').setValue(true)
+    expect(update).not.toHaveBeenCalled()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ usage_view: 'latest' }))
+    expect(reloadUsageView).not.toHaveBeenCalled()
+    expect(wrapper.emitted('success')).toBeTruthy()
+  })
+
+  it('reloads the viewer only when editing that same user', async () => {
+    const wrapper = mountModal(2, { id: 1, role: 'admin' })
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(reloadUsageView).toHaveBeenCalledTimes(1)
+  })
+
+  it('reopens with the server value after a cancelled edit', async () => {
+    const wrapper = mountModal(2)
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.setProps({ show: false })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect((wrapper.get('input[value="default"]').element as HTMLInputElement).checked).toBe(true)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('blocks save on a read failure and provides retry', async () => {
+    getUsageView.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('usageView.loadError')
+    await wrapper.get('form').trigger('submit')
+    expect(update).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="usageView.retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update.mock.calls[0][1]).not.toHaveProperty('usage_view')
+  })
+
+  it('keeps the modal open without changing the viewer when saving fails', async () => {
+    update.mockRejectedValueOnce(new Error('save failed'))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('success')).toBeFalsy()
+    expect(wrapper.emitted('close')).toBeFalsy()
+    expect(reloadUsageView).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('save failed')
+  })
+
+  it('ignores a response for a previously edited user', async () => {
+    let finish!: (value: { mode: string }) => void
+    getUsageView.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = mountModal(2)
+    const first = wrapper.props('user')!
+    await wrapper.setProps({ user: { ...first, id: 8 } })
+    await flushPromises()
+    finish(preference('latest'))
+    await flushPromises()
+    expect((wrapper.get('input[value="default"]').element as HTMLInputElement).checked).toBe(true)
+    expect(getUsageView).toHaveBeenLastCalledWith(8)
+  })
+
+  it('does not expose or submit the setting for observer editors', async () => {
+    auth.isAdmin = false
+    const wrapper = mountModal(2)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="user-usage-view"]').exists()).toBe(false)
+    expect(getUsageView).not.toHaveBeenCalled()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update.mock.calls[0][1]).not.toHaveProperty('usage_view')
+  })
+
+  it('shows default as selected even when the resolved system version is latest', async () => {
+    getUsageView.mockResolvedValueOnce(preference('default', 'latest'))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    expect(wrapper.findAll('input[name="user-usage-view"]')).toHaveLength(3)
+    expect((wrapper.get('input[value="default"]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update.mock.calls[0][1]).not.toHaveProperty('usage_view')
+  })
+
+  it.each(['legacy_2_19_4', 'latest'] as const)('can clear an explicit %s override back to default', async mode => {
+    getUsageView.mockResolvedValueOnce(preference(mode))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    expect((wrapper.get(`input[value="${mode}"]`).element as HTMLInputElement).checked).toBe(true)
+    await wrapper.get('input[value="default"]').setValue(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ usage_view: 'default' }))
+  })
+
+  it('allows pinning classic even while the system default is already classic', async () => {
+    const wrapper = mountModal(2)
+    await flushPromises()
+    await wrapper.get('input[value="legacy_2_19_4"]').setValue(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ usage_view: 'legacy_2_19_4' }))
+  })
+
+  it('does not close or submit attributes from a reopened edit while a self refresh is pending', async () => {
+    let finish!: () => void
+    reloadUsageView.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = mountModal(2, { id: 1, role: 'admin' })
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(reloadUsageView).toHaveBeenCalledTimes(1)
+    await wrapper.setProps({ show: false })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    wrapper.findComponent({ name: 'UserAttributeForm' }).vm.$emit('update:modelValue', { 1: 'new unsaved edit' })
+    finish()
+    await flushPromises()
+    expect(updateUserAttributeValues).not.toHaveBeenCalled()
+    expect(wrapper.emitted('close')).toBeFalsy()
+    expect(wrapper.emitted('success')).toBeFalsy()
+  })
+
+  it('waits for a previous save before reading a reopened preference', async () => {
+    let finish!: (value: Record<string, unknown>) => void
+    update.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    await wrapper.setProps({ show: false }); await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(getUsageView).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    getUsageView.mockResolvedValueOnce(preference('latest'))
+    finish({}); await flushPromises()
+    expect(getUsageView).toHaveBeenCalledTimes(2)
+    expect((wrapper.get('input[value="latest"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.emitted('close')).toBeFalsy()
+    await wrapper.get('input[value="default"]').setValue(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(7, expect.objectContaining({ usage_view: 'default' }))
+  })
+
+  it('rereads the committed preference after a pending save fails while reopened', async () => {
+    let fail!: (reason: Error) => void
+    update.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    const wrapper = mountModal(2)
+    await flushPromises()
+    await wrapper.get('input[value="latest"]').setValue(true)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    await wrapper.setProps({ show: false }); await wrapper.setProps({ show: true })
+    fail(new Error('offline')); await flushPromises()
+    expect(getUsageView).toHaveBeenCalledTimes(2)
+    expect((wrapper.get('input[value="default"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.emitted('close')).toBeFalsy()
   })
 })

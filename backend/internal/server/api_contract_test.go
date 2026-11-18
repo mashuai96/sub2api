@@ -233,6 +233,7 @@ func TestAPIContracts(t *testing.T) {
 					"model_mapping": null,
 					"reasoning_effort": "",
 					"allow_long_context": true,
+					"context_token_limit": 0,
 					"group_id": null,
 					"group_ids": [],
 					"status": "active",
@@ -290,6 +291,7 @@ func TestAPIContracts(t *testing.T) {
 							"model_mapping": null,
 							"reasoning_effort": "",
 							"allow_long_context": true,
+							"context_token_limit": 0,
 							"group_id": null,
 							"group_ids": [],
 							"status": "active",
@@ -383,6 +385,12 @@ func TestAPIContracts(t *testing.T) {
 						"video_price_480p": null,
 						"video_price_720p": null,
 						"video_price_1080p": null,
+						"video_pricing_mode": "",
+						"video_per_request_price_480p": null,
+						"video_per_request_price_720p": null,
+						"video_per_request_price_1080p": null,
+						"video_max_inflight_per_user": 0,
+						"video_price_rules": null,
 						"web_search_price_per_call": null,
 						"search_price_per_1k": null,
 						"audio_tts_price_per_million_chars": null,
@@ -614,6 +622,8 @@ func TestAPIContracts(t *testing.T) {
 							"cache_read_tokens": 2,
 							"cache_creation_5m_tokens": 0,
 							"cache_creation_1h_tokens": 0,
+							"cache_creation_30m_tokens": 0,
+							"cache_creation_12h_tokens": 0,
 							"input_cost": 0,
 							"output_cost": 0,
 							"cache_creation_cost": 0,
@@ -629,6 +639,10 @@ func TestAPIContracts(t *testing.T) {
 							"queue_wait_ms": null,
 							"queue_timing": null,
 							"image_count": 0,
+							"video_count": 0,
+							"video_resolution": null,
+							"video_duration_seconds": null,
+							"video_quality": null,
 							"image_size": null,
 							"image_input_size": null,
 							"image_output_size": null,
@@ -881,7 +895,7 @@ func TestAPIContracts(t *testing.T) {
 					"force_email_on_third_party_signup": false,
 					"default_concurrency": 5,
 					"default_balance": 1.25,
-					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"cline":{"daily":null,"weekly":null,"monthly":null},"command_code":{"daily":null,"weekly":null,"monthly":null},"deepseek":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"kimi":{"daily":null,"weekly":null,"monthly":null},"minimax":{"daily":null,"weekly":null,"monthly":null},"mistral":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null},"opencode_go":{"daily":null,"weekly":null,"monthly":null},"typesafe":{"daily":null,"weekly":null,"monthly":null},"zhipu":{"daily":null,"weekly":null,"monthly":null}},
+					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"cline":{"daily":null,"weekly":null,"monthly":null},"command_code":{"daily":null,"weekly":null,"monthly":null},"deepseek":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"kimi":{"daily":null,"weekly":null,"monthly":null},"minimax":{"daily":null,"weekly":null,"monthly":null},"mistral":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null},"opencode_go":{"daily":null,"weekly":null,"monthly":null},"qwen":{"daily":null,"weekly":null,"monthly":null},"typesafe":{"daily":null,"weekly":null,"monthly":null},"zhipu":{"daily":null,"weekly":null,"monthly":null}},
 					"auth_source_default_email_platform_quotas": null,
 					"auth_source_default_github_platform_quotas": null,
 					"auth_source_default_google_platform_quotas": null,
@@ -911,7 +925,7 @@ func TestAPIContracts(t *testing.T) {
 					"excel_bps_image_budget_mib": 1024,
 					"excel_bps_image_max_requests": 128,
 					"excel_bps_image_max_images": 20,
- "smart_ops_hidden_menu_items": [],
+ "smart_ops_hidden_menu_items": ["/admin/lottery","/admin/qqbot/overview","/admin/channel-operations","/admin/controlled-experiments","/admin/account-ops","/admin/token-guard","/admin/group-cache-tests","/admin/request-captures","/admin/harvest-flow"],
  "request_capture_enabled": false,
  "request_capture_quota_mib": 1024,
  "request_capture_retention_days": 7,
@@ -931,6 +945,8 @@ func TestAPIContracts(t *testing.T) {
 					"grok_default_text_model": "grok-4.6",
 					"grok_default_base_url_mode": "cli",
 					"grok_video_source_url_enabled": false,
+					"openai_400_omit_encrypted_history_enabled": false,
+					"openai_409_omit_encrypted_history_enabled": false,
 					"grok_cross_client_model_map_enabled": true,
 					"purchase_subscription_enabled": false,
 					"purchase_subscription_url": "",
@@ -1038,9 +1054,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_cancel_rate_limit_window_mode": "",
 					"payment_alipay_force_qrcode": false,
 					"payment_alipay_mobile_precreate_deep_link": false,
-					"balance_forecast_enabled": false,
-					"balance_forecast_threshold_hours": 12,
-					"balance_forecast_max_notifications": 3,
 					"balance_low_notify_enabled": false,
 					"account_quota_notify_enabled": false,
 					"account_scheduling_thresholds": {"anthropic":100,"grok":100,"openai":100},
@@ -1097,7 +1110,8 @@ func TestAPIContracts(t *testing.T) {
 					"usage_show_long_context_badge": true,
 					"usage_show_cache_rate": true,
 					"usage_show_cache_rate_to_users": false,
-					"usage_show_upstream_response_model_to_users": false
+					"usage_show_upstream_response_model_to_users": false,
+					"usage_view_default": "legacy_2_19_4"
 				}
 			}`,
 		},
@@ -1258,12 +1272,14 @@ func TestAPIContracts(t *testing.T) {
 					"grok_default_text_model": "grok-4.6",
 					"grok_default_base_url_mode": "cli",
 					"grok_video_source_url_enabled": false,
+					"openai_400_omit_encrypted_history_enabled": false,
+					"openai_409_omit_encrypted_history_enabled": false,
 					"grok_cross_client_model_map_enabled": true,
 					"purchase_subscription_enabled": false,
 					"purchase_subscription_url": "",
 					"table_default_page_size": 20,
 					"table_page_size_options": [10, 20, 50],
-					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"cline":{"daily":null,"weekly":null,"monthly":null},"command_code":{"daily":null,"weekly":null,"monthly":null},"deepseek":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"kimi":{"daily":null,"weekly":null,"monthly":null},"minimax":{"daily":null,"weekly":null,"monthly":null},"mistral":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null},"opencode_go":{"daily":null,"weekly":null,"monthly":null},"typesafe":{"daily":null,"weekly":null,"monthly":null},"zhipu":{"daily":null,"weekly":null,"monthly":null}},
+					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"cline":{"daily":null,"weekly":null,"monthly":null},"command_code":{"daily":null,"weekly":null,"monthly":null},"deepseek":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"kimi":{"daily":null,"weekly":null,"monthly":null},"minimax":{"daily":null,"weekly":null,"monthly":null},"mistral":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null},"opencode_go":{"daily":null,"weekly":null,"monthly":null},"qwen":{"daily":null,"weekly":null,"monthly":null},"typesafe":{"daily":null,"weekly":null,"monthly":null},"zhipu":{"daily":null,"weekly":null,"monthly":null}},
 					"auth_source_default_email_platform_quotas": null,
 					"auth_source_default_github_platform_quotas": null,
 					"auth_source_default_google_platform_quotas": null,
@@ -1297,7 +1313,7 @@ func TestAPIContracts(t *testing.T) {
 					"excel_bps_image_budget_mib": 1024,
 					"excel_bps_image_max_requests": 128,
 					"excel_bps_image_max_images": 20,
- "smart_ops_hidden_menu_items": [],
+ "smart_ops_hidden_menu_items": ["/admin/lottery","/admin/qqbot/overview","/admin/channel-operations","/admin/controlled-experiments","/admin/account-ops","/admin/token-guard","/admin/group-cache-tests","/admin/request-captures","/admin/harvest-flow"],
  "request_capture_enabled": false,
  "request_capture_quota_mib": 1024,
  "request_capture_retention_days": 7,
@@ -1415,9 +1431,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_cancel_rate_limit_window_mode": "",
 					"payment_alipay_force_qrcode": false,
 					"payment_alipay_mobile_precreate_deep_link": false,
-					"balance_forecast_enabled": false,
-					"balance_forecast_threshold_hours": 12,
-					"balance_forecast_max_notifications": 3,
 					"balance_low_notify_enabled": false,
 					"account_quota_notify_enabled": false,
 					"account_scheduling_thresholds": {"anthropic":100,"grok":100,"openai":100},
@@ -1510,7 +1523,8 @@ func TestAPIContracts(t *testing.T) {
 					"usage_show_long_context_badge": true,
 					"usage_show_cache_rate": true,
 					"usage_show_cache_rate_to_users": false,
-					"usage_show_upstream_response_model_to_users": false
+					"usage_show_upstream_response_model_to_users": false,
+					"usage_view_default": "legacy_2_19_4"
 				}
 			}`,
 		},
@@ -2170,6 +2184,10 @@ func (s *stubAccountRepo) ClearAntigravityQuotaScopes(ctx context.Context, id in
 }
 
 func (s *stubAccountRepo) ClearModelRateLimits(ctx context.Context, id int64) error {
+	return errors.New("not implemented")
+}
+
+func (s *stubAccountRepo) ClearModelRateLimit(ctx context.Context, id int64, scope string) error {
 	return errors.New("not implemented")
 }
 

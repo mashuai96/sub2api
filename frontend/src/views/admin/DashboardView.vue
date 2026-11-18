@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="space-y-5">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
         <LoadingSpinner />
@@ -8,9 +8,9 @@
 
       <template v-else-if="stats">
         <!-- Row 1: Core Stats -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="dashboard-metrics">
           <!-- Total API Keys -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30">
                 <Icon name="key" size="md" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
@@ -30,10 +30,10 @@
           </div>
 
           <!-- Service Accounts -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30">
-                <Icon name="server" size="md" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
+              <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+                <Icon name="server" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
               </div>
               <div>
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -55,7 +55,7 @@
           </div>
 
           <!-- Today Requests -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-green-100 p-2 dark:bg-green-900/30">
                 <Icon name="chart" size="md" class="text-green-600 dark:text-green-400" :stroke-width="2" />
@@ -75,7 +75,7 @@
           </div>
 
           <!-- New Users Today -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
                 <Icon name="userPlus" size="md" class="text-emerald-600 dark:text-emerald-400" :stroke-width="2" />
@@ -96,9 +96,9 @@
         </div>
 
         <!-- Row 2: Token Stats -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="dashboard-metrics">
           <!-- Today Tokens -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-amber-100 p-2 dark:bg-amber-900/30">
                 <Icon name="cube" size="md" class="text-amber-600 dark:text-amber-400" :stroke-width="2" />
@@ -134,10 +134,10 @@
           </div>
 
           <!-- Total Tokens -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-indigo-100 p-2 dark:bg-indigo-900/30">
-                <Icon name="database" size="md" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
+              <div class="rounded-lg bg-gray-100 p-2 dark:bg-dark-800">
+                <Icon name="database" size="md" class="text-gray-600 dark:text-dark-300" :stroke-width="2" />
               </div>
               <div>
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -169,13 +169,13 @@
             </div>
           </div>
 
-          <!-- Performance (RPM/TPM) -->
-          <div class="card p-4">
+          <!-- Performance and current account concurrency -->
+          <div>
             <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-violet-100 p-2 dark:bg-violet-900/30">
-                <Icon name="bolt" size="md" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
+              <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+                <Icon name="bolt" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
               </div>
-              <div class="flex-1">
+              <div class="min-w-0 flex-1">
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
                   {{ t('admin.dashboard.performance') }}
                 </p>
@@ -185,18 +185,34 @@
                   </p>
                   <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
                 </div>
-                <div class="flex items-baseline gap-2">
-                  <p class="text-sm font-semibold text-violet-600 dark:text-violet-400">
-                    {{ formatTokens(stats.tpm) }}
-                  </p>
-                  <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
-                </div>
               </div>
+            </div>
+            <div
+              class="mt-1 flex items-baseline gap-1.5 overflow-x-auto whitespace-nowrap"
+              data-testid="account-concurrency"
+              :title="t('admin.dashboard.accountConcurrencyHint')"
+            >
+              <span class="shrink-0 text-sm font-semibold text-violet-600 dark:text-violet-400">
+                {{ accountConcurrency === null ? '—' : formatNumber(accountConcurrency) }}
+              </span>
+              <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+                {{ t('admin.dashboard.accountConcurrency') }}
+              </span>
+              <NewFeatureBadge
+                :notice-id="NEW_FEATURE_NOTICES.dashboardAccountConcurrency"
+                :user-id="authStore.user?.id"
+                compact
+              />
+              <span class="shrink-0 text-xs text-gray-400 dark:text-gray-500">/</span>
+              <span class="shrink-0 text-sm font-semibold text-violet-600 dark:text-violet-400">
+                {{ formatTokens(stats.tpm) }}
+              </span>
+              <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">TPM</span>
             </div>
           </div>
 
           <!-- Avg Response Time -->
-          <div class="card p-4">
+          <div>
             <div class="flex items-center gap-3">
               <div class="rounded-lg bg-rose-100 p-2 dark:bg-rose-900/30">
                 <Icon name="clock" size="md" class="text-rose-600 dark:text-rose-400" :stroke-width="2" />
@@ -217,7 +233,7 @@
         </div>
 
         <!-- Quick Actions -->
-        <div class="card p-4">
+        <div class="dashboard-toolbar">
           <div class="mb-3 flex items-center justify-between">
             <h2 class="text-sm font-semibold text-gray-900 dark:text-white">
               {{ t('admin.dashboard.quickActions') }}
@@ -267,7 +283,7 @@
         <!-- Charts Section -->
         <div class="space-y-6">
           <!-- Date Range Filter -->
-          <div class="card p-4">
+          <div class="dashboard-toolbar">
             <div class="flex flex-wrap items-center gap-4">
               <div class="flex items-center gap-2">
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300"
@@ -299,7 +315,7 @@
           </div>
 
           <!-- Charts Grid -->
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div class="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
             <ModelDistributionChart
               :model-stats="modelStats"
               :enable-ranking-view="true"
@@ -318,7 +334,7 @@
           </div>
 
           <!-- User Usage Trend (Full Width) -->
-          <div class="card p-4">
+          <div class="dashboard-panel">
             <div class="mb-4 flex items-center justify-between gap-3">
               <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.dashboard.recentUsage') }} (Top 12)</h3>
               <div class="flex gap-1" role="group" :aria-label="t('admin.dashboard.recentUsage')">
@@ -353,6 +369,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
+import { useChartColors } from '@/composables/useChartColors'
+import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
 import { adminAPI } from '@/api/admin'
@@ -365,6 +383,8 @@ import type {
 } from '@/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
+import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
 import Icon from '@/components/icons/Icon.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import Select from '@/components/common/Select.vue'
@@ -396,9 +416,12 @@ ChartJS.register(
 )
 
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const router = useRouter()
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const stats = ref<DashboardStats | null>(null)
+const accountConcurrency = ref<number | null>(null)
+let accountConcurrencyLoadSeq = 0
 const loading = ref(false)
 const chartsLoading = ref(false)
 const userTrendLoading = ref(false)
@@ -441,16 +464,7 @@ const granularityOptions = computed(() => [
   { value: 'hour', label: t('admin.dashboard.hour') }
 ])
 
-// Dark mode detection
-const isDarkMode = computed(() => {
-  return document.documentElement.classList.contains('dark')
-})
-
-// Chart colors
-const chartColors = computed(() => ({
-  text: isDarkMode.value ? '#e5e7eb' : '#374151',
-  grid: isDarkMode.value ? '#374151' : '#e5e7eb'
-}))
+const chartColors = useChartColors()
 
 // Line chart options (for user trend chart)
 const lineOptions = computed(() => ({
@@ -750,6 +764,18 @@ const loadUserSpendingRanking = async () => {
   }
 }
 
+const loadAccountConcurrency = async () => {
+  const currentSeq = ++accountConcurrencyLoadSeq
+  accountConcurrency.value = null
+  try {
+    const { current_concurrency: count } = await adminAPI.accounts.getConcurrencySummary()
+    if (currentSeq !== accountConcurrencyLoadSeq) return
+    accountConcurrency.value = Number.isSafeInteger(count) && count >= 0 ? count : null
+  } catch {
+    if (currentSeq === accountConcurrencyLoadSeq) accountConcurrency.value = null
+  }
+}
+
 const loadDashboardStats = async () => {
   if (appliedPreset.value === 'last24Hours') {
     const range = getLast24HoursRangeDates()
@@ -759,6 +785,7 @@ const loadDashboardStats = async () => {
 
   await Promise.all([
     loadDashboardSnapshot(true),
+    loadAccountConcurrency(),
     loadUsersTrend(),
     loadUserSpendingRanking()
   ])

@@ -23,9 +23,10 @@ import (
 )
 
 type Account struct {
-	AuthConnectionID       string
-	AuthConnectionRevision int64
-	InitialAdmissionPlan   *ScheduledTestPlan `json:"-"`
+	InitialAPIKeyDisposition *OAuthAPIKeyDispositionConfig `json:"-"`
+	AuthConnectionID         string
+	AuthConnectionRevision   int64
+	InitialAdmissionPlan     *ScheduledTestPlan `json:"-"`
 	// InitialQualityPlan is internal create-only state, never imported or exported.
 	InitialQualityPlan      *ScheduledTestPlan `json:"-"`
 	ID                      int64
@@ -58,6 +59,8 @@ type Account struct {
 
 	Schedulable       bool
 	PerformancePaused bool
+	// Set only on redacted scheduler metadata; full credentials are checked after hydration.
+	VideoGenerationReady *bool `json:"video_generation_ready,omitempty"`
 
 	RateLimitedAt    *time.Time
 	RateLimitResetAt *time.Time
@@ -86,6 +89,7 @@ type Account struct {
 	modelMappingCacheRawLen         int
 	modelMappingCacheRawSig         uint64
 	modelMappingCacheRuntimeVersion uint64
+	modelMappingCacheMode           string
 	// modelMappingCacheShared 为 true 时缓存来自只读共享母本（见 PrepareSharedSnapshot），
 	// 指针、长度与运行时版本匹配即直接复用预解析结果，不计算签名。
 	modelMappingCacheShared bool
@@ -108,6 +112,7 @@ const (
 	OpenAIEndpointCapabilityEmbeddings      OpenAIEndpointCapability = "embeddings"
 	OpenAIEndpointCapabilityAlphaSearch     OpenAIEndpointCapability = "alpha_search"
 	OpenAIEndpointCapabilityLive            OpenAIEndpointCapability = "live"
+	OpenAIEndpointCapabilityVideoGeneration OpenAIEndpointCapability = "video_generation"
 	// OpenAIEndpointCapabilityGrokMediaGeneration keeps image/video generation
 	// away from Grok accounts that are explicitly disabled or whose billing
 	// entitlement probe was forbidden. Video status lookups intentionally do not
@@ -162,6 +167,16 @@ const (
 	TempUnschedScopeModel   = "model"
 )
 
+// 临时不可调度规则在 accounts.credentials.temp_unschedulable_rules 中的流触发时机。
+// 缺省（空字符串）保持历史行为，见 TempUnschedulableRule.StreamTiming。
+const (
+	// TempUnschedStreamBefore 只匹配流开始前的 HTTP 错误，不处理流已经开始后的失败。
+	TempUnschedStreamBefore = "before_stream"
+	// TempUnschedStreamAfter 同时匹配流开始前的 HTTP 错误和流开始后的失败
+	// （包括 OpenAI 中途 502 / 通用 upstream_error，且规则 error_code 为 502 时）。
+	TempUnschedStreamAfter = "after_stream"
+)
+
 type TempUnschedulableRule struct {
 	ErrorCode       int      `json:"error_code"`
 	Keywords        []string `json:"keywords"`
@@ -170,6 +185,34 @@ type TempUnschedulableRule struct {
 	// Scope 决定命中后的隔离粒度：account 暂停整个账号，model 只冷却本次请求的模型。
 	// 为空时模型已知且非 401 走模型级，否则账号级。
 	Scope string `json:"scope,omitempty"`
+	// StreamTiming 是 credentials JSON 键 stream_timing。
+	//   "" / 省略：兼容旧规则。流开始前的 HTTP 错误可匹配；流中途仅 401、凭据类 403、
+	//     429、容量降载 503、529 可匹配。中途 502 / 通用 upstream_error 不匹配。
+	//   "before_stream"：仅流开始前的 HTTP 错误。
+	//   "after_stream"：流开始前和流开始后都可以，包括中途 502。
+	StreamTiming string `json:"stream_timing,omitempty"`
+	// TriggerCount 是 credentials JSON 键 trigger_count：错误计数窗口内需要多少次匹配才冷却。
+	// 省略或小于 1 按 1 处理（第一次匹配即触发，与旧行为一致）。
+	TriggerCount int `json:"trigger_count,omitempty"`
+	// TriggerWindow 是 credentials JSON 键 trigger_window_minutes：从第一次匹配起累计次数的时间窗口。
+	// 与 duration_minutes（冷却触发后暂停调度多久）相互独立。省略或小于 1 按 1 分钟处理，不借用 duration_minutes。
+	TriggerWindow int `json:"trigger_window_minutes,omitempty"`
+}
+
+// NormalizedTriggerCount 返回至少为 1 的触发次数。
+func (r TempUnschedulableRule) NormalizedTriggerCount() int {
+	if r.TriggerCount < 1 {
+		return 1
+	}
+	return r.TriggerCount
+}
+
+// TriggerWindowMinutes 返回错误计数窗口（分钟），至少 1 分钟。
+func (r TempUnschedulableRule) TriggerWindowMinutes() int {
+	if r.TriggerWindow < 1 {
+		return 1
+	}
+	return r.TriggerWindow
 }
 
 func (a *Account) IsActive() bool {
@@ -537,6 +580,9 @@ func (a *Account) GetTempUnschedulableRules() []TempUnschedulableRule {
 			DurationMinutes: parseTempUnschedInt(entry["duration_minutes"]),
 			Description:     parseTempUnschedString(entry["description"]),
 			Scope:           normalizeTempUnschedScope(entry["scope"]),
+			StreamTiming:    normalizeTempUnschedStreamTiming(entry["stream_timing"]),
+			TriggerCount:    parseTempUnschedInt(entry["trigger_count"]),
+			TriggerWindow:   parseTempUnschedInt(entry["trigger_window_minutes"]),
 		}
 
 		if rule.ErrorCode <= 0 || rule.DurationMinutes <= 0 || len(rule.Keywords) == 0 {
@@ -556,6 +602,19 @@ func normalizeTempUnschedScope(raw any) string {
 		return TempUnschedScopeAccount
 	case TempUnschedScopeModel:
 		return TempUnschedScopeModel
+	default:
+		return ""
+	}
+}
+
+// normalizeTempUnschedStreamTiming 只认 before_stream / after_stream。
+// 缺省和无法识别的值都视为旧规则（空字符串），以保留历史中途匹配行为。
+func normalizeTempUnschedStreamTiming(raw any) string {
+	switch strings.ToLower(strings.TrimSpace(parseTempUnschedString(raw))) {
+	case TempUnschedStreamBefore:
+		return TempUnschedStreamBefore
+	case TempUnschedStreamAfter:
+		return TempUnschedStreamAfter
 	default:
 		return ""
 	}
@@ -686,6 +745,7 @@ func (a *Account) GetModelMapping() map[string]string {
 	rawMapping, _ := a.Credentials["model_mapping"].(map[string]any)
 	rawPtr := mapPtr(rawMapping)
 	rawLen := len(rawMapping)
+	mode := a.GetCredential(OpenAIModelMappingModeKey)
 	rawSig := uint64(0)
 	rawSigReady := false
 
@@ -693,6 +753,7 @@ func (a *Account) GetModelMapping() map[string]string {
 		a.modelMappingCacheCredentialsPtr == credentialsPtr &&
 		a.modelMappingCacheRawPtr == rawPtr &&
 		a.modelMappingCacheRawLen == rawLen &&
+		a.modelMappingCacheMode == mode &&
 		a.modelMappingCacheRuntimeVersion == runtimeVersion {
 		if a.modelMappingCacheShared {
 			return a.modelMappingCache
@@ -725,6 +786,7 @@ func (a *Account) GetModelMapping() map[string]string {
 	a.modelMappingCacheRawLen = rawLen
 	a.modelMappingCacheRawSig = rawSig
 	a.modelMappingCacheRuntimeVersion = runtimeVersion
+	a.modelMappingCacheMode = mode
 	a.modelMappingCacheShared = false
 	return mapping
 }
@@ -741,6 +803,11 @@ func (a *Account) PrepareSharedSnapshot() {
 	}
 	a.GetModelMapping()
 	a.modelMappingCacheShared = true
+}
+
+// SharedSnapshotCurrent 报告账号是否为 PrepareSharedSnapshot 处理过的母本，且其预解析结果对应当前的运行时模型映射版本。
+func (a *Account) SharedSnapshotCurrent() bool {
+	return a != nil && a.modelMappingCacheShared && a.modelMappingCacheRuntimeVersion == xai.RuntimeModelMappingVersion()
 }
 
 func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]string {
@@ -776,6 +843,11 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 		}
 	}
 	if len(result) > 0 {
+		// An explicit OAuth whitelist is the native model boundary. Provider
+		// defaults must not silently reintroduce models removed by an edit.
+		if a.Type == AccountTypeOAuth && a.GetCredential(OpenAIModelMappingModeKey) == "whitelist" {
+			return result
+		}
 		if a.Platform == domain.PlatformAntigravity {
 			ensureAntigravityDefaultPassthroughs(result, antigravityDefaultPassthroughModels)
 			applyAntigravityGemini31ProAliases(result)
@@ -984,12 +1056,16 @@ func mappingHasWildcardForModel(mapping map[string]string, model string) bool {
 // operator-controlled switch for Grok image/edit/video generation, so an
 // eligible Grok account may inherit only the built-in, known media aliases
 // without widening its chat allowlist or accepting arbitrary model names.
+// Explicit OAuth whitelist mode also limits media to its declared mappings.
 //
 // billing_unobserved remains a candidate here because the scheduler must be
 // able to select the account and let the request path perform its authoritative
 // media eligibility probe before forwarding.
 func (a *Account) resolveGrokMediaFallbackModel(requestedModel string) (string, bool) {
 	if a == nil || !a.IsGrok() {
+		return "", false
+	}
+	if a.Type == AccountTypeOAuth && a.GetCredential(OpenAIModelMappingModeKey) == "whitelist" && len(asAnyModelMapping(a.Credentials["model_mapping"])) > 0 {
 		return "", false
 	}
 
@@ -1101,7 +1177,13 @@ func (a *Account) isModelMappingSupported(requestedModel string) bool {
 	// credentials 里常残留旧的非空 model_mapping，若不在此放行，透传账号会被
 	// model_mapping 白名单错误排除出候选集，导致 no available accounts / 404（issue #4936）。
 	if a.IsOpenAIPassthroughEnabled() {
-		return true
+		if !a.IsOpenAIPassthroughModelFilterEnabled() {
+			return true
+		}
+		// Explicit opt-in filters candidates by source keys only. Forward still
+		// ignores mapping targets and preserves the passthrough request body.
+		mapping := a.GetModelMapping()
+		return len(mapping) == 0 || mappingSupportsRequestedModel(mapping, strings.TrimSpace(requestedModel))
 	}
 	mapping := a.GetModelMapping()
 	if len(mapping) == 0 {
@@ -1695,6 +1777,9 @@ func (a *Account) GetAPIProtocol() string {
 	if a == nil || !a.IsMultiProtocolAPIKey() {
 		return APIProtocolChatCompletions
 	}
+	if a.QwenSessionCacheEnabled() {
+		return APIProtocolResponses
+	}
 	switch strings.TrimSpace(a.GetCredential("api_protocol")) {
 	case APIProtocolAdaptive:
 		return APIProtocolAdaptive
@@ -2072,6 +2157,9 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	if capability == OpenAIEndpointCapabilityMiniMaxH3 {
 		return a.Platform == PlatformMiniMax && a.Type == AccountTypeAPIKey && !a.IsCodingPlan() &&
 			strings.TrimSpace(a.GetCredential("base_url")) != ""
+	}
+	if capability == OpenAIEndpointCapabilityVideoGeneration {
+		return a.SupportsVideoGeneration()
 	}
 	if capability == OpenAIEndpointCapabilitySeedance {
 		configured, _ := a.openAIEndpointCapabilitySet()
@@ -2520,6 +2608,13 @@ func (a *Account) IsCopilotSDKEnabled() bool {
 	return enabled
 }
 
+// IsOpenAIPassthroughModelFilterEnabled reports the explicit opt-in to model
+// filtering during passthrough account selection. Missing or invalid values
+// preserve the default behavior of ignoring leftover model_mapping entries.
+func (a *Account) IsOpenAIPassthroughModelFilterEnabled() bool {
+	return a.IsOpenAIPassthroughEnabled() && a.Extra["openai_passthrough_model_filter"] == true
+}
+
 // IsOpenAIResponsesWebSocketV2Enabled 返回 OpenAI 账号是否开启 Responses WebSocket v2。
 //
 // 分类型新字段：
@@ -2795,10 +2890,8 @@ const (
 // 三态：default（跟随渠道）/ enabled（强制开启）/ disabled（强制关闭）。
 // 兼容旧 bool 值：true→enabled, false→default（并记录 debug 日志）。
 func (a *Account) GetWebSearchEmulationMode() string {
-	// OpenAI API Key accounts reach this via /v1/messages; their upstreams
-	// (DeepSeek etc. over Chat Completions) have no web_search tool.
 	if a == nil || a.Type != AccountTypeAPIKey || a.Extra == nil ||
-		(a.Platform != PlatformAnthropic && a.Platform != PlatformOpenAI) {
+		!webSearchEmulationPlatformEnabled(a.Platform) {
 		return WebSearchModeDefault
 	}
 	raw := a.Extra[featureKeyWebSearchEmulation]
@@ -2820,6 +2913,17 @@ func (a *Account) GetWebSearchEmulationMode() string {
 	default:
 		return WebSearchModeDefault
 	}
+}
+
+// webSearchEmulationPlatformEnabled reports whether API key accounts of the
+// platform can set the account-level web search emulation mode. Keep it in sync
+// with WEB_SEARCH_EMULATION_PLATFORMS in frontend/src/views/admin/ChannelsView.vue.
+func webSearchEmulationPlatformEnabled(platform string) bool {
+	switch platform {
+	case PlatformAnthropic, PlatformOpenAI, PlatformZhipu, PlatformCommandCode, PlatformOpenCodeGo, PlatformMiniMax:
+		return true
+	}
+	return false
 }
 
 // IsCodexCLIOnlyEnabled 返回 OpenAI OAuth 账号是否启用"仅允许 Codex 官方客户端"。

@@ -106,6 +106,7 @@ backend/internal/web/dist/*
 
 # 后端运行时缓存数据
 backend/data/
+backend/internal/service/data/
 
 # ===================
 # 本地配置文件（包含敏感信息）
@@ -135,10 +136,13 @@ deploy/docker-compose.override.yml
 vite.config.js
 user-traffic-pending/
 docs/*
+!docs/account-platform-edit.md
+!docs/openai-totp-factor-recovery.md
 !docs/ai-ops-codex.md
 !docs/reauth-identity-validation.md
 !docs/openai-context-limit-errors.md
 !docs/openai-agent-continuation.md
+!docs/encrypted-agent-owner-policy.md
 !docs/stream-timing.md
 !docs/openai-sse-delivery.md
 !docs/user-traffic.md
@@ -151,7 +155,9 @@ docs/*
 !docs/registration-email-alias-block.md
 !docs/openai-ws-sse-acceleration.md
 !docs/openai-ultrafast-billing.md
+!docs/openai-oauth-relay-fast-billing.md
 !docs/openai-ws-mode.md
+!docs/oauth-initial-ws.md
 !docs/openai-outbound-identity.md
 !docs/openai-2fa-dual-oauth.md
 !docs/openai-siwc.md
@@ -163,6 +169,7 @@ docs/*
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md
 !docs/ASYNC_IMAGE_TASKS.md
 !docs/PRISM_BRIDGE_RESEARCH_CN.md
+!docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md
 !docs/PLUGIN_DEVELOPMENT.md
@@ -219,6 +226,7 @@ issues/
 !docs/astra-candy-beta.md
 !docs/api-key-model-policy.md
 !docs/api-key-long-context-control.md
+!docs/api-key-usage-date-range.md
 
 # PR screenshots belong in PR attachments; retain text evidence in docs/screenshots.
 !docs/screenshots/
@@ -241,4 +249,25 @@ tools/local-worker/
 !/scripts/
 /scripts/*
 !scripts/verify-usage-ui.cjs
+!scripts/verify-video-ui.cjs
+!scripts/video-local.cjs
+!scripts/verify-video-local.cjs
+!scripts/verify-video-local-recovery.cjs
+!scripts/verify-video-operations-ui.cjs
+!scripts/video-release-sandbox.cjs
+!docs/VIDEO_PROVIDER_TEMPLATES.md
 !docs/SUB_MS_BUILD.md
+!docs/RELEASE_MS44_20261118.md
+!docs/ASYNC_VIDEO_PORT.md
+!docs/VIDEO_UPGRADE_ACCEPTANCE.md
+!docs/UI_CONSOLE_COMPACT_20261110.md
+
+# Reproducible Free Fast customer-cost evidence runners.
+!/.github/scripts/
+!/.github/scripts/free-fast-customer-cost-browser.mjs
+!/.github/scripts/free-fast-cost-evidence.py
+!/.github/scripts/test_free_fast_cost_evidence.py
+/.github/scripts/__pycache__/
+
+!docs/free-ultrafast-billing.md
+!/.github/scripts/free-ultrafast-browser.mjs

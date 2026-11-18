@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
-const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, queue_wait_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, upstream_request_id, session_id, native_compaction_v2, created_at, queue_timing"
+const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, queue_wait_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, upstream_request_id, session_id, native_compaction_v2, cache_creation_30m_tokens, cache_creation_12h_tokens, created_at, queue_timing, video_quality, cache_read_billing, platform, customer_cost_details"
 
 func (r *usageLogRepository) GetByID(ctx context.Context, id int64) (log *service.UsageLog, err error) {
 	query := "SELECT " + usageLogSelectColumns + " FROM usage_logs WHERE id = $1"
@@ -99,6 +100,7 @@ type UsageLogFilters = usagestats.UsageLogFilters
 func (r *usageLogRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, filters UsageLogFilters) ([]service.UsageLog, *pagination.PaginationResult, error) {
 	conditions := make([]string, 0, 9)
 	args := make([]any, 0, 9)
+	conditions, args = appendUsageLogPlatformCondition(conditions, args, filters.Platform, "")
 
 	if filters.UserID > 0 {
 		conditions = append(conditions, fmt.Sprintf("user_id = $%d", len(args)+1))
@@ -169,7 +171,7 @@ func upstreamModelMismatchCondition(column string, mismatch bool) string {
 }
 
 func shouldUseFastUsageLogTotal(filters UsageLogFilters) bool {
-	if filters.ExactTotal {
+	if filters.ExactTotal || filters.Platform != "" {
 		return false
 	}
 	// 强选择过滤下记录集通常较小，保留精确总数。
@@ -321,7 +323,7 @@ func (r *usageLogRepository) hydrateUsageLogAssociations(ctx context.Context, lo
 			}
 		}
 	}
-	return nil
+	return r.loadVideoStorageKeys(ctx, logs)
 }
 
 type usageLogIDs struct {
@@ -438,6 +440,76 @@ func (r *usageLogRepository) loadSubscriptions(ctx context.Context, ids []int64)
 	return out, nil
 }
 
+func (r *usageLogRepository) loadVideoStorageKeys(ctx context.Context, logs []service.UsageLog) error {
+	normalizeTaskID := func(id string) string {
+		id = strings.TrimSpace(id)
+		if idx := strings.LastIndex(id, "vidtask_"); idx >= 0 {
+			return id[idx:]
+		}
+		return ""
+	}
+	taskIDs := make([]string, 0, len(logs))
+	seen := make(map[string]struct{}, len(logs))
+	for i := range logs {
+		if logs[i].VideoCount <= 0 {
+			continue
+		}
+		if id := normalizeTaskID(logs[i].RequestID); id != "" {
+			if _, dup := seen[id]; !dup {
+				seen[id] = struct{}{}
+				taskIDs = append(taskIDs, id)
+			}
+		}
+	}
+	if len(taskIDs) == 0 {
+		return nil
+	}
+	// 显式占位符而非 ANY($1) 数组绑定：不同驱动对数组参数支持不一致。
+	placeholders := make([]string, 0, len(taskIDs))
+	args := make([]any, 0, len(taskIDs))
+	for i, id := range taskIDs {
+		placeholders = append(placeholders, fmt.Sprintf("$%d", i+1))
+		args = append(args, id)
+	}
+	query := fmt.Sprintf(
+		`SELECT task_id, COALESCE(storage_key,''), user_id, api_key_id FROM video_tasks WHERE status='succeeded' AND storage_deleted_at IS NULL AND task_id IN (%s)`,
+		strings.Join(placeholders, ","))
+	rows, err := r.sql.QueryContext(ctx, query, args...)
+	if err != nil {
+		// 视频地址属于增强信息，查询失败不阻塞用量列表。
+		slog.Warn("usage video storage keys query failed", "err", err)
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	type storedOutput struct {
+		key              string
+		userID, apiKeyID int64
+	}
+	keyByTask := make(map[string]storedOutput, len(taskIDs))
+	for rows.Next() {
+		var taskID, storageKey string
+		var userID, apiKeyID int64
+		if err := rows.Scan(&taskID, &storageKey, &userID, &apiKeyID); err != nil {
+			slog.Warn("usage video storage keys scan failed", "err", err)
+			return nil
+		}
+		if storageKey != "" {
+			keyByTask[taskID] = storedOutput{storageKey, userID, apiKeyID}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		slog.Warn("usage video storage keys iterate failed", "err", err)
+		return nil
+	}
+	for i := range logs {
+		if output, ok := keyByTask[normalizeTaskID(logs[i].RequestID)]; ok && output.userID == logs[i].UserID && output.apiKeyID == logs[i].APIKeyID {
+			k := output.key
+			logs[i].VideoStorageKey = &k
+		}
+	}
+	return nil
+}
+
 func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, error) {
 	var (
 		id                        int64
@@ -503,8 +575,14 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		upstreamRequestID         sql.NullString
 		sessionID                 sql.NullString
 		nativeCompactionV2        bool
+		cacheCreation30m          int
+		cacheCreation12h          int
 		createdAt                 time.Time
+		customerCostDetails       sql.NullString
 		queueTiming               sql.NullString
+		videoQuality              sql.NullString
+		cacheReadBilling          sql.NullString
+		platform                  sql.NullString
 	)
 
 	if err := scanner.Scan(
@@ -571,13 +649,20 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		&upstreamRequestID,
 		&sessionID,
 		&nativeCompactionV2,
+		&cacheCreation30m,
+		&cacheCreation12h,
 		&createdAt,
 		&queueTiming,
+		&videoQuality,
+		&cacheReadBilling,
+		&platform,
+		&customerCostDetails,
 	); err != nil {
 		return nil, err
 	}
 
 	log := &service.UsageLog{
+		Platform:                  platform.String,
 		ID:                        id,
 		UserID:                    userID,
 		APIKeyID:                  apiKeyID,
@@ -605,11 +690,19 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		BillingType:               int8(billingType),
 		RequestType:               service.RequestTypeFromInt16(requestTypeRaw),
 		NativeCompactionV2:        nativeCompactionV2,
+		CacheCreation30mTokens:    cacheCreation30m,
+		CacheCreation12hTokens:    cacheCreation12h,
 		ImageCount:                imageCount,
 		VideoCount:                videoCount,
 		CacheTTLOverridden:        cacheTTLOverridden,
 		LongContextBillingApplied: longContextBillingApplied,
 		CreatedAt:                 createdAt,
+	}
+	if customerCostDetails.Valid {
+		var detail service.CustomerCostDetails
+		if json.Unmarshal([]byte(customerCostDetails.String), &detail) == nil {
+			log.CustomerCostDetails = &detail
+		}
 	}
 	if queueTiming.Valid {
 		var timing service.QueueTiming
@@ -617,6 +710,14 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 			return nil, err
 		}
 		log.QueueTiming = &timing
+	}
+	if videoQuality.Valid {
+		log.VideoQuality = &videoQuality.String
+	}
+	if cacheReadBilling.Valid {
+		if err := json.Unmarshal([]byte(cacheReadBilling.String), &log.CacheReadBilling); err != nil {
+			return nil, err
+		}
 	}
 	// 先回填 legacy 字段，再基于 legacy + request_type 计算最终请求类型，保证历史数据兼容。
 	log.Stream = stream

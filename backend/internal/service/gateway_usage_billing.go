@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -76,7 +77,10 @@ type usageLogBestEffortWriter interface {
 
 // postUsageBillingParams 统一扣费所需的参数
 type postUsageBillingParams struct {
+	VideoTaskID           string
+	VideoBillingDisabled  bool
 	Cost                  *CostBreakdown
+	AccountCost           *float64 // Pre-multiplier account cost; nil retains the legacy total-cost basis.
 	User                  *User
 	APIKey                *APIKey
 	Account               *Account
@@ -140,7 +144,14 @@ func (p *postUsageBillingParams) shouldUpdateRateLimits() bool {
 }
 
 func (p *postUsageBillingParams) shouldUpdateAccountQuota() bool {
-	return p.Cost.TotalCost > 0 && p.Account.SupportsAccountQuota() && p.Account.HasAnyQuotaLimit()
+	return p.accountBaseCost() > 0 && p.Account.SupportsAccountQuota() && p.Account.HasAnyQuotaLimit()
+}
+
+func (p *postUsageBillingParams) accountBaseCost() float64 {
+	if p.AccountCost != nil {
+		return *p.AccountCost
+	}
+	return p.Cost.TotalCost
 }
 
 // postUsageBilling is the legacy fallback billing path used when the unified
@@ -185,7 +196,7 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 	}
 
 	if p.shouldUpdateAccountQuota() {
-		accountCost := cost.TotalCost * p.AccountRateMultiplier
+		accountCost := p.accountBaseCost() * p.AccountRateMultiplier
 		if err := deps.accountRepo.IncrementQuotaUsed(billingCtx, p.Account.ID, accountCost); err != nil {
 			slog.Error("increment account quota used failed", "account_id", p.Account.ID, "cost", accountCost, "error", err)
 		}
@@ -295,6 +306,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	}
 
 	cmd := &UsageBillingCommand{
+		VideoTaskID:        p.VideoTaskID,
 		RequestID:          requestID,
 		APIKeyID:           p.APIKey.ID,
 		UserID:             p.User.ID,
@@ -305,6 +317,9 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	quoted := p.Cost.ActualCost
 	cmd.QuotedActualCost = &quoted
 	if usageLog != nil {
+		if p.VideoTaskID != "" {
+			cmd.VideoUsageLog = usageLog
+		}
 		cmd.Model = usageLog.Model
 		cmd.BillingType = usageLog.BillingType
 		cmd.InputTokens = usageLog.InputTokens
@@ -331,6 +346,11 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		return cmd
 	}
 
+	if p.VideoBillingDisabled {
+		cmd.Normalize()
+		return cmd
+	}
+
 	// Record subscription / balance cost using ActualCost so the group (and any
 	// user-specific) rate multiplier consumes subscription quota at the expected
 	// speed. TotalCost remains the raw (pre-multiplier) value; downstream guards
@@ -349,7 +369,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		cmd.APIKeyRateLimitCost = p.Cost.ActualCost
 	}
 	if p.shouldUpdateAccountQuota() {
-		cmd.AccountQuotaCost = p.Cost.TotalCost * p.AccountRateMultiplier
+		cmd.AccountQuotaCost = p.accountBaseCost() * p.AccountRateMultiplier
 		cmd.AccountQuotaHasDailyLimit = p.Account.GetQuotaDailyLimit() > 0
 		cmd.AccountQuotaHasWeeklyLimit = p.Account.GetQuotaWeeklyLimit() > 0
 	}
@@ -383,9 +403,15 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		p = &canonicalParams
 		if usageLog != nil {
 			usageLog.ActualCost = canonicalCost.ActualCost
+			if p.VideoBillingDisabled {
+				usageLog.ActualCost = 0
+			}
 		}
 	}
 	if cmd == nil || cmd.RequestID == "" || repo == nil {
+		if p.VideoTaskID != "" {
+			return false, errors.New("video settlement requires durable billing")
+		}
 		if p.SimpleModeKeyRateLimitOnly {
 			return false, ErrSimpleModeKeyRateLimitBillingUnavailable
 		}
@@ -398,7 +424,8 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 	billingCtx, cancel := detachedBillingContext(ctx)
 	defer cancel()
 
-	if durable, ok := repo.(DurableUsageBillingRepository); ok && usageLog != nil {
+	// Video completion, hold capture and usage insertion share the Apply transaction.
+	if durable, ok := repo.(DurableUsageBillingRepository); ok && usageLog != nil && p.VideoTaskID == "" {
 		return applyDurableUsageBilling(billingCtx, durable, cmd, usageLog, p, deps)
 	}
 	result, err := repo.Apply(billingCtx, cmd)
@@ -411,18 +438,26 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		return false, nil
 	}
 
+	// Apply 可能在按用户合并的结算通道中排队，结算后的缓存同步使用独立的超时。
+	finalizeCtx, finalizeCancel := detachedBillingContext(ctx)
+	defer finalizeCancel()
+
 	if result.APIKeyQuotaExhausted {
 		if invalidator, ok := p.APIKeyService.(apiKeyAuthCacheInvalidator); ok && p.APIKey != nil && p.APIKey.Key != "" {
-			invalidator.InvalidateAuthCacheByKey(billingCtx, p.APIKey.Key)
+			invalidator.InvalidateAuthCacheByKey(finalizeCtx, p.APIKey.Key)
 		}
 	}
 
-	finalizePostUsageBilling(billingCtx, p, deps, result)
+	finalizePostUsageBilling(finalizeCtx, p, deps, result)
 	return true, nil
 }
 
 func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *billingDeps, result *UsageBillingApplyResult) {
 	if p == nil || p.Cost == nil || deps == nil {
+		return
+	}
+	if p.VideoBillingDisabled && !p.SimpleModeKeyRateLimitOnly {
+		deps.deferredService.ScheduleLastUsedUpdate(p.Account.ID)
 		return
 	}
 
@@ -576,9 +611,9 @@ func notifyAccountQuota(p *postUsageBillingParams, deps *billingDeps, result *Us
 			slog.Error("panic in notifyAccountQuota", "recover", r)
 		}
 	}()
-	if p.Cost.TotalCost <= 0 || p.Account == nil || !p.Account.SupportsAccountQuota() || !p.Account.HasAnyQuotaLimit() || deps.balanceNotifyService == nil {
+	if p.accountBaseCost() <= 0 || p.Account == nil || !p.Account.SupportsAccountQuota() || !p.Account.HasAnyQuotaLimit() || deps.balanceNotifyService == nil {
 		slog.Debug("notifyAccountQuota: skipped",
-			"total_cost", p.Cost.TotalCost,
+			"account_base_cost", p.accountBaseCost(),
 			"account_nil", p.Account == nil,
 			"supports_account_quota", p.Account != nil && p.Account.SupportsAccountQuota(),
 			"has_quota_limit", p.Account != nil && p.Account.HasAnyQuotaLimit(),
@@ -586,7 +621,7 @@ func notifyAccountQuota(p *postUsageBillingParams, deps *billingDeps, result *Us
 		)
 		return
 	}
-	accountCost := p.Cost.TotalCost * p.AccountRateMultiplier
+	accountCost := p.accountBaseCost() * p.AccountRateMultiplier
 	var quotaState *AccountQuotaState
 	if result != nil {
 		quotaState = result.QuotaState
@@ -819,10 +854,20 @@ func logResponseModelBillingApplied(component string, account *Account, requestI
 
 // recordUsageCore 是 RecordUsage 的核心实现。
 func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsageCoreInput) error {
-	result := input.Result
+	if input == nil || input.Result == nil {
+		return errors.New("usage result is nil")
+	}
+	resultCopy := *input.Result
+	result := &resultCopy
+	originalUsage := result.Usage
+	originalTokens := UsageTokens{InputTokens: originalUsage.InputTokens, CacheReadTokens: originalUsage.CacheReadInputTokens,
+		CacheCreationTokens: originalUsage.CacheCreationInputTokens, OutputTokens: originalUsage.OutputTokens,
+		CacheCreation5mTokens: originalUsage.CacheCreation5mTokens, CacheCreation1hTokens: originalUsage.CacheCreation1hTokens,
+		ImageOutputTokens: originalUsage.ImageOutputTokens}
 	apiKey := input.APIKey
 	user := input.User
 	account := input.Account
+	requestID := cacheReadBillingEventID(ctx, result.RequestID, false, CacheReadPolicyFromExtra(account.Extra).AppliesToUser(user.ID))
 	subscription := input.Subscription
 	ApplyForwardImageBillingResolution(result)
 	logServiceTierBillingDowngrade("service.gateway", account, result.RequestID, ApplyForwardServiceTierBillingResolution(result))
@@ -904,6 +949,21 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	// 计算费用
 	cost := s.calculateRecordUsageCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt)
+	accountBillingModel := billingModel
+	var cacheReadAudit *CacheReadBillingAudit
+	if cost != nil && *resolveBillingMode(result, cost) == string(BillingModeToken) && result.AudioUsage == nil && result.SearchCount == 0 && result.CacheStorageTokenHours == 0 {
+		tokens := UsageTokens{InputTokens: result.Usage.InputTokens, CacheReadTokens: result.Usage.CacheReadInputTokens,
+			CacheCreationTokens: result.Usage.CacheCreationInputTokens, OutputTokens: result.Usage.OutputTokens}
+		var err error
+		cacheReadAudit, err = applyCacheReadBilling(account, apiKey.ID, user.ID, requestID, originalTokens, originalUsage, &tokens)
+		if err != nil {
+			return fmt.Errorf("cache read billing: %w", err)
+		}
+		if cacheReadAudit != nil {
+			result.Usage.InputTokens, result.Usage.CacheReadInputTokens = tokens.InputTokens, tokens.CacheReadTokens
+			cost = s.calculateRecordUsageCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt)
+		}
+	}
 	// response_model：按上游成功响应自报的模型计费（渠道显式开启才生效）。
 	// 采纳条件见 responseModelBillingDeclaration + hasIdentifiedResponseModelPricing
 	// + responseModelBillingAdoptable。任一条件不满足都静默回落基线，即开启本模式前的
@@ -922,8 +982,23 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 				// 因此这里不改写它，改由日志记录实际生效的计费基准。
 				logResponseModelBillingApplied("service.gateway", account, result.RequestID, billingModel, responseModel, cost, responseCost)
 				cost = responseCost
+				accountBillingModel = responseModel
 			}
 		}
+	}
+
+	accountTokens := UsageTokens{
+		InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
+		CacheCreationTokens: result.Usage.CacheCreationInputTokens, CacheReadTokens: result.Usage.CacheReadInputTokens,
+		ImageOutputTokens: result.Usage.ImageOutputTokens,
+	}
+	accountBaseCost := cost.TotalCost
+	if cacheReadAudit != nil {
+		accountTokens = originalTokens
+		accountResult := *result
+		accountResult.Usage = originalUsage
+		originalCost := s.calculateRecordUsageCost(ctx, &accountResult, apiKey, accountBillingModel, multiplier, imageMultiplier, pricingAt)
+		accountBaseCost = originalCost.TotalCost
 	}
 
 	// 判断计费方式：订阅模式 vs 余额模式
@@ -935,8 +1010,9 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	// 创建使用日志
 	accountRateMultiplier := account.BillingRateMultiplier()
-	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
+	usageLog := s.buildRecordUsageLog(ctx, requestID, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
+	usageLog.CacheReadBilling = cacheReadAudit
 	usageLog.RateMultiplier *= costModelBillingMultiplier(cost)
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
@@ -944,19 +1020,17 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	if apiKey.GroupID != nil && !isCacheStorageOnlyResult(result) {
 		applyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
 			account.ID, *apiKey.GroupID, result.UpstreamModel, result.Model,
-			// Anthropic's input_tokens excludes cache_read and cache_creation (billed separately);
-			// OpenAI gateway uses actualInputTokens which also excludes cache_read for the same reason.
-			UsageTokens{
-				InputTokens:         result.Usage.InputTokens,
-				OutputTokens:        result.Usage.OutputTokens,
-				CacheCreationTokens: result.Usage.CacheCreationInputTokens,
-				CacheReadTokens:     result.Usage.CacheReadInputTokens,
-				ImageOutputTokens:   result.Usage.ImageOutputTokens,
-			},
-			cost.TotalCost-cacheStorageCost, pricingAt,
-			accountStatsLongContextPricingEnabled(nil),
+			accountTokens, accountBaseCost-cacheStorageCost, pricingAt,
+			accountStatsLongContextPricingEnabled(nil), result.upstreamPriceFactor(),
 		)
 		addCacheStorageToAccountStatsCost(usageLog, cacheStorageCost)
+	}
+	var accountQuotaBaseCost *float64
+	if cacheReadAudit != nil {
+		if usageLog.AccountStatsCost == nil {
+			usageLog.AccountStatsCost = &accountBaseCost
+		}
+		accountQuotaBaseCost = usageLog.AccountStatsCost
 	}
 
 	simpleModeKeyRateLimitOnly := simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
@@ -977,9 +1051,10 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 			quotaPlatform = account.Platform
 		}
 	}
-	requestID := usageLog.RequestID
+	requestID = usageLog.RequestID
 	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
 		Cost:                       cost,
+		AccountCost:                accountQuotaBaseCost,
 		User:                       user,
 		APIKey:                     apiKey,
 		Account:                    account,
@@ -1121,6 +1196,23 @@ func addCacheStorageToAccountStatsCost(usageLog *UsageLog, storageCost float64) 
 	usageLog.AccountStatsCost = &cost
 }
 
+// upstreamPriceFactorApplies 判断上游端点价格倍数是否作用于本次 token 费用：只作用于默认模型价（LiteLLM/fallback）。
+// 管理员配置的分组价、渠道价视为最终价，不再叠加倍数，与账号统计成本只在默认价档位加价的口径一致。
+func (s *GatewayService) upstreamPriceFactorApplies(ctx context.Context, result *ForwardResult, apiKey *APIKey, billingModel string) bool {
+	if result.upstreamPriceFactor() == 1 {
+		return false
+	}
+	return s.resolveChannelPricing(ctx, billingModel, apiKey) == nil
+}
+
+// applyUpstreamPriceFactor 把上游端点价格倍数作用于按 token 计费的费用，按次等其他计费模式不受影响。
+func applyUpstreamPriceFactor(cost *CostBreakdown, result *ForwardResult) {
+	if cost == nil || (cost.BillingMode != "" && cost.BillingMode != string(BillingModeToken)) {
+		return
+	}
+	applyCostBreakdownMultiplier(cost, result.upstreamPriceFactor())
+}
+
 // calculateRecordUsageCost 根据请求类型计算费用。
 func (s *GatewayService) calculateRecordUsageCost(
 	ctx context.Context,
@@ -1167,6 +1259,9 @@ func (s *GatewayService) calculateRecordUsageCost(
 		tokenCost = &CostBreakdown{}
 	} else {
 		tokenCost = s.calculateTokenCost(ctx, result, apiKey, billingModel, multiplier, pricingAt)
+		if s.upstreamPriceFactorApplies(ctx, result, apiKey, billingModel) {
+			applyUpstreamPriceFactor(tokenCost, result)
+		}
 	}
 	if result.SearchCount > 0 {
 		price := groupSearchPricePer1kFromAPIKey(apiKey)
@@ -1409,6 +1504,7 @@ func (s *GatewayService) calculateTokenCost(
 // buildRecordUsageLog 构建使用日志并设置计费模式。
 func (s *GatewayService) buildRecordUsageLog(
 	ctx context.Context,
+	requestID string,
 	input *recordUsageCoreInput,
 	result *ForwardResult,
 	apiKey *APIKey,
@@ -1424,7 +1520,6 @@ func (s *GatewayService) buildRecordUsageLog(
 	cost *CostBreakdown,
 ) *UsageLog {
 	durationMs := int(result.Duration.Milliseconds())
-	requestID := resolveUsageBillingRequestID(ctx, result.RequestID)
 	sentModel := upstreamSentModel(result.Model, result.UpstreamModel)
 	if result.UpstreamResponseModelConflict {
 		slog.Warn("upstream_response_model_conflict",
@@ -1436,6 +1531,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		)
 	}
 	usageLog := &UsageLog{
+		Platform:                 account.Platform,
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,

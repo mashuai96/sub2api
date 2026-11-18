@@ -1,4 +1,15 @@
+import coupon from './coupon'
+import qqbot from './qqbot'
+import matureProviders from './matureProviders'
 import autoCredit from './autoCredit'
+import cacheBilling from './cacheBilling'
+import video from './video'
+import videoAdaptation from './videoAdaptation'
+import videoGateway from './videoGateway'
+import catalogueChanges from './catalogueChanges'
+import videoGuide from './videoGuide'
+import channelHelp from './channelHelp'
+import usageView from './usageView'
 import accountPerformance from './accountPerformance'
 import apiKeyModelPolicy from './apiKeyModelPolicy'
 import lottery from './lottery'
@@ -40,6 +51,17 @@ import latencyObservability from './latencyObservability'
 import autoConfig from './autoConfig'
 
 export default {
+  cacheBilling,
+  ...video,
+  ...videoAdaptation,
+  ...videoGateway,
+  ...catalogueChanges,
+  ...videoGuide,
+  ...channelHelp,
+  ...usageView,
+  coupon,
+  ...qqbot,
+  matureProviders,
   apiKeyModelPolicy,
   autoCredit,
  accountPerformance,

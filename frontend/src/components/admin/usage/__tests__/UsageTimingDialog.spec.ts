@@ -11,6 +11,21 @@ vi.mock('@/utils/format', () => ({ formatDateTime: (s: string) => s }))
 const row = (id: number) => ({ id, model: 'test', request_id: `r${id}`, first_token_ms: 6055, duration_ms: 6067, created_at: '2026-09-23' }) as AdminUsageLog
 const options = { global: { stubs: { BaseDialog: { template: '<section><slot /></section>' } } } }
 describe('Usage timing details', () => {
+  it('shows final SSE timing only in latest mode without privileged user requests', async () => {
+    vi.clearAllMocks()
+    const wrapper = mount(UsageTimingDialog, { props: { record: { ...row(1), stream: true, content_timing: { sse_event_first_ms: 897, semantic_first_ms: 4010 } } as AdminUsageLog, summaryOnly: true }, ...options })
+    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
+    await wrapper.setProps({viewMode:'latest'})
+    expect(wrapper.get('[data-testid="final-content-event"]').text()).toContain('897ms')
+    expect(wrapper.get('[data-testid="final-content-semantic"]').text()).toContain('4.01s')
+    expect(wrapper.get('[data-testid="final-content-text"]').text()).toContain('—')
+    expect(wrapper.findAll('.rounded-xl.border.p-4').filter(card => !card.attributes('data-testid'))).toHaveLength(8)
+    expect(mocks.get).not.toHaveBeenCalled(); expect(mocks.own).not.toHaveBeenCalled()
+    await wrapper.setProps({viewMode:'legacy_2_19_4'})
+    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
+    expect(wrapper.findAll('.rounded-xl.border.p-4')).toHaveLength(9)
+    wrapper.unmount()
+  })
   it('reacts to viewport changes between centered mobile and desktop drawer', async () => {
     mocks.get.mockResolvedValue({ traces: [], retention_days: 30 })
     const resize = async (width: number) => {

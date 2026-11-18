@@ -53,7 +53,9 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 	accountPerformanceSvc := service.NewAccountPerformanceService(nil)
 
 	cleanup := provideCleanup(
-		nil, // balance forecast owner
+		nil, // provider refresh worker
+		nil, // QQ community worker
+		nil, // auto credit email worker
 		nil, // default/full runtime configuration
 		nil, // request capture manager
 		nil, // entClient
@@ -82,10 +84,12 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		service.NewGeminiCachedContentService(nil, nil, cfg),
 		&service.BatchImageCleanupService{},
 		nil, // batchImageWorker
+		nil, // video task worker retained by sub_ms
 		pricingSvc,
 		emailQueueSvc,
 		billingCacheSvc,
 		&service.UsageRecordWorkerPool{},
+		nil, // usageBillingLanes
 		&service.SubscriptionService{},
 		oauthSvc,
 		openAIOAuthSvc,

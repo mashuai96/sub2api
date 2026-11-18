@@ -8,6 +8,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestUsageLogFromService_CacheBillingAuditIsAdminOnly(t *testing.T) {
+	t.Parallel()
+	log := &service.UsageLog{
+		RequestID:        "cache-audit-visibility",
+		InputTokens:      4003,
+		OutputTokens:     14,
+		CacheReadTokens:  3800,
+		TotalCost:        0.1,
+		ActualCost:       0.08,
+		CacheReadBilling: &service.CacheReadBillingAudit{Version: 1},
+	}
+	for _, result := range []*UsageLog{
+		UsageLogFromService(log),
+		UsageLogFromServiceForUser(log, false),
+		UsageLogFromServiceForUser(log, true),
+	} {
+		encoded, err := json.Marshal(result)
+		require.NoError(t, err)
+		require.NotContains(t, string(encoded), "cache_read_billing")
+		require.Equal(t, log.InputTokens, result.InputTokens)
+		require.Equal(t, log.OutputTokens, result.OutputTokens)
+		require.Equal(t, log.CacheReadTokens, result.CacheReadTokens)
+		require.Equal(t, log.TotalCost, result.TotalCost)
+		require.Equal(t, log.ActualCost, result.ActualCost)
+	}
+	admin := UsageLogFromServiceAdmin(log)
+	require.Same(t, log.CacheReadBilling, admin.CacheReadBilling)
+	encoded, err := json.Marshal(admin)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"cache_read_billing"`)
+	require.Equal(t, log.InputTokens, admin.InputTokens)
+	require.Equal(t, log.CacheReadTokens, admin.CacheReadTokens)
+}
+
 func TestUsageLogFromService_IncludesOpenAIWSMode(t *testing.T) {
 	t.Parallel()
 

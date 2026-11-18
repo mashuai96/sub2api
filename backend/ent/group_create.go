@@ -504,6 +504,82 @@ func (_c *GroupCreate) SetNillableVideoPrice1080p(v *float64) *GroupCreate {
 	return _c
 }
 
+// SetVideoPricingMode sets the "video_pricing_mode" field.
+func (_c *GroupCreate) SetVideoPricingMode(v string) *GroupCreate {
+	_c.mutation.SetVideoPricingMode(v)
+	return _c
+}
+
+// SetNillableVideoPricingMode sets the "video_pricing_mode" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableVideoPricingMode(v *string) *GroupCreate {
+	if v != nil {
+		_c.SetVideoPricingMode(*v)
+	}
+	return _c
+}
+
+// SetVideoPriceRules sets the "video_price_rules" field.
+func (_c *GroupCreate) SetVideoPriceRules(v []map[string]interface{}) *GroupCreate {
+	_c.mutation.SetVideoPriceRules(v)
+	return _c
+}
+
+// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
+func (_c *GroupCreate) SetVideoPerRequestPrice480p(v float64) *GroupCreate {
+	_c.mutation.SetVideoPerRequestPrice480p(v)
+	return _c
+}
+
+// SetNillableVideoPerRequestPrice480p sets the "video_per_request_price_480p" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableVideoPerRequestPrice480p(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetVideoPerRequestPrice480p(*v)
+	}
+	return _c
+}
+
+// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
+func (_c *GroupCreate) SetVideoPerRequestPrice720p(v float64) *GroupCreate {
+	_c.mutation.SetVideoPerRequestPrice720p(v)
+	return _c
+}
+
+// SetNillableVideoPerRequestPrice720p sets the "video_per_request_price_720p" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableVideoPerRequestPrice720p(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetVideoPerRequestPrice720p(*v)
+	}
+	return _c
+}
+
+// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
+func (_c *GroupCreate) SetVideoPerRequestPrice1080p(v float64) *GroupCreate {
+	_c.mutation.SetVideoPerRequestPrice1080p(v)
+	return _c
+}
+
+// SetNillableVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableVideoPerRequestPrice1080p(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetVideoPerRequestPrice1080p(*v)
+	}
+	return _c
+}
+
+// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
+func (_c *GroupCreate) SetVideoMaxInflightPerUser(v int) *GroupCreate {
+	_c.mutation.SetVideoMaxInflightPerUser(v)
+	return _c
+}
+
+// SetNillableVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableVideoMaxInflightPerUser(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetVideoMaxInflightPerUser(*v)
+	}
+	return _c
+}
+
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (_c *GroupCreate) SetVideoModelPrices(v map[string]map[string]float64) *GroupCreate {
 	_c.mutation.SetVideoModelPrices(v)
@@ -780,6 +856,20 @@ func (_c *GroupCreate) SetNillableForceOpenaiFast(v *bool) *GroupCreate {
 	return _c
 }
 
+// SetForceOpenaiUltrafast sets the "force_openai_ultrafast" field.
+func (_c *GroupCreate) SetForceOpenaiUltrafast(v bool) *GroupCreate {
+	_c.mutation.SetForceOpenaiUltrafast(v)
+	return _c
+}
+
+// SetNillableForceOpenaiUltrafast sets the "force_openai_ultrafast" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableForceOpenaiUltrafast(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetForceOpenaiUltrafast(*v)
+	}
+	return _c
+}
+
 // SetFreeOpenaiFast sets the "free_openai_fast" field.
 func (_c *GroupCreate) SetFreeOpenaiFast(v bool) *GroupCreate {
 	_c.mutation.SetFreeOpenaiFast(v)
@@ -790,6 +880,20 @@ func (_c *GroupCreate) SetFreeOpenaiFast(v bool) *GroupCreate {
 func (_c *GroupCreate) SetNillableFreeOpenaiFast(v *bool) *GroupCreate {
 	if v != nil {
 		_c.SetFreeOpenaiFast(*v)
+	}
+	return _c
+}
+
+// SetFreeOpenaiUltrafast sets the "free_openai_ultrafast" field.
+func (_c *GroupCreate) SetFreeOpenaiUltrafast(v bool) *GroupCreate {
+	_c.mutation.SetFreeOpenaiUltrafast(v)
+	return _c
+}
+
+// SetNillableFreeOpenaiUltrafast sets the "free_openai_ultrafast" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableFreeOpenaiUltrafast(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetFreeOpenaiUltrafast(*v)
 	}
 	return _c
 }
@@ -1189,6 +1293,18 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultVideoRateMultiplier
 		_c.mutation.SetVideoRateMultiplier(v)
 	}
+	if _, ok := _c.mutation.VideoPricingMode(); !ok {
+		v := group.DefaultVideoPricingMode
+		_c.mutation.SetVideoPricingMode(v)
+	}
+	if _, ok := _c.mutation.VideoPriceRules(); !ok {
+		v := group.DefaultVideoPriceRules
+		_c.mutation.SetVideoPriceRules(v)
+	}
+	if _, ok := _c.mutation.VideoMaxInflightPerUser(); !ok {
+		v := group.DefaultVideoMaxInflightPerUser
+		_c.mutation.SetVideoMaxInflightPerUser(v)
+	}
 	if _, ok := _c.mutation.LongContextPricingEnabled(); !ok {
 		v := group.DefaultLongContextPricingEnabled
 		_c.mutation.SetLongContextPricingEnabled(v)
@@ -1237,9 +1353,17 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultForceOpenaiFast
 		_c.mutation.SetForceOpenaiFast(v)
 	}
+	if _, ok := _c.mutation.ForceOpenaiUltrafast(); !ok {
+		v := group.DefaultForceOpenaiUltrafast
+		_c.mutation.SetForceOpenaiUltrafast(v)
+	}
 	if _, ok := _c.mutation.FreeOpenaiFast(); !ok {
 		v := group.DefaultFreeOpenaiFast
 		_c.mutation.SetFreeOpenaiFast(v)
+	}
+	if _, ok := _c.mutation.FreeOpenaiUltrafast(); !ok {
+		v := group.DefaultFreeOpenaiUltrafast
+		_c.mutation.SetFreeOpenaiUltrafast(v)
 	}
 	if _, ok := _c.mutation.RequireOauthOnly(); !ok {
 		v := group.DefaultRequireOauthOnly
@@ -1402,6 +1526,20 @@ func (_c *GroupCreate) check() error {
 	if _, ok := _c.mutation.VideoRateMultiplier(); !ok {
 		return &ValidationError{Name: "video_rate_multiplier", err: errors.New(`ent: missing required field "Group.video_rate_multiplier"`)}
 	}
+	if _, ok := _c.mutation.VideoPricingMode(); !ok {
+		return &ValidationError{Name: "video_pricing_mode", err: errors.New(`ent: missing required field "Group.video_pricing_mode"`)}
+	}
+	if _, ok := _c.mutation.VideoPriceRules(); !ok {
+		return &ValidationError{Name: "video_price_rules", err: errors.New(`ent: missing required field "Group.video_price_rules"`)}
+	}
+	if _, ok := _c.mutation.VideoMaxInflightPerUser(); !ok {
+		return &ValidationError{Name: "video_max_inflight_per_user", err: errors.New(`ent: missing required field "Group.video_max_inflight_per_user"`)}
+	}
+	if v, ok := _c.mutation.VideoMaxInflightPerUser(); ok {
+		if err := group.VideoMaxInflightPerUserValidator(v); err != nil {
+			return &ValidationError{Name: "video_max_inflight_per_user", err: fmt.Errorf(`ent: validator failed for field "Group.video_max_inflight_per_user": %w`, err)}
+		}
+	}
 	if v, ok := _c.mutation.SearchPricePer1k(); ok {
 		if err := group.SearchPricePer1kValidator(v); err != nil {
 			return &ValidationError{Name: "search_price_per_1k", err: fmt.Errorf(`ent: validator failed for field "Group.search_price_per_1k": %w`, err)}
@@ -1458,8 +1596,14 @@ func (_c *GroupCreate) check() error {
 	if _, ok := _c.mutation.ForceOpenaiFast(); !ok {
 		return &ValidationError{Name: "force_openai_fast", err: errors.New(`ent: missing required field "Group.force_openai_fast"`)}
 	}
+	if _, ok := _c.mutation.ForceOpenaiUltrafast(); !ok {
+		return &ValidationError{Name: "force_openai_ultrafast", err: errors.New(`ent: missing required field "Group.force_openai_ultrafast"`)}
+	}
 	if _, ok := _c.mutation.FreeOpenaiFast(); !ok {
 		return &ValidationError{Name: "free_openai_fast", err: errors.New(`ent: missing required field "Group.free_openai_fast"`)}
+	}
+	if _, ok := _c.mutation.FreeOpenaiUltrafast(); !ok {
+		return &ValidationError{Name: "free_openai_ultrafast", err: errors.New(`ent: missing required field "Group.free_openai_ultrafast"`)}
 	}
 	if _, ok := _c.mutation.RequireOauthOnly(); !ok {
 		return &ValidationError{Name: "require_oauth_only", err: errors.New(`ent: missing required field "Group.require_oauth_only"`)}
@@ -1682,6 +1826,30 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 		_spec.SetField(group.FieldVideoPrice1080p, field.TypeFloat64, value)
 		_node.VideoPrice1080p = &value
 	}
+	if value, ok := _c.mutation.VideoPricingMode(); ok {
+		_spec.SetField(group.FieldVideoPricingMode, field.TypeString, value)
+		_node.VideoPricingMode = value
+	}
+	if value, ok := _c.mutation.VideoPriceRules(); ok {
+		_spec.SetField(group.FieldVideoPriceRules, field.TypeJSON, value)
+		_node.VideoPriceRules = value
+	}
+	if value, ok := _c.mutation.VideoPerRequestPrice480p(); ok {
+		_spec.SetField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64, value)
+		_node.VideoPerRequestPrice480p = &value
+	}
+	if value, ok := _c.mutation.VideoPerRequestPrice720p(); ok {
+		_spec.SetField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64, value)
+		_node.VideoPerRequestPrice720p = &value
+	}
+	if value, ok := _c.mutation.VideoPerRequestPrice1080p(); ok {
+		_spec.SetField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64, value)
+		_node.VideoPerRequestPrice1080p = &value
+	}
+	if value, ok := _c.mutation.VideoMaxInflightPerUser(); ok {
+		_spec.SetField(group.FieldVideoMaxInflightPerUser, field.TypeInt, value)
+		_node.VideoMaxInflightPerUser = value
+	}
 	if value, ok := _c.mutation.VideoModelPrices(); ok {
 		_spec.SetField(group.FieldVideoModelPrices, field.TypeJSON, value)
 		_node.VideoModelPrices = value
@@ -1770,9 +1938,17 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 		_spec.SetField(group.FieldForceOpenaiFast, field.TypeBool, value)
 		_node.ForceOpenaiFast = value
 	}
+	if value, ok := _c.mutation.ForceOpenaiUltrafast(); ok {
+		_spec.SetField(group.FieldForceOpenaiUltrafast, field.TypeBool, value)
+		_node.ForceOpenaiUltrafast = value
+	}
 	if value, ok := _c.mutation.FreeOpenaiFast(); ok {
 		_spec.SetField(group.FieldFreeOpenaiFast, field.TypeBool, value)
 		_node.FreeOpenaiFast = value
+	}
+	if value, ok := _c.mutation.FreeOpenaiUltrafast(); ok {
+		_spec.SetField(group.FieldFreeOpenaiUltrafast, field.TypeBool, value)
+		_node.FreeOpenaiUltrafast = value
 	}
 	if value, ok := _c.mutation.RequireOauthOnly(); ok {
 		_spec.SetField(group.FieldRequireOauthOnly, field.TypeBool, value)
@@ -2540,6 +2716,120 @@ func (u *GroupUpsert) ClearVideoPrice1080p() *GroupUpsert {
 	return u
 }
 
+// SetVideoPricingMode sets the "video_pricing_mode" field.
+func (u *GroupUpsert) SetVideoPricingMode(v string) *GroupUpsert {
+	u.Set(group.FieldVideoPricingMode, v)
+	return u
+}
+
+// UpdateVideoPricingMode sets the "video_pricing_mode" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoPricingMode() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoPricingMode)
+	return u
+}
+
+// SetVideoPriceRules sets the "video_price_rules" field.
+func (u *GroupUpsert) SetVideoPriceRules(v []map[string]interface{}) *GroupUpsert {
+	u.Set(group.FieldVideoPriceRules, v)
+	return u
+}
+
+// UpdateVideoPriceRules sets the "video_price_rules" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoPriceRules() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoPriceRules)
+	return u
+}
+
+// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
+func (u *GroupUpsert) SetVideoPerRequestPrice480p(v float64) *GroupUpsert {
+	u.Set(group.FieldVideoPerRequestPrice480p, v)
+	return u
+}
+
+// UpdateVideoPerRequestPrice480p sets the "video_per_request_price_480p" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoPerRequestPrice480p() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoPerRequestPrice480p)
+	return u
+}
+
+// AddVideoPerRequestPrice480p adds v to the "video_per_request_price_480p" field.
+func (u *GroupUpsert) AddVideoPerRequestPrice480p(v float64) *GroupUpsert {
+	u.Add(group.FieldVideoPerRequestPrice480p, v)
+	return u
+}
+
+// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
+func (u *GroupUpsert) ClearVideoPerRequestPrice480p() *GroupUpsert {
+	u.SetNull(group.FieldVideoPerRequestPrice480p)
+	return u
+}
+
+// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
+func (u *GroupUpsert) SetVideoPerRequestPrice720p(v float64) *GroupUpsert {
+	u.Set(group.FieldVideoPerRequestPrice720p, v)
+	return u
+}
+
+// UpdateVideoPerRequestPrice720p sets the "video_per_request_price_720p" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoPerRequestPrice720p() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoPerRequestPrice720p)
+	return u
+}
+
+// AddVideoPerRequestPrice720p adds v to the "video_per_request_price_720p" field.
+func (u *GroupUpsert) AddVideoPerRequestPrice720p(v float64) *GroupUpsert {
+	u.Add(group.FieldVideoPerRequestPrice720p, v)
+	return u
+}
+
+// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
+func (u *GroupUpsert) ClearVideoPerRequestPrice720p() *GroupUpsert {
+	u.SetNull(group.FieldVideoPerRequestPrice720p)
+	return u
+}
+
+// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
+func (u *GroupUpsert) SetVideoPerRequestPrice1080p(v float64) *GroupUpsert {
+	u.Set(group.FieldVideoPerRequestPrice1080p, v)
+	return u
+}
+
+// UpdateVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoPerRequestPrice1080p() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoPerRequestPrice1080p)
+	return u
+}
+
+// AddVideoPerRequestPrice1080p adds v to the "video_per_request_price_1080p" field.
+func (u *GroupUpsert) AddVideoPerRequestPrice1080p(v float64) *GroupUpsert {
+	u.Add(group.FieldVideoPerRequestPrice1080p, v)
+	return u
+}
+
+// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
+func (u *GroupUpsert) ClearVideoPerRequestPrice1080p() *GroupUpsert {
+	u.SetNull(group.FieldVideoPerRequestPrice1080p)
+	return u
+}
+
+// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
+func (u *GroupUpsert) SetVideoMaxInflightPerUser(v int) *GroupUpsert {
+	u.Set(group.FieldVideoMaxInflightPerUser, v)
+	return u
+}
+
+// UpdateVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateVideoMaxInflightPerUser() *GroupUpsert {
+	u.SetExcluded(group.FieldVideoMaxInflightPerUser)
+	return u
+}
+
+// AddVideoMaxInflightPerUser adds v to the "video_max_inflight_per_user" field.
+func (u *GroupUpsert) AddVideoMaxInflightPerUser(v int) *GroupUpsert {
+	u.Add(group.FieldVideoMaxInflightPerUser, v)
+	return u
+}
+
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (u *GroupUpsert) SetVideoModelPrices(v map[string]map[string]float64) *GroupUpsert {
 	u.Set(group.FieldVideoModelPrices, v)
@@ -2912,6 +3202,18 @@ func (u *GroupUpsert) UpdateForceOpenaiFast() *GroupUpsert {
 	return u
 }
 
+// SetForceOpenaiUltrafast sets the "force_openai_ultrafast" field.
+func (u *GroupUpsert) SetForceOpenaiUltrafast(v bool) *GroupUpsert {
+	u.Set(group.FieldForceOpenaiUltrafast, v)
+	return u
+}
+
+// UpdateForceOpenaiUltrafast sets the "force_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateForceOpenaiUltrafast() *GroupUpsert {
+	u.SetExcluded(group.FieldForceOpenaiUltrafast)
+	return u
+}
+
 // SetFreeOpenaiFast sets the "free_openai_fast" field.
 func (u *GroupUpsert) SetFreeOpenaiFast(v bool) *GroupUpsert {
 	u.Set(group.FieldFreeOpenaiFast, v)
@@ -2921,6 +3223,18 @@ func (u *GroupUpsert) SetFreeOpenaiFast(v bool) *GroupUpsert {
 // UpdateFreeOpenaiFast sets the "free_openai_fast" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateFreeOpenaiFast() *GroupUpsert {
 	u.SetExcluded(group.FieldFreeOpenaiFast)
+	return u
+}
+
+// SetFreeOpenaiUltrafast sets the "free_openai_ultrafast" field.
+func (u *GroupUpsert) SetFreeOpenaiUltrafast(v bool) *GroupUpsert {
+	u.Set(group.FieldFreeOpenaiUltrafast, v)
+	return u
+}
+
+// UpdateFreeOpenaiUltrafast sets the "free_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateFreeOpenaiUltrafast() *GroupUpsert {
+	u.SetExcluded(group.FieldFreeOpenaiUltrafast)
 	return u
 }
 
@@ -3797,6 +4111,139 @@ func (u *GroupUpsertOne) ClearVideoPrice1080p() *GroupUpsertOne {
 	})
 }
 
+// SetVideoPricingMode sets the "video_pricing_mode" field.
+func (u *GroupUpsertOne) SetVideoPricingMode(v string) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPricingMode(v)
+	})
+}
+
+// UpdateVideoPricingMode sets the "video_pricing_mode" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoPricingMode() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPricingMode()
+	})
+}
+
+// SetVideoPriceRules sets the "video_price_rules" field.
+func (u *GroupUpsertOne) SetVideoPriceRules(v []map[string]interface{}) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPriceRules(v)
+	})
+}
+
+// UpdateVideoPriceRules sets the "video_price_rules" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoPriceRules() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPriceRules()
+	})
+}
+
+// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
+func (u *GroupUpsertOne) SetVideoPerRequestPrice480p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice480p(v)
+	})
+}
+
+// AddVideoPerRequestPrice480p adds v to the "video_per_request_price_480p" field.
+func (u *GroupUpsertOne) AddVideoPerRequestPrice480p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice480p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice480p sets the "video_per_request_price_480p" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoPerRequestPrice480p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice480p()
+	})
+}
+
+// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
+func (u *GroupUpsertOne) ClearVideoPerRequestPrice480p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice480p()
+	})
+}
+
+// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
+func (u *GroupUpsertOne) SetVideoPerRequestPrice720p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice720p(v)
+	})
+}
+
+// AddVideoPerRequestPrice720p adds v to the "video_per_request_price_720p" field.
+func (u *GroupUpsertOne) AddVideoPerRequestPrice720p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice720p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice720p sets the "video_per_request_price_720p" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoPerRequestPrice720p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice720p()
+	})
+}
+
+// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
+func (u *GroupUpsertOne) ClearVideoPerRequestPrice720p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice720p()
+	})
+}
+
+// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
+func (u *GroupUpsertOne) SetVideoPerRequestPrice1080p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice1080p(v)
+	})
+}
+
+// AddVideoPerRequestPrice1080p adds v to the "video_per_request_price_1080p" field.
+func (u *GroupUpsertOne) AddVideoPerRequestPrice1080p(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice1080p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoPerRequestPrice1080p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice1080p()
+	})
+}
+
+// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
+func (u *GroupUpsertOne) ClearVideoPerRequestPrice1080p() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice1080p()
+	})
+}
+
+// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
+func (u *GroupUpsertOne) SetVideoMaxInflightPerUser(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoMaxInflightPerUser(v)
+	})
+}
+
+// AddVideoMaxInflightPerUser adds v to the "video_max_inflight_per_user" field.
+func (u *GroupUpsertOne) AddVideoMaxInflightPerUser(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoMaxInflightPerUser(v)
+	})
+}
+
+// UpdateVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateVideoMaxInflightPerUser() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoMaxInflightPerUser()
+	})
+}
+
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (u *GroupUpsertOne) SetVideoModelPrices(v map[string]map[string]float64) *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
@@ -4231,6 +4678,20 @@ func (u *GroupUpsertOne) UpdateForceOpenaiFast() *GroupUpsertOne {
 	})
 }
 
+// SetForceOpenaiUltrafast sets the "force_openai_ultrafast" field.
+func (u *GroupUpsertOne) SetForceOpenaiUltrafast(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetForceOpenaiUltrafast(v)
+	})
+}
+
+// UpdateForceOpenaiUltrafast sets the "force_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateForceOpenaiUltrafast() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateForceOpenaiUltrafast()
+	})
+}
+
 // SetFreeOpenaiFast sets the "free_openai_fast" field.
 func (u *GroupUpsertOne) SetFreeOpenaiFast(v bool) *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
@@ -4242,6 +4703,20 @@ func (u *GroupUpsertOne) SetFreeOpenaiFast(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateFreeOpenaiFast() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateFreeOpenaiFast()
+	})
+}
+
+// SetFreeOpenaiUltrafast sets the "free_openai_ultrafast" field.
+func (u *GroupUpsertOne) SetFreeOpenaiUltrafast(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetFreeOpenaiUltrafast(v)
+	})
+}
+
+// UpdateFreeOpenaiUltrafast sets the "free_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateFreeOpenaiUltrafast() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateFreeOpenaiUltrafast()
 	})
 }
 
@@ -5313,6 +5788,139 @@ func (u *GroupUpsertBulk) ClearVideoPrice1080p() *GroupUpsertBulk {
 	})
 }
 
+// SetVideoPricingMode sets the "video_pricing_mode" field.
+func (u *GroupUpsertBulk) SetVideoPricingMode(v string) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPricingMode(v)
+	})
+}
+
+// UpdateVideoPricingMode sets the "video_pricing_mode" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoPricingMode() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPricingMode()
+	})
+}
+
+// SetVideoPriceRules sets the "video_price_rules" field.
+func (u *GroupUpsertBulk) SetVideoPriceRules(v []map[string]interface{}) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPriceRules(v)
+	})
+}
+
+// UpdateVideoPriceRules sets the "video_price_rules" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoPriceRules() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPriceRules()
+	})
+}
+
+// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
+func (u *GroupUpsertBulk) SetVideoPerRequestPrice480p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice480p(v)
+	})
+}
+
+// AddVideoPerRequestPrice480p adds v to the "video_per_request_price_480p" field.
+func (u *GroupUpsertBulk) AddVideoPerRequestPrice480p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice480p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice480p sets the "video_per_request_price_480p" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoPerRequestPrice480p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice480p()
+	})
+}
+
+// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
+func (u *GroupUpsertBulk) ClearVideoPerRequestPrice480p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice480p()
+	})
+}
+
+// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
+func (u *GroupUpsertBulk) SetVideoPerRequestPrice720p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice720p(v)
+	})
+}
+
+// AddVideoPerRequestPrice720p adds v to the "video_per_request_price_720p" field.
+func (u *GroupUpsertBulk) AddVideoPerRequestPrice720p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice720p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice720p sets the "video_per_request_price_720p" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoPerRequestPrice720p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice720p()
+	})
+}
+
+// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
+func (u *GroupUpsertBulk) ClearVideoPerRequestPrice720p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice720p()
+	})
+}
+
+// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
+func (u *GroupUpsertBulk) SetVideoPerRequestPrice1080p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoPerRequestPrice1080p(v)
+	})
+}
+
+// AddVideoPerRequestPrice1080p adds v to the "video_per_request_price_1080p" field.
+func (u *GroupUpsertBulk) AddVideoPerRequestPrice1080p(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoPerRequestPrice1080p(v)
+	})
+}
+
+// UpdateVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoPerRequestPrice1080p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoPerRequestPrice1080p()
+	})
+}
+
+// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
+func (u *GroupUpsertBulk) ClearVideoPerRequestPrice1080p() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearVideoPerRequestPrice1080p()
+	})
+}
+
+// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
+func (u *GroupUpsertBulk) SetVideoMaxInflightPerUser(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetVideoMaxInflightPerUser(v)
+	})
+}
+
+// AddVideoMaxInflightPerUser adds v to the "video_max_inflight_per_user" field.
+func (u *GroupUpsertBulk) AddVideoMaxInflightPerUser(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddVideoMaxInflightPerUser(v)
+	})
+}
+
+// UpdateVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateVideoMaxInflightPerUser() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateVideoMaxInflightPerUser()
+	})
+}
+
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (u *GroupUpsertBulk) SetVideoModelPrices(v map[string]map[string]float64) *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
@@ -5747,6 +6355,20 @@ func (u *GroupUpsertBulk) UpdateForceOpenaiFast() *GroupUpsertBulk {
 	})
 }
 
+// SetForceOpenaiUltrafast sets the "force_openai_ultrafast" field.
+func (u *GroupUpsertBulk) SetForceOpenaiUltrafast(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetForceOpenaiUltrafast(v)
+	})
+}
+
+// UpdateForceOpenaiUltrafast sets the "force_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateForceOpenaiUltrafast() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateForceOpenaiUltrafast()
+	})
+}
+
 // SetFreeOpenaiFast sets the "free_openai_fast" field.
 func (u *GroupUpsertBulk) SetFreeOpenaiFast(v bool) *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
@@ -5758,6 +6380,20 @@ func (u *GroupUpsertBulk) SetFreeOpenaiFast(v bool) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateFreeOpenaiFast() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateFreeOpenaiFast()
+	})
+}
+
+// SetFreeOpenaiUltrafast sets the "free_openai_ultrafast" field.
+func (u *GroupUpsertBulk) SetFreeOpenaiUltrafast(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetFreeOpenaiUltrafast(v)
+	})
+}
+
+// UpdateFreeOpenaiUltrafast sets the "free_openai_ultrafast" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateFreeOpenaiUltrafast() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateFreeOpenaiUltrafast()
 	})
 }
 

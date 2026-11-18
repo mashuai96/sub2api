@@ -61,7 +61,39 @@ func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, fi
 			s.loadUserGroupRatesOneByOne(ctx, users)
 		}
 	}
+	s.populateUserRPM(ctx, users)
 	return users, result.Total, nil
+}
+
+// populateUserRPM reads the existing limiter counters without querying usage logs
+// or changing admission behavior. Zero limits are still counted.
+func (s *adminServiceImpl) populateUserRPM(ctx context.Context, users []User) {
+	reader, ok := s.userRPMCache.(interface {
+		GetUserRPMBatch(context.Context, []int64) (map[int64]int, error)
+	})
+	if !ok {
+		return
+	}
+	ids := make([]int64, 0, len(users))
+	for i := range users {
+		users[i].CurrentRPM = nil
+		ids = append(ids, users[i].ID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	counts, err := reader.GetUserRPMBatch(ctx, ids)
+	if err != nil {
+		// Metrics failure must not prevent user management.
+		return
+	}
+	for i := range users {
+		if count, exists := counts[users[i].ID]; exists {
+			users[i].CurrentRPM = &count
+		}
+	}
 }
 
 func (s *adminServiceImpl) loadUserGroupRatesOneByOne(ctx context.Context, users []User) {
@@ -202,6 +234,17 @@ func (s *adminServiceImpl) assignDefaultSubscriptions(ctx context.Context, userI
 }
 
 func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *UpdateUserInput) (*User, error) {
+	var usageViewRepo UserUsageViewRepository
+	if input.UsageView != nil {
+		if *input.UsageView != UsageViewDefault && *input.UsageView != UsageViewLegacy && *input.UsageView != UsageViewLatest {
+			return nil, infraerrors.BadRequest("INVALID_USAGE_VIEW", "usage view must be default, legacy_2_19_4 or latest")
+		}
+		var ok bool
+		usageViewRepo, ok = s.userRepo.(UserUsageViewRepository)
+		if !ok || s.entClient == nil {
+			return nil, ErrServiceUnavailable
+		}
+	}
 	// 校验用户专属分组倍率：必须 > 0（nil 合法，表示清除专属倍率）
 	if input.GroupRates != nil {
 		for groupID, rate := range input.GroupRates {
@@ -212,18 +255,25 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	}
 
 	originalCtx := ctx
-	ctx, setupTx, err := s.beginObserverSetup(ctx, id, input)
+	ctx, updateTx, err := s.beginObserverSetup(ctx, id, input)
 	if err != nil {
 		return nil, err
 	}
-	if setupTx != nil {
-		defer func() { _ = setupTx.Rollback() }()
+	if updateTx == nil && usageViewRepo != nil {
+		updateTx, err = s.entClient.Tx(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ctx = dbent.NewTxContext(ctx, updateTx)
+	}
+	if updateTx != nil {
+		defer func() { _ = updateTx.Rollback() }()
 	}
 	user, err := s.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if setupTx != nil && user.Role == RoleObserver {
+	if input.ObserverSetup.enabled() && user.Role == RoleObserver {
 		return nil, infraerrors.Conflict("OBSERVER_SETUP_ALREADY_APPLIED", "Observer setup can only run when changing a non-observer user to observer")
 	}
 
@@ -317,7 +367,7 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.RestrictPublicGroups = true
 	}
 	var dedicatedGroupID int64
-	if setupTx != nil {
+	if input.ObserverSetup.enabled() {
 		dedicatedGroupID, err = s.applyObserverSetup(ctx, user, &fields, input.ObserverSetup)
 		if err != nil {
 			return nil, err
@@ -327,8 +377,13 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	if err := s.userRepo.Update(ctx, user, fields); err != nil {
 		return nil, err
 	}
+	if usageViewRepo != nil {
+		if err := usageViewRepo.SetUsageView(ctx, user.ID, *input.UsageView); err != nil {
+			return nil, err
+		}
+	}
 	concurrencyDiff := user.Concurrency - oldConcurrency
-	if setupTx != nil {
+	if input.ObserverSetup.enabled() {
 		if input.ObserverSetup.GrantResources {
 			change, err := s.userRepo.AdjustBalance(ctx, user.ID, observerSetupBalanceGrant)
 			if err != nil {
@@ -344,10 +399,14 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 				return nil, err
 			}
 		}
-		if err := setupTx.Commit(); err != nil {
+	}
+	if updateTx != nil {
+		if err := updateTx.Commit(); err != nil {
 			return nil, err
 		}
 		ctx = originalCtx
+	}
+	if input.ObserverSetup.enabled() {
 		logger.LegacyPrintf("service.admin", "audit: observer setup actor_admin_id=%d target_user_id=%d dedicated_group_id=%d revoke_public_groups=%t grant_resources=%t",
 			input.ActorAdminID, user.ID, dedicatedGroupID, input.ObserverSetup.RevokePublicGroups, input.ObserverSetup.GrantResources)
 		if input.ObserverSetup.GrantResources && s.billingCacheService != nil {
@@ -380,7 +439,7 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		}
 	}
 
-	if concurrencyDiff != 0 && setupTx == nil {
+	if concurrencyDiff != 0 && !input.ObserverSetup.enabled() {
 		code, err := GenerateRedeemCode()
 		if err != nil {
 			logger.LegacyPrintf("service.admin", "failed to generate adjustment redeem code: %v", err)
@@ -769,8 +828,15 @@ func (s *adminServiceImpl) GetUserUsageStats(ctx context.Context, userID int64, 
 // GetUserBalanceHistory returns paginated balance/concurrency change records for a user.
 func (s *adminServiceImpl) GetUserBalanceHistory(ctx context.Context, userID int64, page, pageSize int, codeType string) ([]RedeemCode, int64, float64, error) {
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize}
-	if codeType == RedeemTypeAffiliateBalance {
-		codes, total, err := s.listAffiliateBalanceHistory(ctx, userID, params)
+	if codeType == RedeemTypeAffiliateBalance || codeType == BalanceHistoryTypeAutoCredit {
+		var codes []RedeemCode
+		var total int64
+		var err error
+		if codeType == BalanceHistoryTypeAutoCredit {
+			codes, total, err = s.listAutoCreditBalanceHistory(ctx, userID, params.Offset(), params.Limit())
+		} else {
+			codes, total, err = s.listAffiliateBalanceHistory(ctx, userID, params)
+		}
 		if err != nil {
 			return nil, 0, 0, err
 		}
@@ -812,13 +878,17 @@ func (s *adminServiceImpl) getAllUserBalanceHistory(ctx context.Context, userID 
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	codes := mergeBalanceHistoryCodes(redeemCodes, affiliateCodes, params)
+	autoCreditCodes, autoCreditTotal, err := s.listAutoCreditBalanceHistory(ctx, userID, 0, needed)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	codes := mergeBalanceHistoryCodes(redeemCodes, affiliateCodes, params, autoCreditCodes)
 
 	totalRecharged, err := s.redeemCodeRepo.SumPositiveBalanceByUser(ctx, userID)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	return codes, redeemTotal + affiliateTotal, totalRecharged, nil
+	return codes, redeemTotal + affiliateTotal + autoCreditTotal, totalRecharged, nil
 }
 
 func (s *adminServiceImpl) listRedeemBalanceHistoryForMerge(ctx context.Context, userID int64, needed int) ([]RedeemCode, int64, error) {
@@ -955,8 +1025,11 @@ WHERE user_id = $1
 	return total.Int64, nil
 }
 
-func mergeBalanceHistoryCodes(redeemCodes, affiliateCodes []RedeemCode, params pagination.PaginationParams) []RedeemCode {
+func mergeBalanceHistoryCodes(redeemCodes, affiliateCodes []RedeemCode, params pagination.PaginationParams, additional ...[]RedeemCode) []RedeemCode {
 	combined := append(append([]RedeemCode{}, redeemCodes...), affiliateCodes...)
+	for _, codes := range additional {
+		combined = append(combined, codes...)
+	}
 	sort.SliceStable(combined, func(i, j int) bool {
 		return redeemCodeHistoryTime(combined[i]).After(redeemCodeHistoryTime(combined[j]))
 	})

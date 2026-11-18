@@ -9,6 +9,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/cyberevidence"
+	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
@@ -37,6 +38,32 @@ type BuildInfo struct {
 	BuildType string
 }
 
+func ProvideVideoResultUploader(settings *ImageStorageSettingService) *VideoResultUploader {
+	return NewVideoResultUploaderWithResolver(func() (ImageStorage, bool) {
+		uploader, enabled := settings.resolve()
+		if !enabled || uploader == nil || uploader.storage == nil {
+			return nil, false
+		}
+		return uploader.storage, true
+	}, "video/", defaultVideoMaxDownloadBytes, nil)
+}
+
+// ProvideVideoTaskService 构造异步视频任务编排服务。
+func ProvideVideoTaskService(
+	repo VideoTaskRepository,
+	pricing VideoGroupPricingRepository,
+	accounts AccountRepository,
+	billing *BillingService,
+	uploader *VideoResultUploader,
+	httpUpstream HTTPUpstream,
+	cfg *config.Config,
+	settings *SettingService,
+) *VideoTaskService {
+	svc := NewVideoTaskService(repo, pricing, accounts, billing, uploader, httpUpstream, cfg)
+	svc.adaptations = settings
+	return svc
+}
+
 // ProvidePricingService creates and initializes PricingService
 func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient) (*PricingService, error) {
 	svc := NewPricingService(cfg, remoteClient)
@@ -55,6 +82,12 @@ func ProvideUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, b
 // ProvideEmailQueueService creates EmailQueueService with default worker count
 func ProvideEmailQueueService(emailService *EmailService) *EmailQueueService {
 	return NewEmailQueueService(emailService, 3)
+}
+
+func ProvideAutoCreditEmailWorker(repo AutoCreditEmailOutboxRepository, mail *NotificationEmailService, cfg *config.Config) *AutoCreditEmailWorker {
+	w := NewAutoCreditEmailWorker(repo, mail)
+	startBackgroundService(cfg, w)
+	return w
 }
 
 // ProvideAuthService wires the optional captcha providers into AuthService while
@@ -614,10 +647,13 @@ func ProvideRateLimitService(
 	tokenCacheInvalidator TokenCacheInvalidator,
 	ollamaCloudUsage *OllamaCloudUsageService,
 	accountOps *AccountOpsService,
+	tempUnschedTriggerCounter TempUnschedTriggerCounter,
 	rdb *redis.Client,
 ) *RateLimitService {
 	svc := NewRateLimitService(accountRepo, usageRepo, cfg, geminiQuotaService, tempUnschedCache)
 	svc.accountOps = accountOps
+	// Redis 计数让多实例共享同一条规则的错误累计；rdb 为空时构造器返回 nil，服务回退到进程内窗口。
+	svc.SetTempUnschedTriggerCounter(tempUnschedTriggerCounter)
 	if rdb != nil {
 		svc.qualityTrigger = &quality5xxTrigger{queue: qualityqueue.NewRedis(rdb)}
 	}
@@ -914,6 +950,7 @@ func ProvideOpsService(
 	svc.authCacheInvalidationWorker = authCacheInvalidationWorker
 	svc.apiKeyService = apiKeyService
 	svc.StartRuntimeSettingsRefresh(context.Background())
+	accountOps.setOpenAIAPIKeyFallbackSLAReader(svc, settingService)
 	svc.StartAIOpsController(context.Background())
 	return svc
 }
@@ -932,8 +969,9 @@ func ProvideOpsIngressRejectAggregator(opsRepo OpsRepository, opsService *OpsSer
 }
 
 // ProvideSettingService wires SettingService with group reader and proxy repo.
-func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config) *SettingService {
+func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config, db *sql.DB, rdb *redis.Client) *SettingService {
 	svc := NewSettingService(settingRepo, cfg)
+	svc.ExtractionRisk = extractionrisk.New(db, rdb)
 	svc.scopedAdminKeyRepo = scopedKeys
 	svc.SetDefaultSubscriptionGroupReader(groupRepo)
 	svc.SetProxyRepository(proxyRepo)
@@ -1038,6 +1076,8 @@ func ProvideAPIKeyServiceWithGroupProtection(
 
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
+	ProvideQQBotService,
+	ProvideAutoCreditEmailWorker,
 	ProvideAccountPerformanceService,
 	ProvideRequestCaptureManager,
 	// Core services
@@ -1070,6 +1110,8 @@ var ProviderSet = wire.NewSet(
 	ProvideCodexHarvestService,
 	ProvideImageStorageSettingService,
 	ProvideImageTaskService,
+	ProvideVideoResultUploader,
+	ProvideVideoTaskService,
 	ProvideBatchImageModelPricingResolver,
 	NewBatchImagePublicService,
 	NewBatchImageDownloadService,
@@ -1172,6 +1214,8 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(ChannelCacheInvalidator), new(*ChannelService)),
 	NewModelPricingResolver,
 	NewModelPlazaService,
+	NewCatalogueChangesService,
+	NewPlazaStatusService,
 	ProvideContentModerationService,
 	NewAffiliateService,
 	ProvidePaymentConfigService,
@@ -1188,7 +1232,34 @@ var ProviderSet = wire.NewSet(
 	NewSupportTicketService,
 	NewChannelMonitorRequestTemplateService,
 	ProvideUserPlatformQuotaUsageFlusher,
+	NewUsageBillingLaneCombiner,
+	ProvideUsageBillingRepository,
 )
+
+// ProvideUsageBillingRepository 以按用户合并结算的通道作为各服务使用的计费仓储。
+func ProvideUsageBillingRepository(lanes *UsageBillingLaneCombiner) UsageBillingRepository {
+	if durable, ok := lanes.repo.(DurableUsageBillingRepository); ok {
+		return &durableUsageBillingLanes{UsageBillingLaneCombiner: lanes, DurableUsageBillingRepository: durable}
+	}
+	return lanes
+}
+
+// Staged delivery keeps its transactional journal and cache acknowledgement.
+// Direct Apply users still use lanes; journal application is not batched.
+type durableUsageBillingLanes struct {
+	*UsageBillingLaneCombiner
+	DurableUsageBillingRepository
+}
+
+// Preserve retry rotation so a failed cache invalidation cannot starve later receipts.
+func (r *durableUsageBillingLanes) DeferUsageBillingCache(ctx context.Context, key UsageBillingEventKey) error {
+	if retry, ok := r.DurableUsageBillingRepository.(interface {
+		DeferUsageBillingCache(context.Context, UsageBillingEventKey) error
+	}); ok {
+		return retry.DeferUsageBillingCache(ctx, key)
+	}
+	return nil
+}
 
 // ProvideUserPlatformQuotaUsageFlusher 创建并启动 UserPlatformQuotaUsageFlusher。
 func ProvideUserPlatformQuotaUsageFlusher(cfg *config.Config, cache BillingCache, quotaRepo UserPlatformQuotaRepository, tw *TimingWheelService) *UserPlatformQuotaUsageFlusher {
@@ -1204,11 +1275,9 @@ func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRep
 }
 
 // ProvideBalanceNotifyService creates BalanceNotifyService
-func ProvideBalanceNotifyService(emailService *EmailService, settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService, db *sql.DB, cfg *config.Config, users UserRepository) *BalanceNotifyService {
+func ProvideBalanceNotifyService(emailService *EmailService, settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService) *BalanceNotifyService {
 	svc := NewBalanceNotifyService(emailService, settingRepo, accountRepo)
 	svc.SetNotificationEmailService(notificationEmailService)
-	svc.forecast = NewBalanceForecastService(db, settingRepo, users, notificationEmailService)
-	startBackgroundService(cfg, svc.forecast)
 	return svc
 }
 
@@ -1342,8 +1411,9 @@ func ProvideCRSSyncService(accounts AccountRepository, proxies ProxyRepository, 
 }
 
 // ProvideContentModerationService reuses the existing fixed TOTP AES-GCM key.
-func ProvideContentModerationService(settings SettingRepository, repo ContentModerationRepository, hashes ContentModerationHashCache, groups GroupRepository, users UserRepository, proxies ProxyRepository, invalidator APIKeyAuthCacheInvalidator, email *EmailService, db *sql.DB, cipher SecretEncryptor, cfg *config.Config) *ContentModerationService {
+func ProvideContentModerationService(accounts AccountRepository, settings SettingRepository, repo ContentModerationRepository, hashes ContentModerationHashCache, groups GroupRepository, users UserRepository, proxies ProxyRepository, invalidator APIKeyAuthCacheInvalidator, email *EmailService, db *sql.DB, cipher SecretEncryptor, cfg *config.Config) *ContentModerationService {
 	s := NewContentModerationService(settings, repo, hashes, groups, users, proxies, invalidator, email)
+	s.accountRepo = accounts
 	s.cyberEvidence = cyberevidence.New(cyberevidence.NewSQLStore(db), cipher, cfg != nil && cfg.Totp.EncryptionKeyConfigured)
 	return s
 }

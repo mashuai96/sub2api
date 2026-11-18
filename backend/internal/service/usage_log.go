@@ -103,6 +103,9 @@ func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fall
 }
 
 type UsageLog struct {
+	CustomerCostDetails *CustomerCostDetails
+	// Platform snapshots the concrete upstream provider at request time. Empty is unknown legacy data.
+	Platform      string
 	ContentTiming *requesttiming.ContentObservation
 	ID            int64
 	UserID        int64
@@ -154,8 +157,10 @@ type UsageLog struct {
 	CacheCreationTokens int
 	CacheReadTokens     int
 
-	CacheCreation5mTokens int `gorm:"column:cache_creation_5m_tokens"`
-	CacheCreation1hTokens int `gorm:"column:cache_creation_1h_tokens"`
+	CacheCreation5mTokens  int `gorm:"column:cache_creation_5m_tokens"`
+	CacheCreation1hTokens  int `gorm:"column:cache_creation_1h_tokens"`
+	CacheCreation30mTokens int `gorm:"column:cache_creation_30m_tokens"`
+	CacheCreation12hTokens int `gorm:"column:cache_creation_12h_tokens"`
 
 	ImageInputTokens  int
 	ImageInputCost    float64
@@ -184,10 +189,11 @@ type UsageLog struct {
 	FirstTokenMs       *int
 	// QueueWaitMs is nullable pre-forward elapsed time; QueueTiming carries the
 	// measured source and separate server/forward scopes.
-	QueueWaitMs *int
-	QueueTiming *QueueTiming
-	UserAgent   *string
-	IPAddress   *string
+	QueueWaitMs      *int
+	QueueTiming      *QueueTiming
+	CacheReadBilling *CacheReadBillingAudit
+	UserAgent        *string
+	IPAddress        *string
 	// SessionID is the explicit client-provided request correlation identifier
 	// (e.g. the session_id / X-Session-Id headers). Nil when the client sent no
 	// valid session header. It is never derived from prompt_cache_key or content.
@@ -213,6 +219,12 @@ type UsageLog struct {
 	VideoCount           int
 	VideoResolution      *string
 	VideoDurationSeconds *int
+	VideoQuality         *string
+	// VideoStorageKey 视频转存对象 key：列表展示时由 handler 实时换取临时下载地址，
+	// 不落 usage_logs 表，仅在水合阶段从 video_tasks 带出。
+	VideoStorageKey *string
+	// VideoURL 视频临时下载地址（读取时生成，带签名过期时间）
+	VideoURL *string
 
 	CreatedAt time.Time
 

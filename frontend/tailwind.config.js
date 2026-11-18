@@ -5,19 +5,32 @@ export default {
   theme: {
     extend: {
       colors: {
-        // 主色调 - Teal/Cyan 青色系
+        // Riyue reference: ice blue accents, ink text, neutral work surfaces.
         primary: {
-          50: '#f0fdfa',
-          100: '#ccfbf1',
-          200: '#99f6e4',
-          300: '#5eead4',
-          400: '#2dd4bf',
-          500: '#14b8a6',
-          600: '#0d9488',
-          700: '#0f766e',
-          800: '#115e59',
-          900: '#134e4a',
-          950: '#042f2e'
+          50: '#eff8ff',
+          100: '#dcefff',
+          200: '#b9e3ff',
+          300: '#83d1ff',
+          400: '#43b4f7',
+          500: '#168fe2',
+          600: '#0875c4',
+          700: '#0c5f9e',
+          800: '#124e80',
+          900: '#163f65',
+          950: '#0a2742'
+        },
+        gray: {
+          50: '#f6f8fb',
+          100: '#edf1f6',
+          200: '#dce3ec',
+          300: '#c3cedc',
+          400: '#8b9bb0',
+          500: '#63748a',
+          600: '#4d5e74',
+          700: '#36475e',
+          800: '#23334a',
+          900: '#14243b',
+          950: '#091421'
         },
         // 辅助色 - 深蓝灰
         accent: {
@@ -25,13 +38,13 @@ export default {
           100: '#f1f5f9',
           200: '#e2e8f0',
           300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#334155',
-          800: '#1e293b',
-          900: '#0f172a',
-          950: '#020617'
+          400: '#9cacc2',
+          500: '#72849e',
+          600: '#485a74',
+          700: '#2b3c55',
+          800: '#18273e',
+          900: '#101d30',
+          950: '#080f1d'
         },
         // 深色模式背景
         dark: {
@@ -39,13 +52,13 @@ export default {
           100: '#f1f5f9',
           200: '#e2e8f0',
           300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#334155',
-          800: '#1e293b',
-          900: '#0f172a',
-          950: '#020617'
+          400: '#9cacc2',
+          500: '#72849e',
+          600: '#485a74',
+          700: '#2b3c55',
+          800: '#18273e',
+          900: '#101d30',
+          950: '#080f1d'
         }
       },
       fontFamily: {
@@ -67,20 +80,19 @@ export default {
       boxShadow: {
         glass: '0 8px 32px rgba(0, 0, 0, 0.08)',
         'glass-sm': '0 4px 16px rgba(0, 0, 0, 0.06)',
-        glow: '0 0 20px rgba(20, 184, 166, 0.25)',
-        'glow-lg': '0 0 40px rgba(20, 184, 166, 0.35)',
-        card: '0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06)',
-        'card-hover': '0 10px 40px rgba(0, 0, 0, 0.08)',
+        glow: '0 0 0 1px rgba(22, 143, 226, 0.16)',
+        'glow-lg': '0 0 0 2px rgba(22, 143, 226, 0.20)',
+        card: '0 1px 2px rgba(20, 36, 59, 0.025)',
+        'card-hover': '0 2px 6px rgba(20, 36, 59, 0.06)',
         'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.1)'
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
-        'gradient-primary': 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)',
+        'gradient-primary': 'linear-gradient(135deg, #43b4f7 0%, #0875c4 100%)',
         'gradient-dark': 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
         'gradient-glass':
           'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)',
-        'mesh-gradient':
-          'radial-gradient(at 40% 20%, rgba(20, 184, 166, 0.12) 0px, transparent 50%), radial-gradient(at 80% 0%, rgba(6, 182, 212, 0.08) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(20, 184, 166, 0.08) 0px, transparent 50%)'
+        'mesh-gradient': 'none'
       },
       animation: {
         'fade-in': 'fadeIn 0.3s ease-out',
@@ -118,15 +130,21 @@ export default {
           '100%': { backgroundPosition: '200% 0' }
         },
         glow: {
-          '0%': { boxShadow: '0 0 20px rgba(20, 184, 166, 0.25)' },
-          '100%': { boxShadow: '0 0 30px rgba(20, 184, 166, 0.4)' }
+          '0%': { boxShadow: '0 0 0 1px rgba(22, 143, 226, 0.16)' },
+          '100%': { boxShadow: '0 0 0 2px rgba(22, 143, 226, 0.20)' }
         }
       },
       backdropBlur: {
         xs: '2px'
       },
       borderRadius: {
-        '4xl': '2rem'
+        xl: '0.5rem',
+        '2xl': '0.5rem',
+        '3xl': '0.5rem',
+        '4xl': '0.5rem'
+      },
+      letterSpacing: {
+        tighter: '0', tight: '0', normal: '0', wide: '0', wider: '0', widest: '0'
       }
     }
   },

@@ -1,13 +1,21 @@
 # sub_ms 构建与验证
 
-适用版本：`2.20.1-riyue-ms.2`。本指南只构建和验证源码，不执行生产部署。
+当前源码记录版本：`2.22.0-riyue-ms.44`，对应 2026-11-18 已验收的生产 9009 发布。
+本次 Git 提交保留发布源码，未发布的视频/渠道管家修改仍在工作区；未自动推送远端。
+本指南只构建和验证源码，不执行生产部署。
+
+本次发布范围、上游基线、两项新增迁移和验收边界见
+[ms.44 发布说明](RELEASE_MS44_20261118.md)。视频可用性依赖各实例的渠道、定价及对象
+存储配置，不从旧文档推断当前生产状态。历史本地视频验收记录保留在运维工作区，
+不代表后续版本的完整配置。
+本地版本使用独立镜像标签，不能将当前工作树误打包为ms.2。
 
 ## 工具链
 
 | 组件 | 要求 |
 | --- | --- |
 | Docker | 支持 BuildKit；本定制运行时镜像按 Linux amd64 验证 |
-| Go | `backend/go.mod` 指定的 `1.27.3` |
+| Go | `backend/go.mod` 指定的 `1.27.4` |
 | Node.js | 22 或更高；源码镜像使用 Node 24 |
 | pnpm | 构建文件固定 `9.15.9`，依赖使用 `frontend/pnpm-lock.yaml` |
 | UI 验证 | Playwright `1.62.1`，Chromium 或显式选择的浏览器 |
@@ -16,20 +24,25 @@ Go、Node 基础镜像标签仍可能更新；锁文件和固定运行时 digest
 但不承诺任意日期构建的镜像逐字节相同。正式发布应额外记录实际镜像 digest、
 源提交、工具链版本、构建时间和构建结果。
 
-## 从干净检出构建
+## 从完整源码构建
 
 在仓库根目录执行，以下示例使用 Bash：
 
 ```bash
 docker build --platform linux/amd64 -f Dockerfile.sub-ms \
-  --build-arg VERSION=2.20.1-riyue-ms.2 \
+  --build-arg VERSION=2.22.0-riyue-ms.44 \
   --build-arg COMMIT="$(git rev-parse HEAD)" \
   --build-arg DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  -t sub2api:2.20.1-riyue-ms.2 .
+  -t sub2api:2.22.0-riyue-ms.44 .
 
 docker run --rm --network none \
-  --entrypoint /app/sub2api sub2api:2.20.1-riyue-ms.2 -version
+  --entrypoint /app/sub2api sub2api:2.22.0-riyue-ms.44 -version
 ```
+
+上面的 `git rev-parse HEAD` 仅适用于本次源码提交的干净检出。现有开发工作区仍可能
+包含未发布改动，不能直接用其 HEAD 冒充实际构建内容。已部署 ms.44 使用的是文件
+SHA-256 清单摘要，不是 Git commit；本次提交为其补充 Git 记录，不修改线上版本标识。
+源码归档和原始校验值保留；文档与构建说明在冻结后补充，不覆盖既有发布证据。
 
 构建过程包含：锁定依赖安装、前端国际化检查与类型检查、前端打包、后端嵌入
 前端资源编译。无需本地 `.build/sub2api`、生产配置或运行中的数据库。
@@ -40,7 +53,7 @@ docker run --rm --network none \
 
 PowerShell 可先赋值 `$commit = git rev-parse HEAD` 与
 `$date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`，
-再将上面三个构建参数写为 `--build-arg VERSION=2.20.1-riyue-ms.2
+再将上面三个构建参数写为 `--build-arg VERSION=2.22.0-riyue-ms.44
 --build-arg COMMIT=$commit --build-arg DATE=$date`，命令放在一行执行。
 
 ## 本地前端验证
@@ -94,6 +107,18 @@ Linux CI 如缺少浏览器系统库，可使用 `install --with-deps chromium`�
 
 ## 部署边界
 
+### 视频与本地验收
+
+视频配置和接口说明以运行实例的 `/video-docs`、渠道定价及适配规则为准。
+完整隔离验收记录和原始部署脚本留在运维工作区，不是本次源码提交的生产入口。
+既有 19090 可能连接真实上游，不能当作免费沙箱，也不能直接重跑历史初始化脚本。
+
+新环境请使用独立 PostgreSQL、Redis、对象存储与虚构上游。视频模拟通过不代表
+真实渠道的模型权限、参数、返回文件与计费全部验收通过；付费测试需单独授权。
+存在待处理任务时不要重建模拟上游或覆盖数据库；回退前核对任务、预留款及账单。
+
+### 现有环境
+
 部署配置参考 [deploy/README.md](../deploy/README.md)，但应用镜像必须替换为自己
 构建并验证的定制镜像。源码提交不会改变已有 Compose、反代、WAF 或容器。
 本指南不提供自动连接服务器的部署脚本，也不发布凭据。
@@ -112,5 +137,5 @@ Linux CI 如缺少浏览器系统库，可使用 `install --with-deps chromium`�
 继承的上游工作流继续保留；`release.yml` 的发布入口限制在原上游仓库运行。
 这里不自动推送容器镜像、发送上游通知或连接生产服务器。
 
-源码版本使用带注释的 `v2.20.1-riyue-ms.2` 标签。后续版本需同步
+历史版本曾使用带注释的 `v2.20.1-riyue-ms.2` 标签；本次仅记录 Git 提交，不创建或推送标签。后续版本需同步
 `CHANGELOG.md`、默认构建版本和验证说明；不能只改标签而不核验实际源码。

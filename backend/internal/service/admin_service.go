@@ -189,6 +189,7 @@ type UpdateUserInput struct {
 	Password         string
 	Username         *string
 	Notes            *string
+	UsageView        *string
 	Role             string   // 空字符串表示"未提供"(不修改);合法值 admin/user
 	Balance          *float64 // 使用指针区分"未提供"和"设置为0"
 	Concurrency      *int     // 使用指针区分"未提供"和"设置为0"
@@ -281,16 +282,22 @@ type CreateGroupInput struct {
 	VideoRateIndependent         bool
 	VideoRateMultiplier          *float64
 	// 高峰时段倍率配置（PeakRateMultiplier 为 nil 时按 1.0 处理）
-	PeakRateEnabled    bool
-	PeakStart          string
-	PeakEnd            string
-	PeakRateMultiplier *float64
-	ImagePrice1K       *float64
-	ImagePrice2K       *float64
-	ImagePrice4K       *float64
-	VideoPrice480P     *float64
-	VideoPrice720P     *float64
-	VideoPrice1080P    *float64
+	PeakRateEnabled           bool
+	PeakStart                 string
+	PeakEnd                   string
+	PeakRateMultiplier        *float64
+	ImagePrice1K              *float64
+	ImagePrice2K              *float64
+	ImagePrice4K              *float64
+	VideoPrice480P            *float64
+	VideoPrice720P            *float64
+	VideoPrice1080P           *float64
+	VideoPricingMode          *string
+	VideoPriceRules           []VideoPriceRule
+	VideoPerRequestPrice480P  *float64
+	VideoPerRequestPrice720P  *float64
+	VideoPerRequestPrice1080P *float64
+	VideoMaxInflightPerUser   *int
 	// VideoModelPrices 可选按模型族×分辨率覆盖视频每秒单价。
 	VideoModelPrices map[string]map[string]float64
 	// Codex alpha/search 网页搜索单次价格（USD/次，仅 openai 平台使用）；nil/负数按默认价 0.01 处理
@@ -318,7 +325,9 @@ type CreateGroupInput struct {
 	AllowMessagesDispatch       bool
 	AllowLive                   bool
 	ForceOpenAIFast             bool
+	ForceOpenAIUltrafast        bool
 	FreeOpenAIFast              bool
+	FreeOpenAIUltrafast         bool
 	DefaultMappedModel          string
 	RequireOAuthOnly            bool
 	RequirePrivacySet           bool
@@ -367,16 +376,22 @@ type UpdateGroupInput struct {
 	VideoRateIndependent         *bool
 	VideoRateMultiplier          *float64
 	// 高峰时段倍率配置（nil 表示不修改）
-	PeakRateEnabled    *bool
-	PeakStart          *string
-	PeakEnd            *string
-	PeakRateMultiplier *float64
-	ImagePrice1K       *float64
-	ImagePrice2K       *float64
-	ImagePrice4K       *float64
-	VideoPrice480P     *float64
-	VideoPrice720P     *float64
-	VideoPrice1080P    *float64
+	PeakRateEnabled           *bool
+	PeakStart                 *string
+	PeakEnd                   *string
+	PeakRateMultiplier        *float64
+	ImagePrice1K              *float64
+	ImagePrice2K              *float64
+	ImagePrice4K              *float64
+	VideoPrice480P            *float64
+	VideoPrice720P            *float64
+	VideoPrice1080P           *float64
+	VideoPricingMode          *string
+	VideoPriceRules           []VideoPriceRule
+	VideoPerRequestPrice480P  *float64
+	VideoPerRequestPrice720P  *float64
+	VideoPerRequestPrice1080P *float64
+	VideoMaxInflightPerUser   *int
 	// VideoModelPrices 可选按模型族×分辨率覆盖；nil 表示不修改，空 map 表示清除。
 	VideoModelPrices map[string]map[string]float64
 	// Codex alpha/search 网页搜索单次价格（USD/次）；nil 表示不修改，负数表示清除回默认价 0.01
@@ -404,7 +419,9 @@ type UpdateGroupInput struct {
 	AllowMessagesDispatch       *bool
 	AllowLive                   *bool
 	ForceOpenAIFast             *bool
+	ForceOpenAIUltrafast        *bool
 	FreeOpenAIFast              *bool
+	FreeOpenAIUltrafast         *bool
 	DefaultMappedModel          *string
 	RequireOAuthOnly            *bool
 	RequirePrivacySet           *bool
@@ -429,26 +446,27 @@ type UpdateGroupInput struct {
 }
 
 type CreateAccountInput struct {
-	ProxyMode            string             // 受限写入在验权后选择代理。
-	InitialOpenAITwoFA   bool               `json:"-"`
-	InitialAdmissionPlan *ScheduledTestPlan `json:"-"`
-	InitialQualityPlan   *ScheduledTestPlan `json:"-"`
-	Name                 string
-	Notes                *string
-	Platform             string
-	Type                 string
-	Credentials          map[string]any
-	Extra                map[string]any
-	ProxyID              *int64
-	Concurrency          int
-	Priority             int
-	RateMultiplier       *float64 // 账号计费倍率（>=0，允许 0）
-	GroupRateMultiplier  *float64 // 账号级分组计费倍率（>=0，默认 1）
-	LoadFactor           *int
-	GroupIDs             []int64
-	ExpiresAt            *int64
-	AutoPauseOnExpired   *bool
-	ProbeEnabled         *bool
+	InitialAPIKeyDisposition *OAuthAPIKeyDispositionConfig `json:"-"`
+	ProxyMode                string                        // 受限写入在验权后选择代理。
+	InitialOpenAITwoFA       bool                          `json:"-"`
+	InitialAdmissionPlan     *ScheduledTestPlan            `json:"-"`
+	InitialQualityPlan       *ScheduledTestPlan            `json:"-"`
+	Name                     string
+	Notes                    *string
+	Platform                 string
+	Type                     string
+	Credentials              map[string]any
+	Extra                    map[string]any
+	ProxyID                  *int64
+	Concurrency              int
+	Priority                 int
+	RateMultiplier           *float64 // 账号计费倍率（>=0，允许 0）
+	GroupRateMultiplier      *float64 // 账号级分组计费倍率（>=0，默认 1）
+	LoadFactor               *int
+	GroupIDs                 []int64
+	ExpiresAt                *int64
+	AutoPauseOnExpired       *bool
+	ProbeEnabled             *bool
 	// SkipDefaultGroupBind prevents auto-binding to platform default group when GroupIDs is empty.
 	SkipDefaultGroupBind bool
 	// SkipMixedChannelCheck skips the mixed channel risk check when binding groups.
@@ -467,6 +485,7 @@ type ShadowOptions struct {
 
 type UpdateAccountInput struct {
 	ProxyMode           string // 受限写入在验权后选择代理。
+	Platform            string // Empty preserves the existing platform.
 	Name                string
 	Notes               *string
 	Type                string // Account type: oauth, setup-token, apikey

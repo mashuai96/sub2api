@@ -189,6 +189,18 @@ const routes: RouteRecordRaw[] = [
 
   // ==================== User Routes ====================
   {
+    path: '/channel-status',
+    name: 'ChannelOverview',
+    component: () => import('@/views/ChannelOverviewView.vue'),
+    meta: { requiresAuth: false, title: 'Channel Status', titleKey: 'nav.channelStatus' }
+  },
+  {
+    path: '/video-docs',
+    name: 'VideoDocs',
+    component: () => import('@/views/VideoDocsView.vue'),
+    meta: { requiresAuth: false, title: 'Video Docs', titleKey: 'channelHelp.docs' }
+  },
+  {
     path: '/',
     redirect: '/home'
   },
@@ -584,6 +596,21 @@ const routes: RouteRecordRaw[] = [
   { path: '/admin/priority-scheduling', name: 'AdminPriorityScheduling', component: () => import('@/views/admin/PrioritySchedulingView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Priority scheduling', titleKey: 'priorityScheduling.title' } },
   { path: '/admin/auto-config', name: 'AdminAutoConfig', component: () => import('@/views/admin/AutoConfigView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Auto Configuration', titleKey: 'autoConfig.title' } },
   { path: '/admin/group-cache-tests', name: 'AdminGroupCacheTests', component: () => import('@/views/admin/GroupCacheTestView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Group cache test', titleKey: 'admin.groupCacheTest.title', descriptionKey: 'admin.groupCacheTest.description' } },
+  { path: '/coupons', name: 'UserCoupons', component: () => import('@/views/user/UserCouponsView.vue'), meta: { requiresAuth: true, titleKey: 'coupon.title' } },
+  { path: '/admin/orders/coupons', name: 'AdminCoupons', component: () => import('@/views/admin/orders/AdminCouponsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'coupon.adminTitle' } },
+  { path: '/qqbot/bind', name: 'QQBotBind', component: () => import('@/views/auth/QQBotBindView.vue'), meta: { requiresAuth: false, titleKey: 'qqbot.emailBindTitle' } },
+  { path: '/qqbot/transfer', name: 'QQBotTransfer', component: () => import('@/views/auth/QQBotTransferView.vue'), meta: { requiresAuth: false, titleKey: 'qqbot.transferConfirmTitle' } },
+  { path: '/admin/qqbot', redirect: '/admin/qqbot/overview' },
+  { path: '/admin/qqbot/overview', name: 'AdminQQBotOverview', component: () => import('@/views/admin/QQBotOverviewView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.workspace.overview' } },
+  { path: '/admin/qqbot/groups', name: 'AdminQQBotGroups', component: () => import('@/views/admin/QQBotView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.workspace.groups' } },
+  { path: '/admin/qqbot/setup', name: 'AdminQQBotSetup', component: () => import('@/views/admin/QQBotSetupView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.simple.setup' } },
+  { path: '/admin/qqbot/config', name: 'AdminQQBotConfig', component: () => import('@/views/admin/QQBotView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.basicConfig' } },
+  { path: '/admin/qqbot/bindings', name: 'AdminQQBotBindings', component: () => import('@/views/admin/QQBotBindingsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.bindingsTitle' } },
+  { path: '/admin/qqbot/records', name: 'AdminQQBotRecords', component: () => import('@/views/admin/QQBotRecordsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.recordsTitle' } },
+  { path: '/admin/qqbot/activities', name: 'AdminQQBotActivities', component: () => import('@/views/admin/QQBotActivitiesView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'qqbot.activitiesTitle' } },
+  { path: '/admin/qqbot/runtime', redirect: '/admin/qqbot/records' },
+  { path: '/admin/qqbot/checkin', redirect: { path: '/admin/qqbot/activities', query: { tab: 'checkin' } } },
+  { path: '/admin/qqbot/lottery', redirect: { path: '/admin/qqbot/activities', query: { tab: 'lottery' } } },
   { path: '/admin/channel-operations', name: 'AdminChannelOperations', component: () => import('@/views/admin/UpstreamChannelOperationsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'channelOps.title', descriptionKey: 'channelOps.description' } },
   { path: '/admin/upstream-channels', name: 'AdminUpstreamChannels', component: () => import('@/views/admin/UpstreamChannelsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'upstreamEntities.title', descriptionKey: 'upstreamEntities.history' } },
   { path: '/admin/profit-operations', name: 'AdminProfitOperations', component: () => import('@/views/admin/ProfitOperationsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'profitOps.title', descriptionKey: 'profitOps.description' } },
@@ -747,6 +774,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'ipAudit.title' }
   },
   {
+    path: '/admin/extraction-risk', name: 'AdminExtractionRisk',
+    component: () => import('@/views/admin/ExtractionRiskView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '防蒸馏' }
+  },
+  {
     path: '/admin/prompt-audit',
     name: 'AdminPromptAudit',
     component: () => import('@/features/prompt-audit/PromptAuditView.vue'),
@@ -771,6 +803,18 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'admin.safetyPromptAudit.description',
       requiresRiskControl: true
     }
+  },
+  {
+    path: '/admin/video-tasks',
+    name: 'AdminVideoTasks',
+    component: () => import('@/views/admin/VideoTasksView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Video Tasks', titleKey: 'video.tasks.title' }
+  },
+  {
+    path: '/admin/video-adaptations',
+    name: 'AdminVideoAdaptations',
+    component: () => import('@/views/admin/VideoAdaptationsView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Video Model Adapters', titleKey: 'videoAdaptation.title' }
   },
   {
     path: '/admin/usage',
@@ -1002,7 +1046,7 @@ router.beforeEach(async (to, _from, next) => {
       return
     }
     // Model Plaza:公开路由但受「启用开关 + 可选强制登录」双重控制(后端同口径 fail-closed)
-    if (to.path === '/model-plaza') {
+    if (['/model-plaza', '/channel-status', '/video-docs'].includes(to.path)) {
       if (!appStore.publicSettingsLoaded) {
         try {
           await appStore.fetchPublicSettings()

@@ -22,12 +22,34 @@ import (
 
 // UsageHandler handles admin usage-related requests
 type UsageHandler struct {
+	videoTasks                *service.VideoTaskService
 	trafficUninitializedDrops atomic.Int64
 	trafficDelivery           *service.TrafficDelivery
 	usageService              *service.UsageService
 	apiKeyService             *service.APIKeyService
 	adminService              service.AdminService
 	cleanupService            *service.UsageCleanupService
+}
+
+func (h *UsageHandler) SetVideoTasks(tasks *service.VideoTaskService) {
+	h.videoTasks = tasks
+}
+
+// hydrateVideoURLs 为视频用量行生成临时下载地址。失败不阻塞列表返回。
+func (h *UsageHandler) hydrateVideoURLs(ctx context.Context, records []service.UsageLog) {
+	if h.videoTasks == nil {
+		return
+	}
+	for i := range records {
+		key := records[i].VideoStorageKey
+		if key == nil || *key == "" {
+			continue
+		}
+		if url, err := h.videoTasks.PresignByStorageKey(ctx, *key); err == nil && url != "" {
+			u := url
+			records[i].VideoURL = &u
+		}
+	}
 }
 
 // NewUsageHandler creates a new admin usage handler
@@ -112,6 +134,11 @@ func (h *UsageHandler) List(c *gin.Context) {
 		groupID = id
 	}
 
+	platform, err := parseUsagePlatform(c)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
 	model := c.Query("model")
 	requestID := strings.TrimSpace(c.Query("request_id"))
 	billingMode := strings.TrimSpace(c.Query("billing_mode"))
@@ -195,6 +222,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 		SortOrder: c.DefaultQuery("sort_order", "desc"),
 	}
 	filters := usagestats.UsageLogFilters{
+		Platform:              platform,
 		UserID:                userID,
 		APIKeyID:              apiKeyID,
 		AccountID:             accountID,
@@ -220,6 +248,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 	}
 
 	h.usageService.EnrichContentTiming(c.Request.Context(), records)
+	h.hydrateVideoURLs(c.Request.Context(), records)
 	response.Paginated(c, adminUsageLogResponses(c, records), result.Total, page, pageSize)
 }
 
@@ -264,6 +293,11 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 		groupID = id
 	}
 
+	platform, err := parseUsagePlatform(c)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
 	model := c.Query("model")
 	billingMode := strings.TrimSpace(c.Query("billing_mode"))
 
@@ -355,6 +389,7 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 
 	// Build filters and call GetStatsWithFilters
 	filters := usagestats.UsageLogFilters{
+		Platform:              platform,
 		UserID:                userID,
 		APIKeyID:              apiKeyID,
 		AccountID:             accountID,

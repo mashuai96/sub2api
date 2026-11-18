@@ -527,6 +527,12 @@ export default {
 
     // Usage Records
     usage: {
+      platform: 'Platform',
+      allPlatforms: 'All platforms',
+      unknownPlatform: 'Unknown (legacy)',
+      platformHistoryHint: 'Uses the platform recorded for each request. Older records without a platform remain under Unknown (legacy).',
+      platformCleanupUnavailable: 'Reset the platform filter before cleaning up records.',
+
       title: 'Usage Records',
       description: 'View and manage all user usage records',
       userFilter: 'User',
@@ -567,6 +573,8 @@ export default {
       billingModePerRequest: 'Per Request',
       billingModeImage: 'Image',
       billingModeVideo: 'Video',
+      billingModeVideoPerSecond: 'Video (per second)',
+      billingModeVideoPerRequest: 'Video (per request)',
       allBillingModes: 'All Billing Modes',
 	  upstreamModelAudit: 'Upstream model audit',
 	  allUpstreamModelAudit: 'All response model states',

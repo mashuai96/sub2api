@@ -88,7 +88,7 @@ export interface User {
   balance: number // User balance for API usage
   frozen_balance?: number // Balance currently held by async batch jobs
   concurrency: number // Allowed concurrent requests
-  rpm_limit?: number // User-level RPM cap (0 = unlimited); effective as fallback when group has no rpm_limit
+  rpm_limit?: number // User-level RPM cap (0 = unlimited, still counted); enforced alongside group limits
   status: 'active' | 'disabled' // Account status
   observer_group_ids?: number[] | null
   allowed_groups: number[] | null // Allowed group IDs (null = all non-exclusive groups)
@@ -113,7 +113,9 @@ export interface AdminUser extends User {
   // 管理侧权限开关，普通用户接口不返回。
   restrict_public_groups?: boolean
   // 当前并发数（仅管理员列表接口返回）
+  current_rpm?: number | null
   current_concurrency?: number
+  concurrency_available?: boolean // false means the legacy numeric field is not a measurement
 }
 
 export interface LoginRequest {
@@ -565,6 +567,19 @@ export interface PaginationConfig {
 export type GroupPlatform = AccountPlatform | 'composite'
 
 export type VideoModelPrices = Record<string, Record<string, number>>
+export interface VideoPriceRule {
+  input_mode?: 'text' | 'image' | 'first_last_frame' | 'reference' | 'reference_video' | ''
+  generate_audio?: boolean
+  has_reference_video?: boolean
+  price_multiplier?: number
+  model?: string
+  quality?: string
+  resolution?: string
+  min_duration?: number
+  max_duration?: number
+  mode: 'per_second' | 'per_request'
+  unit_price: number
+}
 
 export type SubscriptionType = 'standard' | 'subscription'
 
@@ -627,6 +642,12 @@ export interface Group {
   video_price_480p: number | null
   video_price_720p: number | null
   video_price_1080p: number | null
+  video_pricing_mode?: 'per_second' | 'per_request'
+  video_price_rules?: VideoPriceRule[]
+  video_per_request_price_480p?: number | null
+  video_per_request_price_720p?: number | null
+  video_per_request_price_1080p?: number | null
+  video_max_inflight_per_user?: number
   // Optional model-family x resolution overrides for Grok video pricing.
   video_model_prices?: VideoModelPrices
   // Codex 网页搜索单次价格（USD/次）；null 表示使用默认价 0.01
@@ -661,7 +682,9 @@ export interface AdminGroup extends Group {
   // 管理端的 name / description 始终是原字段，各语言译文另放在 i18n 里
   i18n?: GroupI18n
   force_openai_fast: boolean
+  force_openai_ultrafast: boolean
   free_openai_fast: boolean
+  free_openai_ultrafast: boolean
   // 仅允许流式请求（管理端请求策略，用户侧分组不返回）
   stream_only: boolean
   codex_cli_only?: boolean
@@ -802,6 +825,7 @@ export interface ApiKey {
   model_mapping?: Record<string, string>
   reasoning_effort?: string
   allow_long_context?: boolean
+  context_token_limit?: number
 }
 
 export interface ApiKeyConcurrencySnapshot {
@@ -861,7 +885,9 @@ export interface CreateGroupRequest {
   monthly_limit_usd?: number | null
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
+  force_openai_ultrafast?: boolean
   free_openai_fast?: boolean
+  free_openai_ultrafast?: boolean
   stream_only?: boolean
   codex_cli_only?: boolean
   block_subagents?: boolean
@@ -881,6 +907,12 @@ export interface CreateGroupRequest {
   video_price_480p?: number | null
   video_price_720p?: number | null
   video_price_1080p?: number | null
+  video_pricing_mode?: 'per_second' | 'per_request'
+  video_price_rules?: VideoPriceRule[]
+  video_per_request_price_480p?: number | null
+  video_per_request_price_720p?: number | null
+  video_per_request_price_1080p?: number | null
+  video_max_inflight_per_user?: number
   video_model_prices?: VideoModelPrices
   web_search_price_per_call?: number | null
   search_price_per_1k?: number | null
@@ -932,7 +964,9 @@ export interface UpdateGroupRequest {
   monthly_limit_usd?: number | null
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
+  force_openai_ultrafast?: boolean
   free_openai_fast?: boolean
+  free_openai_ultrafast?: boolean
   stream_only?: boolean
   codex_cli_only?: boolean
   block_subagents?: boolean
@@ -952,6 +986,12 @@ export interface UpdateGroupRequest {
   video_price_480p?: number | null
   video_price_720p?: number | null
   video_price_1080p?: number | null
+  video_pricing_mode?: 'per_second' | 'per_request'
+  video_price_rules?: VideoPriceRule[]
+  video_per_request_price_480p?: number | null
+  video_per_request_price_720p?: number | null
+  video_per_request_price_1080p?: number | null
+  video_max_inflight_per_user?: number
   video_model_prices?: VideoModelPrices
   web_search_price_per_call?: number | null
   search_price_per_1k?: number | null
@@ -1108,6 +1148,11 @@ export interface GeminiCredentials {
 
 export type TempUnschedulableScope = 'account' | 'model'
 
+// before_stream：仅流开始前的 HTTP 错误。
+// after_stream：流开始前和流开始后都可以，包括中途 502。
+// 省略时后端保持旧行为：中途 401/403/429/503/529 仍可触发，中途 502 不触发。
+export type TempUnschedulableStreamTiming = 'before_stream' | 'after_stream'
+
 export interface TempUnschedulableRule {
   error_code: number
   keywords: string[]
@@ -1115,6 +1160,13 @@ export interface TempUnschedulableRule {
   description: string
   // 作用范围：account 暂停整个账号，model 只冷却本次请求的模型；缺省时 401 按 account、其余按 model 处理。
   scope?: TempUnschedulableScope
+  // credentials JSON 键 stream_timing。
+  stream_timing?: TempUnschedulableStreamTiming
+  // credentials JSON 键 trigger_count。省略或小于 1 时按 1 次处理。
+  trigger_count?: number
+  // credentials JSON 键 trigger_window_minutes。从第一次匹配起累计次数的时间窗口。
+  // 与 duration_minutes 相互独立。省略或小于 1 时按 1 分钟处理。
+  trigger_window_minutes?: number
 }
 
 export interface TempUnschedulableState {
@@ -1410,6 +1462,7 @@ export interface GrokModelDiagnostics {
 }
 
 export interface Account {
+  moderation_scope_eligible?: boolean
   upstream_channel_binding?: import('@/api/admin/upstreamChannels').ChannelBinding
  excel_bps_credential_state?: ExcelBPSCredentialState
   id: number
@@ -1600,6 +1653,7 @@ export interface WindowStats {
 
 export interface UsageProgress {
   utilization: number // Percentage (0-100+, 100 = 100%)
+  utilization_unknown?: boolean
   resets_at: string | null
   remaining_seconds: number
   window_stats?: WindowStats | null // 窗口期统计（从窗口开始到当前的使用量）
@@ -1608,6 +1662,19 @@ export interface UsageProgress {
 }
 
 // Antigravity 单个模型的配额信息
+export interface AntigravityQuotaWindow {
+  window: string // '5h' or 'weekly'
+  utilization: number // 0-100
+  resets_at: string | null
+}
+
+export interface AntigravityQuotaGroup {
+  key: string // bucket prefix: 'gemini' or '3p' (Claude and GPT)
+  name: string
+  description?: string
+  windows: AntigravityQuotaWindow[]
+}
+
 export interface AntigravityModelQuota {
   utilization: number // 使用率 0-100
   reset_time: string  // 重置时间 ISO8601
@@ -1671,6 +1738,7 @@ export interface AccountUsageInfo {
   gemini_pro_minute?: UsageProgress | null
   gemini_flash_minute?: UsageProgress | null
   antigravity_quota?: Record<string, AntigravityModelQuota> | null
+  antigravity_quota_groups?: AntigravityQuotaGroup[] | null
   grok_request_quota?: GrokQuotaWindow | null
   grok_token_quota?: GrokQuotaWindow | null
   grok_retry_after_seconds?: number | null
@@ -1752,6 +1820,8 @@ export interface OpenAIResponsesState {
 }
 
 export interface CreateAccountRequest {
+  provider_id?: number
+  provider_key_id?: string
   upstream_channel_id?: number
   confirm_upstream_channel_binding?: boolean
   name: string
@@ -1784,6 +1854,7 @@ export interface AccountGroupBinding {
 }
 
 export interface UpdateAccountRequest {
+	platform?: AccountPlatform
   name?: string
   notes?: string | null
   type?: AccountType
@@ -1987,7 +2058,32 @@ export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
 
+// Immutable display evidence from the Standard calculation that set actual_cost.
+export type CustomerCacheCostKind = 'read' | 'read_image' | 'write' | 'write_5m' | 'write_1h' | 'write_30m' | 'write_12h'
+export interface CustomerCacheCostDetail {
+  kind: CustomerCacheCostKind
+  tokens: number
+  unit_price: number
+}
+
+export interface CustomerCostDetails {
+  cache_cost_details?: CustomerCacheCostDetail[]
+  version: number
+  free_fast: boolean
+  free_ultrafast?: boolean
+  input_cost: number
+  output_cost: number
+  image_input_cost: number
+  image_output_cost: number
+  cache_creation_cost: number
+  cache_read_cost: number
+  total_cost: number
+  actual_cost: number
+  multiplier: number
+}
+
 export interface UsageLog {
+  customer_cost_details?: CustomerCostDetails | null
   id: number
   user_id: number
   api_key_id: number
@@ -2008,6 +2104,8 @@ export interface UsageLog {
   cache_read_tokens: number
   cache_creation_5m_tokens: number
   cache_creation_1h_tokens: number
+  cache_creation_30m_tokens?: number
+  cache_creation_12h_tokens?: number
 
   input_cost: number
   output_cost: number
@@ -2038,6 +2136,12 @@ export interface UsageLog {
   }
 
   // 图片生成字段
+  video_count?: number
+  video_billing_mode?: 'per_second' | 'per_request' | null
+  video_resolution?: string | null
+  video_duration_seconds?: number | null
+  video_quality?: string | null
+  video_url?: string | null
   image_count: number
   image_size: string | null
   image_input_size: string | null
@@ -2076,6 +2180,7 @@ export interface UsageLogAccountSummary {
 }
 
 export interface AdminUsageLog extends UsageLog {
+  cache_read_billing?: import('@/utils/cacheReadSettings').CacheReadBillingAudit | null
   upstream_model?: string | null
   upstream_reasoning_effort?: string | null
   upstream_response_model?: string | null
@@ -2270,8 +2375,9 @@ export interface EndpointStat {
   endpoint: string
   requests: number
   total_tokens: number
-  cost: number
-  actual_cost: number
+  cost: number // 标准计费
+  actual_cost: number // 实际扣除
+  account_cost?: number // 账号成本（仅管理员接口返回）
 }
 
 export interface GroupStat {
@@ -2343,6 +2449,7 @@ export interface ObserverSetupOptions {
 }
 
 export interface UpdateUserRequest {
+  usage_view?: 'default' | 'legacy_2_19_4' | 'latest'
   /** Optional operation reason recorded by the admin audit middleware, not user notes. */
   reason?: string
   email?: string
@@ -2451,6 +2558,7 @@ export interface UserErrorRequest {
 }
 
 export interface UserErrorRequestDetail extends UserErrorRequest {
+  reset_reason?: string
   error_body: string
   upstream_status_code?: number
 }
@@ -2737,6 +2845,8 @@ export interface QualityBPSPolicy {
   models: string[]
   omit_unsupported_tools: boolean
   ignore_encrypted_content: boolean
+  web_search?: boolean
+  web_search_auto?: boolean
   auto_disable_on_403: boolean
   auto_recover_on_403?: boolean
   recovery_interval_minutes?: number
@@ -2751,6 +2861,8 @@ export interface QualityBPSPolicy {
 }
 export interface QualityPolicy {
   trigger_on_upstream_5xx?: boolean
+  // OAuth quality rules only: 0 or missing disables automatic rule cleanup.
+  oauth_401_max_rounds?: number
   admission?: import('@/utils/openaiTwoFAAdmission').OpenAITwoFAAdmissionConfig
   judge?: QualityJudgeConfig
   expected_answer: string
@@ -2779,7 +2891,19 @@ export interface QualityRestoreDiagnostic {
   current_concurrency?: number
 }
 
+export interface PelicanQuestion {
+  id: string
+  version: string
+  round_id: string
+  source: string
+  prompt: string
+  criteria: string[]
+}
+
 export interface PelicanTestConfig {
+  prompt_mode?: 'custom' | 'random'
+  pelican_question?: PelicanQuestion
+  actual_prompt?: string
   // Optional display name, persisted with the rule's editable configuration.
   rule_name?: string
   quality_restore_diagnostic?: QualityRestoreDiagnostic

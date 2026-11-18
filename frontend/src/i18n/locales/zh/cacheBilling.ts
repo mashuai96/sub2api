@@ -1,0 +1,17 @@
+export default {
+  title: '缓存读取计费控制', enable: '启用缓存读取计费控制', mode: '计费控制模式',
+  disclosure: '仅调整 Token 计费分类，不改变上游真实缓存命中。可能增加费用；原始用量和计费用量分别保留。',
+  cap: '比例上限', multiplier: '随机倍率', subtract: '随机减值',
+  jitter: '上限浮动（± 百分点）', multiplierMin: '最小倍率', multiplierMax: '最大倍率',
+  subtractMin: '最小减值（百分点）', subtractMax: '最大减值（百分点）',
+  invalidCap: '比例上限和浮动必须为 0–100 的数字。',
+  invalidMultiplier: '倍率必须为 0–1 的数字，且最小值不能大于最大值。',
+  invalidSubtract: '减值必须为 0–100 的整数，且最小值不能大于最大值。',
+  invalidMode: '请选择有效的计费控制模式。',
+  exemptUsers: '白名单用户（不受本账号缓存计费控制影响）',
+  invalidExemptUsers: '白名单最多选择 100 个用户，用户 ID 必须有效且不重复。',
+  billedCache: '计费缓存', auditTitle: '缓存计费分类', original: '上游原始', billed: '本次计费',
+  normalInput: '普通输入', cacheRead: '缓存读取', applied: '本次取值',
+  percentagePoints: ' 个百分点',
+  auditNote: '计费缓存不代表上游真实命中量。',
+}

@@ -22,6 +22,7 @@ import { nextTick } from 'vue'
 import en from '@/i18n/locales/en/admin/resources'
 import zh from '@/i18n/locales/zh/admin/resources'
 import UsageTable from '../UsageTable.vue'
+import { freeFastCustomerCostFixture } from './fixtures/freeFastCustomerCost'
 import enDashboard from '@/i18n/locales/en/dashboard'
 import zhDashboard from '@/i18n/locales/zh/dashboard'
 import enTiming from '@/i18n/locales/en/requestTiming'
@@ -198,6 +199,124 @@ const baseImageRow = {
 }
 
 describe('admin UsageTable tooltip', () => {
+  it.each(['legacy_2_19_4', 'latest'] as const)('keeps user token details classic even if an old response contains a billing audit (%s)', async (viewMode) => {
+    appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: true, usage_show_cache_rate_to_users: true }
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', input_tokens: 4003, output_tokens: 14,
+      cache_read_billing: { version: 1, event_id: 'private-event', policy: { enabled: true, mode: 'subtract', subtract_min: 1, subtract_max: 2 },
+        selected_value: 1, original: { input_tokens: 4003, cache_read_tokens: 0 }, billed: { input_tokens: 4003, cache_read_tokens: 0 } } }
+    const original = structuredClone(row)
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], columns: [], viewMode, cacheRateAudience: 'user', showAccountBilling: false },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    try {
+      await wrapper.find('.group.relative').trigger('mouseenter')
+      await nextTick()
+      const text = wrapper.get('.fixed').text()
+      expect(text).toContain('4,003')
+      expect(text).toContain('14')
+      expect(text).toContain('4,017')
+      expect(text).toContain('Cache rate')
+      expect(text).not.toContain('cacheBilling.')
+      expect(wrapper.get('[data-testid="usage-performance"]').text()).toContain('Cache:')
+      expect(wrapper.get('[data-testid="latency-cache-rate"]').attributes('title')).toBe('cache rate hint')
+      expect(wrapper.findComponent({ name: 'CacheReadBillingDetails' }).exists()).toBe(false)
+      await wrapper.setProps({ cacheRateAudience: 'admin' })
+      expect(wrapper.get('.fixed').text()).toContain('cacheBilling.auditTitle')
+      expect(wrapper.get('.fixed').text()).toContain('cacheBilling.billedCache')
+      expect(wrapper.get('[data-testid="latency-cache-rate"]').attributes('title')).toBe('cacheBilling.auditNote')
+      expect(row).toEqual(original)
+    } finally { wrapper.unmount() }
+  })
+
+  it('shows the two OpenAI cache-write buckets without Anthropic lifetime labels', async () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', cache_creation_tokens: 2399, cache_creation_30m_tokens: 9, cache_creation_12h_tokens: 2390 }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [] },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    try {
+      await wrapper.find('.group.relative').trigger('mouseenter')
+      await nextTick()
+      const text = wrapper.get('.fixed').text()
+      expect(text).toContain('30m')
+      expect(text).toContain('12h')
+      expect(text).toContain('2,390')
+      expect(text).not.toContain('5m')
+      expect(text).not.toMatch(/\b1h\b/)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps separate latency and performance cells while switching timing modes without changing the record', async () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', input_tokens: 100, cache_read_tokens: 900,
+      output_tokens: 100, first_token_ms: 876, duration_ms: 8180,
+      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
+        server_first_token_ms: 32940, server_duration_ms: 190240, forward_first_token_ms: 876, forward_duration_ms: 8180 } }
+    const originalRow = structuredClone(row)
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], columns: [{ key: 'latency', label: 'Latency' }, { key: 'performance', label: 'Performance' }] },
+      global: { stubs: { EmptyState: true, Icon: true, Teleport: true } },
+    })
+    try {
+      for (const mode of ['legacy_2_19_4', 'latest', 'legacy_2_19_4'] as const) {
+        await wrapper.setProps({ viewMode: mode })
+        expect(wrapper.findAll('th').map(header => header.text())).toEqual(['Latency', 'Performance'])
+        const cells = wrapper.findAll('tbody tr td')
+        expect(cells).toHaveLength(2)
+        const latency = cells[0].get(`[data-testid="${mode === 'latest' ? 'usage-latency-latest' : 'usage-latency'}"]`)
+        expect(latency.classes()).toEqual(expect.arrayContaining(['min-h-11', 'text-sm', 'leading-5']))
+        expect(latency.findAll('.col-start-2')).toHaveLength(2)
+        expect(latency.get('.col-start-3.row-start-1').text()).toBe(mode === 'latest' ? '32.94s' : '876ms')
+        expect(latency.get('.col-start-3.row-start-2').text()).toBe(mode === 'latest' ? '3m 10s' : '8.18s')
+        expect(latency.get('.col-start-3.row-start-1').classes()).toContain(mode === 'latest' ? 'text-orange-600' : 'text-emerald-600')
+        expect(latency.get('.col-start-3.row-start-2').classes()).toContain(mode === 'latest' ? 'text-orange-600' : 'text-emerald-600')
+        expect(latency.find('[data-testid="latency-tps"]').exists()).toBe(false)
+        expect(latency.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
+        const bar = latency.get('[data-testid="latency-bar"]')
+        expect(bar.classes()).toContain('row-span-2')
+        expect(bar.attributes('style')).toBeUndefined()
+        const performance = cells[1].get('[data-testid="usage-performance"]')
+        expect(performance.get('[data-testid="latency-tps"]').text()).toBe('12.2 t/s')
+        expect(performance.get('[data-testid="latency-tps"]').classes()).toContain('text-violet-500')
+        expect(performance.get('[data-testid="latency-cache-rate"]').text()).toBe('90.0%')
+        expect(performance.get('[data-testid="latency-cache-rate"]').classes()).toContain('text-blue-500')
+      }
+      expect(row).toEqual(originalRow)
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([undefined, null, 'not_measured'])('latest falls back to historical timing and colors with queue status %s', (status) => {
+    const row = { ...baseImageRow, first_token_ms: 12_000, duration_ms: 70_000,
+      queue_timing: status == null ? status : { status, source: 'http', scope: 'pre_final_forward', queue_clamped: false,
+        server_first_token_ms: 60_000, server_duration_ms: 300_000, forward_first_token_ms: 876, forward_duration_ms: 8180 } }
+    const wrapper = mount(UsageTable, { props: { data: [row], viewMode: 'latest', columns: [] },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } } })
+    const latency = wrapper.get('[data-testid="usage-latency-latest"]')
+    expect(latency.get('.col-start-3.row-start-1').text()).toBe('12.00s')
+    expect(latency.get('.col-start-3.row-start-2').text()).toBe('1m 10s')
+    expect(latency.get('.col-start-3.row-start-1').classes()).toContain('text-amber-600')
+    expect(latency.get('.col-start-3.row-start-2').classes()).toContain('text-amber-600')
+    expect(latency.get('[data-testid="latency-bar"]').classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-amber-400']))
+    wrapper.unmount()
+  })
+  it.each(['legacy_2_19_4', 'latest'] as const)('shows video dimensions and a safe download without altering latency fields in %s', (viewMode) => {
+    const row = { ...baseImageRow, image_count: 0, video_count: 1, billing_mode: 'video',
+      video_resolution: '1080p', video_duration_seconds: 31, video_quality: 'high',
+      video_url: 'https://storage.invalid/video.mp4', first_token_ms: 876, duration_ms: 8180 }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row, { ...row, request_id: 'unsafe', video_url: 'javascript:alert(1)' }], viewMode, loading: false, columns: [] },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    const items = wrapper.findAll('[data-testid="video-usage"]')
+    expect(items[0].text()).toContain('1080p')
+    expect(items[0].text()).toContain('31s')
+    expect(items[0].get('a').attributes('href')).toBe(row.video_url)
+    expect(items[1].find('a').exists()).toBe(false)
+    expect(wrapper.text()).toContain('876ms')
+    wrapper.unmount()
+  })
   it('shows output TPS in its performance cell using total duration', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 1000, duration_ms: 20_000, first_token_ms: 10_000 }
     const wrapper = mount(UsageTable, {
@@ -1097,6 +1216,51 @@ describe('admin UsageTable latency TPS', () => {
   const barClasses = (wrapper: ReturnType<typeof mountLatency>, requestId: string) =>
     wrapper.find(`[data-row="${requestId}"] [data-testid="latency-bar"]`).classes()
 
+  it.each([
+    [0, 0, 'emerald-600', 'emerald-400', 'emerald-500'],
+    [9_999, 59_999, 'emerald-600', 'emerald-400', 'emerald-500'],
+    [10_000, 60_000, 'amber-600', 'amber-400', 'amber-400'],
+    [29_999, 179_999, 'amber-600', 'amber-400', 'amber-400'],
+    [30_000, 180_000, 'orange-600', 'orange-400', 'orange-500'],
+    [59_999, 299_999, 'orange-600', 'orange-400', 'orange-500'],
+    [60_000, 300_000, 'red-600', 'red-400', 'red-500'],
+  ] as const)('retains latest latency colors at %dms / %dms independently of TPS and cache', (first, duration, textColor, darkColor, barColor) => {
+    const wrapper = mountLatency([{
+      request_id: 'latest-threshold', first_token_ms: 876, duration_ms: 8180, output_tokens: 2,
+      input_tokens: 100, cache_read_tokens: 900, cache_creation_tokens: 0,
+      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
+        server_first_token_ms: first, server_duration_ms: duration, forward_first_token_ms: 876, forward_duration_ms: 8180 },
+    }], { viewMode: 'latest' })
+    try {
+      const latency = wrapper.get('[data-testid="usage-latency-latest"]')
+      for (const value of latency.findAll('.col-start-3')) {
+        expect(value.classes()).toEqual(expect.arrayContaining([`text-${textColor}`, `dark:text-${darkColor}`]))
+      }
+      const bar = latency.get('[data-testid="latency-bar"]')
+      expect(bar.classes()).toEqual(expect.arrayContaining(['row-span-2', `from-${barColor}`, `to-${barColor}`]))
+      expect(bar.classes().some(name => name.startsWith('via-'))).toBe(false)
+      expect(bar.attributes('style')).toBeUndefined()
+      const performance = wrapper.get('[data-testid="usage-performance"]')
+      expect(performance.get('[data-testid="latency-tps"]').classes()).toContain('text-violet-500')
+      expect(performance.get('[data-testid="latency-cache-rate"]').classes()).toContain('text-blue-500')
+    } finally { wrapper.unmount() }
+  })
+
+  it('uses latest duration severity for a missing first token without substituting a raw first token', () => {
+    const wrapper = mountLatency([{
+      request_id: 'latest-missing-first', first_token_ms: 876, duration_ms: 8180, output_tokens: 2,
+      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
+        server_first_token_ms: null, server_duration_ms: 70_000, forward_first_token_ms: 876, forward_duration_ms: 8180 },
+    }], { viewMode: 'latest' })
+    try {
+      const latency = wrapper.get('[data-testid="usage-latency-latest"]')
+      expect(latency.get('.col-start-3.row-start-1').text()).toBe('-')
+      expect(latency.get('.col-start-3.row-start-1').classes()).toContain('text-gray-400')
+      expect(latency.get('.col-start-3.row-start-2').text()).toBe('1m 10s')
+      expect(latency.get('[data-testid="latency-bar"]').classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-amber-400']))
+    } finally { wrapper.unmount() }
+  })
+
   it('shows average output throughput over the total duration for streaming rows', () => {
     const wrapper = mountLatency([
       { request_id: 'req-tps-stream', output_tokens: 872, duration_ms: 31_260, first_token_ms: 2_910 },
@@ -1223,22 +1387,30 @@ describe('admin UsageTable latency TPS', () => {
 
   const cacheHitRow = { request_id: 'req-cache-visibility', input_tokens: 4_057, cache_read_tokens: 278_272, cache_creation_tokens: 4, output_tokens: 101, duration_ms: 345, first_token_ms: 12 }
 
-  it('hides the cache rate from admins when the feature switch is off', () => {
+  it.each(['legacy_2_19_4', 'latest'] as const)('hides the cache rate from admins when the feature switch is off in %s', (viewMode) => {
     appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: false, usage_show_cache_rate_to_users: true }
-    const wrapper = mountLatency([cacheHitRow])
+    const wrapper = mountLatency([cacheHitRow], { viewMode })
     expect(wrapper.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Cache:')
+    expect(wrapper.get('[data-testid="usage-performance"] [data-testid="latency-tps"]').text()).toBe('293 t/s')
+    expect(wrapper.get('[data-testid="latency-bar"]').classes()).toContain('row-span-2')
+    wrapper.unmount()
     appStoreMocks.cachedPublicSettings = undefined
   })
 
-  it('hides the cache rate from users unless that switch is on', () => {
+  it.each(['legacy_2_19_4', 'latest'] as const)('hides the cache rate from users unless that switch is on in %s', (viewMode) => {
     appStoreMocks.cachedPublicSettings = undefined
-    const hidden = mountLatency([cacheHitRow], { cacheRateAudience: 'user' })
+    const hidden = mountLatency([cacheHitRow], { cacheRateAudience: 'user', viewMode })
     expect(hidden.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
+    expect(hidden.get('[data-testid="latency-bar"]').classes()).toContain('row-span-2')
+    hidden.unmount()
 
     appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: true, usage_show_cache_rate_to_users: true }
-    const shown = mountLatency([cacheHitRow], { cacheRateAudience: 'user' })
-    expect(shown.find('[data-testid="latency-cache-rate"]').text()).toBe('98.6%')
+    const shown = mountLatency([cacheHitRow], { cacheRateAudience: 'user', viewMode })
+    expect(shown.findAll('[data-testid="latency-cache-rate"]')).toHaveLength(1)
+    expect(shown.get('[data-testid="usage-performance"] [data-testid="latency-cache-rate"]').text()).toBe('98.6%')
+    expect(shown.get('[data-testid="latency-bar"]').attributes('style')).toBeUndefined()
+    shown.unmount()
     appStoreMocks.cachedPublicSettings = undefined
   })
 })
@@ -1392,4 +1564,250 @@ it('opens legacy timing details without the newer SSE-event notice', async () =>
     expect(wrapper.text()).toContain('876ms')
     expect(timingAPIMocks.get).toHaveBeenCalled()
   } finally { wrapper.unmount() }
+})
+
+it.each(['admin', 'user'] as const)('opens latest final SSE details from the separate latency cell for %s', async (cacheRateAudience) => {
+  timingAPIMocks.get.mockReset().mockResolvedValue({ traces: [], retention_days: 30 })
+  const wrapper = mount(UsageTable, {
+    props: {
+      data: [{ ...baseImageRow, id: 42, stream: true, first_token_ms: 876, duration_ms: 8180,
+        content_timing: { sse_event_first_ms: 897, semantic_first_ms: 4010, reasoning_first_ms: 4200, visible_text_first_ms: 5300 } }],
+      viewMode: 'latest', cacheRateAudience, enableTimingDetails: true,
+      columns: [{ key: 'latency', label: 'Latency' }, { key: 'performance', label: 'Performance' }],
+    },
+    global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true,
+      BaseDialog: { template: '<section><slot /></section>' } } },
+  })
+  try {
+    const latency = wrapper.get('button[data-testid="usage-latency-latest"]')
+    expect(latency.find('[data-testid="latency-tps"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
+    await latency.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="final-content-event"]').text()).toContain('897ms')
+    expect(wrapper.get('[data-testid="final-content-semantic"]').text()).toContain('4.01s')
+    expect(wrapper.get('[data-testid="final-content-reasoning"]').text()).toContain('4.20s')
+    expect(wrapper.get('[data-testid="final-content-text"]').text()).toContain('5.30s')
+    expect(timingAPIMocks.get).toHaveBeenCalledTimes(cacheRateAudience === 'admin' ? 1 : 0)
+    await wrapper.setProps({ viewMode: 'legacy_2_19_4' })
+    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
+  } finally { wrapper.unmount() }
+})
+
+describe('Free Fast customer cost snapshot', () => {
+  it.each([true, false])('shows Standard unit prices and customer components, account column=%s', async (showAccountBilling) => {
+    const row = {
+      ...baseImageRow, request_id: 'synthetic-free-fast', billing_mode: 'token', image_count: 0,
+      input_tokens: 71, output_tokens: 19, input_cost: 0.00142, output_cost: 0.0019,
+      total_cost: 0.00332, actual_cost: 0.000996, rate_multiplier: 0.6,
+      account_rate_multiplier: 0.5, service_tier: 'priority',
+      customer_cost_details: {
+        version: 1, free_fast: true, input_cost: 0.00071, output_cost: 0.00095,
+        image_input_cost: 0, image_output_cost: 0, cache_creation_cost: 0, cache_read_cost: 0,
+        total_cost: 0.00166, actual_cost: 0.000996, multiplier: 0.6,
+      },
+    }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [], showAccountBilling },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    try {
+      await wrapper.get('button[aria-label="Cost Breakdown"]').trigger('click')
+      await nextTick()
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('$10.00')
+      expect(text).toContain('$50.00')
+      expect(text).toContain('$0.00071000')
+      expect(text).toContain('$0.00095000')
+      expect(text).toContain('$0.00099600')
+      expect(text).toContain('Fast')
+      expect(text).not.toMatch(/Free Fast|Fast 加速免费|按 Standard 计费/)
+      expect(text).not.toContain('$20.00')
+      if (showAccountBilling) expect(text).toContain('$0.00166000')
+      expect(row.input_cost).toBe(0.00142)
+    } finally { wrapper.unmount() }
+  })
+})
+
+
+describe('Free Fast screenshot arithmetic and history', () => {
+  async function openCost(row: Record<string, unknown>, showAccountBilling = true) {
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [], showAccountBilling },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    await wrapper.get('button[aria-label="Cost Breakdown"]').trigger('click')
+    await nextTick()
+    return wrapper
+  }
+
+  it.each([true, false])('preserves the exact pre-rate cache components, admin=%s', async (admin) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture }, admin)
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      for (const amount of ['0.08345000', '0.00680000', '0.01496250', '0.03746900', '0.14268150', '0.07134075']) expect(text).toContain('$' + amount)
+      expect(text).toContain('$10.0000')
+      expect(text).toContain('$50.0000')
+      expect(text).toContain('0.50x')
+      expect(text).toContain('Fast')
+      expect(text.includes('$0.27040050')).toBe(admin)
+      expect(text).not.toMatch(/Free Fast|Fast 加速免费|按 Standard 计费/)
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([true, false])('does not reinterpret a missing historical snapshot from current free flag=%s', async (free) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, customer_cost_details: null, group: { free_openai_fast: free } })
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('Input price—')
+      expect(text).toContain('Input Cost—')
+      expect(text).toContain('$0.07134075')
+      expect(text).toContain('$0.27040050')
+      expect(text).not.toContain('$10.0000')
+      expect(text).not.toContain('$20.0000')
+    } finally { wrapper.unmount() }
+  })
+
+  it.each(['priority', 'default', 'flex'])('leaves a normal %s cost breakdown unchanged', async (tier) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, service_tier: tier, customer_cost_details: null, actual_cost: 0.2704005 * 0.5 })
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('$20.0000')
+      expect(text).toContain('$100.0000')
+      expect(text).toContain('$0.16690000')
+      expect(text).toContain('$0.27040050')
+    } finally { wrapper.unmount() }
+  })
+
+  it('uses the saved effective model/personal multiplier after group settings change', async () => {
+    const d = freeFastCustomerCostFixture.customer_cost_details
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, actual_cost: d.total_cost * 1.8,
+      group: { free_openai_fast: false, rate_multiplier: 9 },
+      customer_cost_details: { ...d, multiplier: 1.8, actual_cost: d.total_cost * 1.8 } })
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('1.80x')
+      expect(text).toContain('$0.08345000')
+      expect(text).toContain('$0.25682670')
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([
+    { version: 2 }, { multiplier: -1 }, { input_cost: NaN },
+    { actual_cost: 0 }, { total_cost: 1 }, { free_fast: false },
+  ])('rejects incomplete, unsupported or inconsistent evidence %j', async (change) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture,
+      customer_cost_details: { ...freeFastCustomerCostFixture.customer_cost_details, ...change } })
+    try { expect(wrapper.get('[role="tooltip"]').text()).toContain('Input price—') }
+    finally { wrapper.unmount() }
+  })
+  it('accepts the canonical eight-decimal customer charge without losing Standard prices', async () => {
+    const d = freeFastCustomerCostFixture.customer_cost_details
+    const raw = d.total_cost * 0.333333
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, actual_cost: Number(raw.toFixed(8)),
+      customer_cost_details: { ...d, multiplier: 0.333333, actual_cost: raw } })
+    try { expect(wrapper.get('[role="tooltip"]').text()).toContain('$10.0000') }
+    finally { wrapper.unmount() }
+  })
+
+  it('preserves paid Priority prices when only canonical monetary rounding differs', async () => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, customer_cost_details: null,
+      rate_multiplier: 0.333333, actual_cost: Number((0.2704005 * 0.333333).toFixed(8)) })
+    try { expect(wrapper.get('[role="tooltip"]').text()).toContain('$20.0000') }
+    finally { wrapper.unmount() }
+  })
+
+  it('accepts a saved Free Fast quote with the actual fast tier alias', async () => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, service_tier: 'fast' })
+    try { expect(wrapper.get('[role="tooltip"]').text()).toContain('$10.0000') }
+    finally { wrapper.unmount() }
+  })
+
+  it.each([
+    { name: 'image tokens', fields: { image_input_tokens: 100, image_input_cost: 0.003, total_cost: 0.2734005, actual_cost: 0.13880025 } },
+    { name: 'per-request', fields: { billing_mode: 'per_request', actual_cost: 0.2 } },
+    { name: 'image count', fields: { billing_mode: 'image', image_count: 1, actual_cost: 0.2 } },
+    { name: 'additive tool fee', fields: { total_cost: 0.2804005, actual_cost: 0.16520025 } },
+  ])('preserves ordinary paid Priority $name without Free Fast evidence', async ({ fields }) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, customer_cost_details: null, ...fields })
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('Input Cost$0.16690000')
+      expect(text).not.toContain('Input Cost—')
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([undefined, null, { version: 99 }, { ...freeFastCustomerCostFixture.customer_cost_details, input_cost: -1 }])('F1 fast alias with missing or invalid snapshot stays unknown: %j', async (snapshot) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, service_tier: 'fast', customer_cost_details: snapshot })
+    try {
+      const text = wrapper.get('[role="tooltip"]').text()
+      expect(text).toContain('Input price—')
+      expect(text).toContain('Input Cost—')
+      expect(text).toContain('$0.07134075')
+      expect(text).not.toContain('$20.0000')
+    } finally { wrapper.unmount() }
+  })
+  it.each(['fast', 'default', 'flex'])('F1 paid %s control retains recorded prices without snapshot', async (tier) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, service_tier: tier, customer_cost_details: null, actual_cost: 0.13520025 })
+    try { expect(wrapper.get('[role="tooltip"]').text()).toContain('$20.0000') }
+    finally { wrapper.unmount() }
+  })
+
+  it.each([true, false])('G1 displays saved Standard cache read and distinct TTL unit prices, admin=%s', async (admin) => {
+    const d = freeFastCustomerCostFixture.customer_cost_details
+    const row = { ...freeFastCustomerCostFixture, cache_creation_tokens: 24, cache_creation_30m_tokens: 11, cache_creation_12h_tokens: 13,
+      cache_read_tokens: 17, cache_creation_cost: 0.0006, cache_read_cost: 0.000034, actual_cost: 0.04536475,
+      customer_cost_details: { ...d, version: 2, cache_creation_cost: 0.0004625, cache_read_cost: 0.000017,
+        total_cost: 0.0907295, actual_cost: 0.04536475,
+        cache_cost_details: [{ kind: 'write_30m', tokens: 11, unit_price: 0.0000125 }, { kind: 'write_12h', tokens: 13, unit_price: 0.000025 }, { kind: 'read', tokens: 17, unit_price: 0.000001 }] } }
+    const wrapper = await openCost(row, admin)
+    try {
+      expect(wrapper.get('[data-testid="cache-unit-read"]').text()).toContain('$1.0000')
+      expect(wrapper.get('[data-testid="cache-unit-write_30m"]').text()).toContain('$12.5000')
+      expect(wrapper.get('[data-testid="cache-unit-write_12h"]').text()).toContain('$25.0000')
+      expect(wrapper.get('[role="tooltip"]').text()).toContain('$0.00046250')
+    } finally { wrapper.unmount() }
+  })
+  it('G1 preserves v1 known amounts but does not invent missing cache unit prices', async () => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture })
+    try {
+      expect(wrapper.get('[data-testid="cache-unit-read"]').text()).toContain('—')
+      expect(wrapper.get('[data-testid="cache-unit-write_30m"]').text()).toContain('—')
+      expect(wrapper.get('[role="tooltip"]').text()).toContain('$0.01496250')
+    } finally { wrapper.unmount() }
+  })
+
+  it.each(['en', 'zh'] as const)('G1 localized read and TTL labels render with real translations: %s', async (language) => {
+    locale = language
+    const messages = language === 'zh' ? zhDashboard.usage : enDashboard.usage
+    localizedMessages[language]['usage.cacheReadTokenPrice'] = messages.cacheReadTokenPrice
+    localizedMessages[language]['usage.cacheWriteTTLTokenPrice'] = messages.cacheWriteTTLTokenPrice
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture })
+    try {
+      expect(wrapper.get('[data-testid="cache-unit-read"]').text()).toContain(messages.cacheReadTokenPrice)
+      expect(wrapper.get('[data-testid="cache-unit-write_30m"]').text()).toContain(messages.cacheWriteTTLTokenPrice.replace('{ttl}', '30m'))
+    } finally { wrapper.unmount(); locale = 'en' }
+  })
+  it('G1 zero-priced cache buckets retain explicit zero unit prices', async () => {
+    const d = freeFastCustomerCostFixture.customer_cost_details
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture, actual_cost: 0.045125,
+      customer_cost_details: { ...d, version: 2, cache_creation_cost: 0, cache_read_cost: 0, total_cost: 0.09025, actual_cost: 0.045125,
+        cache_cost_details: [{ kind: 'write_30m', tokens: 1197, unit_price: 0 }, { kind: 'read', tokens: 37469, unit_price: 0 }] } })
+    try {
+      expect(wrapper.get('[data-testid="cache-unit-read"]').text()).toContain('$0.0000')
+      expect(wrapper.get('[data-testid="cache-unit-write_30m"]').text()).toContain('$0.0000')
+    } finally { wrapper.unmount() }
+  })
+  it.each([
+    [{ kind: 'read', tokens: 37469, unit_price: -1 }],
+    [{ kind: 'read', tokens: 37469, unit_price: 0.000001 }],
+    [{ kind: 'read', tokens: 37469, unit_price: NaN }],
+    [{ kind: 'write_30m', tokens: 1197, unit_price: 0.0000125 }, { kind: 'read', tokens: 37468, unit_price: 0.000001 }],
+  ])('G1 rejects invalid or incomplete v2 cache prices %j', async (...lines) => {
+    const wrapper = await openCost({ ...freeFastCustomerCostFixture,
+      customer_cost_details: { ...freeFastCustomerCostFixture.customer_cost_details, version: 2, cache_cost_details: lines } })
+    try { expect(wrapper.get('[data-testid="cache-unit-read"]').text()).toContain('—') }
+    finally { wrapper.unmount() }
+  })
+
 })

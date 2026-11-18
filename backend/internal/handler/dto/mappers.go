@@ -94,6 +94,7 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		ModelMapping:       k.ModelMapping,
 		ReasoningEffort:    k.ReasoningEffort,
 		AllowLongContext:   k.AllowLongContext,
+		ContextTokenLimit:  k.ContextTokenLimit,
 		IPWhitelist:        k.IPWhitelist,
 		IPBlacklist:        k.IPBlacklist,
 		LastUsedAt:         k.LastUsedAt,
@@ -156,7 +157,9 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 	out := &AdminGroup{
 		Group:                       groupFromServiceBase(g),
 		ForceOpenAIFast:             g.ForceOpenAIFast,
+		ForceOpenAIUltrafast:        g.ForceOpenAIUltrafast,
 		FreeOpenAIFast:              g.FreeOpenAIFast,
+		FreeOpenAIUltrafast:         g.FreeOpenAIUltrafast,
 		StreamOnly:                  g.StreamOnly,
 		CodexCLIOnly:                g.CodexCLIOnly,
 		BlockSubagents:              g.BlockSubagents,
@@ -221,6 +224,12 @@ func groupFromServiceBase(g *service.Group) Group {
 		VideoPrice480P:                  g.VideoPrice480P,
 		VideoPrice720P:                  g.VideoPrice720P,
 		VideoPrice1080P:                 g.VideoPrice1080P,
+		VideoPricingMode:                g.VideoPricingMode,
+		VideoPriceRules:                 g.VideoPriceRules,
+		VideoPerRequestPrice480P:        g.VideoPerRequestPrice480P,
+		VideoPerRequestPrice720P:        g.VideoPerRequestPrice720P,
+		VideoPerRequestPrice1080P:       g.VideoPerRequestPrice1080P,
+		VideoMaxInflightPerUser:         g.VideoMaxInflightPerUser,
 		VideoModelPrices:                g.VideoModelPrices,
 		WebSearchPricePerCall:           g.WebSearchPricePerCall,
 		SearchPricePer1k:                g.SearchPricePer1k,
@@ -664,6 +673,7 @@ func RedeemCodeFromServiceAdmin(rc *service.RedeemCode) *AdminRedeemCode {
 	return &AdminRedeemCode{
 		RedeemCode: redeemCodeFromServiceBase(rc),
 		Notes:      rc.Notes,
+		AutoCredit: rc.AutoCredit,
 	}
 }
 
@@ -724,6 +734,13 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		RequestID:                 l.RequestID,
 		Model:                     requestedModel,
 		ServiceTier:               l.ServiceTier,
+		BillingTier:               l.BillingTier,
+		VideoURL:                  l.VideoURL,
+		VideoCount:                l.VideoCount,
+		VideoBillingMode:          videoBillingModeFromUsage(l),
+		VideoResolution:           l.VideoResolution,
+		VideoDurationSeconds:      l.VideoDurationSeconds,
+		VideoQuality:              l.VideoQuality,
 		ReasoningEffort:           userFacingReasoningEffort(l),
 		InboundEndpoint:           l.InboundEndpoint,
 		GroupID:                   l.GroupID,
@@ -734,6 +751,8 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		CacheReadTokens:           l.CacheReadTokens,
 		CacheCreation5mTokens:     l.CacheCreation5mTokens,
 		CacheCreation1hTokens:     l.CacheCreation1hTokens,
+		CacheCreation30mTokens:    l.CacheCreation30mTokens,
+		CacheCreation12hTokens:    l.CacheCreation12hTokens,
 		InputCost:                 l.InputCost,
 		OutputCost:                l.OutputCost,
 		CacheCreationCost:         l.CacheCreationCost,
@@ -752,6 +771,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		QueueWaitMs:               l.QueueWaitMs,
 		QueueTiming:               l.QueueTiming,
 		ContentTiming:             l.ContentTiming,
+		CustomerCostDetails:       l.CustomerCostDetails,
 		ImageCount:                l.ImageCount,
 		ImageSize:                 l.ImageSize,
 		ImageInputSize:            l.ImageInputSize,
@@ -790,10 +810,25 @@ func UsageLogFromServiceForUser(l *service.UsageLog, showUpstreamResponseModel b
 		return nil
 	}
 	u := usageLogFromServiceUser(l)
+	u.BillingTier = nil // Internal channel pricing tier is administrator-only.
 	if showUpstreamResponseModel {
 		u.UpstreamResponseModel = visibleUpstreamResponseModel(l.UpstreamResponseModel)
 	}
 	return &u
+}
+
+// Expose only the settled video unit, never an arbitrary internal pricing tier.
+func videoBillingModeFromUsage(l *service.UsageLog) *string {
+	if l == nil || (l.VideoCount <= 0 && derefString(l.BillingMode) != string(service.BillingModeVideo) && derefString(l.MediaType) != "video") {
+		return nil
+	}
+	mode := derefString(l.BillingTier)
+	switch mode {
+	case string(service.VideoPricingPerSecond), string(service.VideoPricingPerRequest):
+		return &mode
+	default:
+		return nil
+	}
 }
 
 func visibleUpstreamResponseModel(value *string) *string {
@@ -814,6 +849,7 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	usageLog.UpstreamEndpoint = l.UpstreamEndpoint
 	return &AdminUsageLog{
 		UsageLog:                usageLog,
+		CacheReadBilling:        l.CacheReadBilling,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),
 		UpstreamResponseModel:   l.UpstreamResponseModel,
@@ -821,7 +857,6 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		ChannelID:               l.ChannelID,
 		ModelMappingChain:       l.ModelMappingChain,
 		UpstreamRequestID:       l.UpstreamRequestID,
-		BillingTier:             l.BillingTier,
 		AccountRateMultiplier:   l.AccountRateMultiplier,
 		AccountStatsCost:        l.AccountStatsCost,
 		IPAddress:               l.IPAddress,

@@ -107,7 +107,7 @@ func TestSIWCEligibilityRejectionHasNeutralSafeDiagnostic(t *testing.T) {
 			err := svc.handleErrorResponsePassthrough(context.Background(), &http.Response{StatusCode: tc.status, Header: make(http.Header)}, c, a, []byte(`{"input":"private prompt"}`), []byte(tc.body))
 			require.ErrorContains(t, err, "subscription_sharing_user_not_eligible")
 			require.Equal(t, 502, recorder.Code)
-			require.Equal(t, "subscription_sharing_user_not_eligible", gjsonString(recorder.Body.Bytes(), "error", "code"))
+			require.Equal(t, "subscription_sharing_user_not_eligible", siwcTestJSONString(recorder.Body.Bytes(), "error", "code"))
 			raw, _ := c.Get(OpsUpstreamErrorsKey)
 			encoded, err := json.Marshal(raw)
 			require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestSIWCEligibilityRejectionHasNeutralSafeDiagnostic(t *testing.T) {
 		})
 	}
 }
-func gjsonString(raw []byte, keys ...string) string {
+func siwcTestJSONString(raw []byte, keys ...string) string {
 	var v map[string]any
 	_ = json.Unmarshal(raw, &v)
 	for _, k := range keys[:len(keys)-1] {
@@ -277,7 +277,7 @@ func TestSIWCEligibilityDoesNotInferFromStatusOrArbitraryText(t *testing.T) {
 			a := &Account{Platform: PlatformOpenAI, Type: AccountTypeOAuth, Extra: map[string]any{OpenAISIWCEnabledKey: true}}
 			err := (&OpenAIGatewayService{}).handleErrorResponsePassthrough(context.Background(), &http.Response{StatusCode: tc.status, Header: make(http.Header)}, c, a, nil, []byte(tc.body))
 			require.Error(t, err)
-			require.Empty(t, gjsonString(recorder.Body.Bytes(), "error", "code"))
+			require.Empty(t, siwcTestJSONString(recorder.Body.Bytes(), "error", "code"))
 		})
 	}
 }

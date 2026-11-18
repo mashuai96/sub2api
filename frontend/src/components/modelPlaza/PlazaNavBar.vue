@@ -21,6 +21,9 @@
         </template>
       </div>
 
+      <div class="flex shrink-0 items-center gap-2">
+      <HelpLinks />
+      <CatalogueChanges />
       <!-- 右:登录 / 回到后台 -->
       <RouterLink
         v-if="isAuthenticated"
@@ -36,11 +39,14 @@
       >
         {{ t('modelPlaza.nav.login') }}
       </RouterLink>
+      </div>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import HelpLinks from './HelpLinks.vue'
+import CatalogueChanges from './CatalogueChanges.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { sanitizeUrl } from '@/utils/url'

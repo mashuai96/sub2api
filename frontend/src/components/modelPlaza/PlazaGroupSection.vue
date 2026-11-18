@@ -1,13 +1,14 @@
 <template>
   <section
-    class="overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-dark-800/50"
-    :class="[platformBorderStrongClass(group.platform)]"
+    class="min-w-0 bg-white dark:bg-dark-900"
   >
     <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述 -->
-    <header class="border-b border-gray-100 px-5 py-4 dark:border-dark-700/60">
+    <header class="px-3 py-3 sm:px-4">
       <div class="flex flex-wrap items-center gap-2">
+        <VideoApiGuide v-if="hasVideo" />
+        <h2 class="min-w-0 break-words text-base font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">{{ group.name }}</h2>
         <GroupBadge
-          :name="group.name"
+          name=""
           :platform="group.platform as GroupPlatform"
           :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
           :rate-multiplier="group.rate_multiplier"
@@ -56,6 +57,7 @@
       <PlazaModelPricingTable
         v-if="group.models.length > 0"
         :models="group.models"
+        :show-admin-verification="showAdminVerification"
         :platform="group.platform"
         :rate-multiplier="group.rate_multiplier"
         :user-rate-multiplier="group.user_rate_multiplier ?? null"
@@ -74,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import VideoApiGuide from './VideoApiGuide.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
@@ -81,16 +84,17 @@ import GroupBadge from '@/components/common/GroupBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import type { GroupPlatform, SubscriptionType } from '@/types'
-import { platformBorderStrongClass } from '@/utils/platformColors'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{
   group: ModelPlazaGroup
+  showAdminVerification?: boolean
 }>()
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const hasVideo = computed(() => props.group.models.some(m => m.pricing?.billing_mode === 'video' || (m.pricing?.video_price_rules?.length ?? 0) > 0 || (m.video_capabilities?.length ?? 0) > 0))
 
 /** 高峰窗口描述(含倍率与服务器时区标注);分组未启用高峰为空串。 */
 const peakWindow = computed(() => {

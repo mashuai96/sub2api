@@ -96,7 +96,7 @@ func TestOpenAIResponsesTTFTSharedSemanticForwarders(t *testing.T) {
 					upstream := &httpUpstreamRecorder{}
 					svc = wsSSETestService(t, dialer, upstream)
 					SetOpenAIClientTransport(c, OpenAIClientTransportHTTP)
-					r, e := svc.Forward(context.Background(), c, wsSSETestAccount(), []byte(wsSSETestRequest))
+					r, e := svc.Forward(ctx, c, wsSSETestAccount(), []byte(wsSSETestRequest))
 					err = e
 					require.NotNil(t, r)
 					require.EqualValues(t, 1, dialer.calls.Load(), "HTTP SSE ingress must really dial the WS upstream")
@@ -119,14 +119,8 @@ func TestOpenAIResponsesTTFTSharedSemanticForwarders(t *testing.T) {
 					}
 				}
 				require.NoError(t, err)
-				if path == "native" || path == "native_guarded" || path == "passthrough" {
-					require.NotNil(t, first, "v2.19.4 usage timer also observes a terminal-only response")
-				} else if tc.want {
-					require.NotNil(t, first, "typed reasoning/content must establish semantic TTFT")
-				} else {
-					require.Nil(t, first, "metadata, untyped/empty payload and terminal must not establish semantic TTFT")
-				}
-				if path == "native" || path == "native_guarded" || path == "passthrough" {
+				require.NotNil(t, first, "v2.19.4 usage timer also observes a terminal-only response")
+				if path != "http_bridge" {
 					collector.Finish(200, false)
 					collector.WhenFinished(func(snapshot requesttiming.Snapshot) {
 						_, recorded := snapshot.Events["first_semantic"]

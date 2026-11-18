@@ -1,0 +1,17 @@
+export default {
+  title: 'Cache-read billing policy', enable: 'Enable cache-read billing policy', mode: 'Billing policy mode',
+  disclosure: 'Changes token billing categories, not actual upstream cache hits. Charges may increase; original and billed usage are retained separately.',
+  cap: 'Ratio cap', multiplier: 'Random multiplier', subtract: 'Random subtraction',
+  jitter: 'Cap variation (+/- percentage points)', multiplierMin: 'Minimum multiplier', multiplierMax: 'Maximum multiplier',
+  subtractMin: 'Minimum subtraction (percentage points)', subtractMax: 'Maximum subtraction (percentage points)',
+  invalidCap: 'Cap and variation must be numbers between 0 and 100.',
+  invalidMultiplier: 'Multipliers must be numbers between 0 and 1, with minimum <= maximum.',
+  invalidSubtract: 'Subtractions must be integers between 0 and 100, with minimum <= maximum.',
+  invalidMode: 'Select a valid billing policy mode.',
+  exemptUsers: 'Users exempt from this account cache billing policy',
+  invalidExemptUsers: 'Select up to 100 users with valid, unique user IDs.',
+  billedCache: 'Billed cache', auditTitle: 'Cache billing classification', original: 'Upstream original', billed: 'Billed usage',
+  normalInput: 'Ordinary input', cacheRead: 'Cache read', applied: 'Selected value',
+  percentagePoints: ' percentage points',
+  auditNote: 'Billed cache is not the actual upstream cache-hit count.',
+}

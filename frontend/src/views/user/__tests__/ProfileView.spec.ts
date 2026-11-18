@@ -15,6 +15,7 @@ const {
   }
 }))
 
+vi.mock('@/components/user/profile/ProfileQQBotCard.vue', () => ({ default: { template: '<section />' } }))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => authState
 }))
@@ -81,6 +82,7 @@ describe('ProfileView', () => {
           AppLayout: { template: '<div><slot /></div>' },
           StatCard: { template: '<div class="stat-card" />' },
           ProfileInfoCard: { template: '<div data-testid="profile-info-card" />' },
+          UsageViewSettings: { template: '<div data-testid="usage-view-settings" />' },
           ProfileBalanceNotifyCard: { template: '<div data-testid="profile-balance-notify-card" />' },
           ProfilePasswordForm: { template: '<div data-testid="profile-password-form" />' },
           ProfileTotpCard: { template: '<div data-testid="profile-totp-card" />' },
@@ -95,6 +97,7 @@ describe('ProfileView', () => {
     expect(wrapper.find('[data-testid="profile-security-records"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="profile-shell"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-info-card')
+    expect(wrapper.find('[data-testid="usage-view-settings"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-password-form')
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-totp-card')
   })

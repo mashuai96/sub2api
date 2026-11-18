@@ -524,6 +524,12 @@ export default {
 
     // Usage Records
     usage: {
+      platform: '平台',
+      allPlatforms: '全部平台',
+      unknownPlatform: '未知（历史记录）',
+      platformHistoryHint: '按请求发生时记录的平台筛选。未记录平台的历史数据保留在“未知（历史记录）”中。',
+      platformCleanupUnavailable: '清理记录前请重置平台筛选。',
+
       title: '使用记录',
       description: '查看和管理所有用户的使用记录',
       userFilter: '用户',
@@ -563,7 +569,9 @@ export default {
       billingModeToken: '按量',
       billingModePerRequest: '按次',
       billingModeImage: '按次(图片)',
-      billingModeVideo: '按次(视频)',
+      billingModeVideo: '视频',
+      billingModeVideoPerSecond: '按秒(视频)',
+      billingModeVideoPerRequest: '按次(视频)',
       allBillingModes: '全部计费模式',
 	  upstreamModelAudit: '上游模型审计',
 	  allUpstreamModelAudit: '全部响应模型状态',

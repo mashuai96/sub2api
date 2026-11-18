@@ -25,6 +25,10 @@ func TestMiniMaxH3RoutesAreScopedToMiniMax(t *testing.T) {
 				router.ServeHTTP(w, req)
 				if platform == service.PlatformMiniMax || platform == service.PlatformGrok || platform == service.PlatformComposite {
 					require.NotContains(t, w.Body.String(), "not supported for this platform", path)
+				} else if method == http.MethodPost {
+					// JSON aggregators can use async video; this fixture has no storage.
+					require.Equal(t, http.StatusServiceUnavailable, w.Code, path)
+					require.Contains(t, w.Body.String(), "VIDEO_STORAGE_UNAVAILABLE", path)
 				} else {
 					require.Equal(t, http.StatusNotFound, w.Code, path)
 					require.Contains(t, w.Body.String(), "Videos API is not supported for this platform", path)

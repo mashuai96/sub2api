@@ -18,6 +18,8 @@ import (
 //   - 登录：非专属分组 + user_allowed_groups 授权或持有有效订阅的专属分组；
 //     若该用户开启了公开分组限制，则公开分组同样需要落在授权集合内。
 type ModelPlazaHandler struct {
+	status         *service.PlazaStatusService
+	changes        *service.CatalogueChangesService
 	plazaService   *service.ModelPlazaService
 	apiKeyService  *service.APIKeyService
 	settingService *service.SettingService
@@ -38,11 +40,12 @@ func NewModelPlazaHandler(
 
 // modelPlazaOfficialPricing 官方参考价（USD per token，与计费目录同源）。
 type modelPlazaOfficialPricing struct {
-	InputPrice        *float64 `json:"input_price"`
-	OutputPrice       *float64 `json:"output_price"`
-	CacheWritePrice   *float64 `json:"cache_write_price"`
-	CacheWrite1hPrice *float64 `json:"cache_write_1h_price,omitempty"`
-	CacheReadPrice    *float64 `json:"cache_read_price"`
+	InputPrice         *float64 `json:"input_price"`
+	OutputPrice        *float64 `json:"output_price"`
+	CacheWritePrice    *float64 `json:"cache_write_price"`
+	CacheWrite1hPrice  *float64 `json:"cache_write_1h_price,omitempty"`
+	CacheWrite12hPrice *float64 `json:"cache_write_12h_price,omitempty"`
+	CacheReadPrice     *float64 `json:"cache_read_price"`
 	// Intervals 官方长上下文阶梯，仅多档模型给出。
 	Intervals []userPricingIntervalDTO `json:"intervals,omitempty"`
 }
@@ -64,14 +67,16 @@ type modelPlazaTimePricing struct {
 
 // modelPlazaModel 广场模型条目：实收口径展示定价（白名单形态）+ 官方参考价。
 type modelPlazaModel struct {
-	Name            string                     `json:"name"`
-	Platform        string                     `json:"platform"`
-	Pricing         *userSupportedModelPricing `json:"pricing"`
-	OfficialPricing *modelPlazaOfficialPricing `json:"official_pricing"`
+	VideoCapabilities []service.PublicVideoCapability `json:"video_capabilities,omitempty"`
+	Name              string                          `json:"name"`
+	Platform          string                          `json:"platform"`
+	Pricing           *userSupportedModelPricing      `json:"pricing"`
+	OfficialPricing   *modelPlazaOfficialPricing      `json:"official_pricing"`
 	// LongContextBasis 多档时的计价基准："whole_request"（整单按档）| "marginal"（仅超出部分）。
 	LongContextBasis string `json:"long_context_basis,omitempty"`
 	// TimePricing 分时倍率时段，落在时段内的请求整单乘倍率；无分时省略。
-	TimePricing *modelPlazaTimePricing `json:"time_pricing,omitempty"`
+	TimePricing            *modelPlazaTimePricing          `json:"time_pricing,omitempty"`
+	AdminVideoVerification *service.PlazaVideoVerification `json:"admin_video_verification,omitempty"`
 }
 
 // modelPlazaGroup 广场分组条目（白名单字段）。
@@ -161,10 +166,59 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	// 追加语言缓存维度，保留 CORS 的 Vary: Origin 和用户模型限制。
 	c.Writer.Header().Add("Vary", "Accept-Language")
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"), deniedModels)
+	h.attachAdminVideoVerifications(c, out)
+	for i := range out {
+		models := []string{}
+		for _, m := range out[i].Models {
+			models = append(models, m.Name)
+		}
+		if len(models) == 0 {
+			continue
+		}
+		capabilities, err := h.plazaService.VideoCapabilities(c.Request.Context(), out[i].ID, models)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		for j := range out[i].Models {
+			out[i].Models[j].VideoCapabilities = capabilities[out[i].Models[j].Name]
+		}
+	}
+	c.Writer.Header().Add("Vary", "Authorization")
+	c.Header("Cache-Control", "private, no-store")
 	response.Success(c, modelPlazaResponse{
 		Description: rt.Description,
 		Groups:      out,
 	})
+}
+
+func (h *ModelPlazaHandler) attachAdminVideoVerifications(c *gin.Context, groups []modelPlazaGroup) {
+	role, _ := middleware.GetUserRoleFromContext(c)
+	subject, authenticated := middleware.GetAuthSubjectFromContext(c)
+	if !authenticated || subject.UserID <= 0 || role != service.RoleAdmin {
+		return
+	}
+	records, err := h.settingService.GetPlazaVideoVerifications(c.Request.Context())
+	if err != nil {
+		slog.Warn("model_plaza_video_verification_load_failed", "error", err)
+		return
+	}
+	type key struct {
+		groupID         int64
+		platform, model string
+	}
+	byModel := make(map[key]service.PlazaVideoVerification, len(records))
+	for _, record := range records {
+		byModel[key{record.GroupID, record.Platform, record.Model}] = record.Result
+	}
+	for i := range groups {
+		for j := range groups[i].Models {
+			model := &groups[i].Models[j]
+			if result, ok := byModel[key{groups[i].ID, model.Platform, model.Name}]; ok {
+				model.AdminVideoVerification = &result
+			}
+		}
+	}
 }
 
 // filterPlazaVisibleGroups 按登录态裁剪分组可见性。
@@ -270,11 +324,12 @@ func toModelPlazaOfficialPricing(p *service.PlazaOfficialPricing) *modelPlazaOff
 		return nil
 	}
 	return &modelPlazaOfficialPricing{
-		InputPrice:        p.InputPrice,
-		OutputPrice:       p.OutputPrice,
-		CacheWritePrice:   p.CacheWritePrice,
-		CacheWrite1hPrice: p.CacheWrite1hPrice,
-		CacheReadPrice:    p.CacheReadPrice,
-		Intervals:         toUserPricingIntervals(p.Intervals),
+		InputPrice:         p.InputPrice,
+		OutputPrice:        p.OutputPrice,
+		CacheWritePrice:    p.CacheWritePrice,
+		CacheWrite1hPrice:  p.CacheWrite1hPrice,
+		CacheWrite12hPrice: p.CacheWrite12hPrice,
+		CacheReadPrice:     p.CacheReadPrice,
+		Intervals:          toUserPricingIntervals(p.Intervals),
 	}
 }

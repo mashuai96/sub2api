@@ -1,0 +1,15 @@
+ARG BASE_IMAGE=ghcr.io/ranxi2001/sub2api:2.20.1@sha256:5aac942e1ae62892167a15a04dbe291d8ec38afc004b719ae0baaffa4dbb76c5
+FROM ${BASE_IMAGE} AS app
+COPY --chown=1000:1000 sub2api /app/sub2api
+ARG APP_VERSION=2.20.5-riyue-ms.29
+ARG APP_REVISION=unknown
+ARG UPSTREAM_REVISION=924d4eecdc342da31c7c40ef7c1c476a7363ff70
+LABEL org.opencontainers.image.version="${APP_VERSION}"
+LABEL org.opencontainers.image.source="https://github.com/mashuai96/sub2api"
+LABEL org.opencontainers.image.revision="${APP_REVISION}"
+LABEL io.riyue.sub-ms.upstream-revision="${UPSTREAM_REVISION}"
+FROM ${BASE_IMAGE} AS fixture
+COPY --chown=1000:1000 video-fixture /app/video-fixture
+ENTRYPOINT ["/app/video-fixture"]
+CMD []
+HEALTHCHECK NONE

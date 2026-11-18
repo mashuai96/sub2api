@@ -1,12 +1,38 @@
 package repository
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
+
+func TestVideoSchedulerMetadataRetainsCapabilityWithoutSecrets(t *testing.T) {
+	for _, oauth := range []bool{false, true} {
+		a := service.Account{ID: 1, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
+			Status: service.StatusActive, Schedulable: true, Credentials: map[string]any{"api_key": "synthetic", "base_url": "https://fixture.invalid", "video_protocol": service.VideoProtocolJSON}}
+		if oauth {
+			a.Platform, a.Type = service.PlatformGrok, service.AccountTypeOAuth
+			a.Credentials = map[string]any{"access_token": "synthetic-oauth-secret", "base_url": "https://fixture.invalid", "video_protocol": service.VideoProtocolGrok}
+			a.Extra = map[string]any{service.GrokMediaEligibleExtraKey: true}
+		}
+		require.True(t, a.SupportsVideoGeneration())
+		metadata := buildSchedulerMetadataAccount(a)
+		b, err := json.Marshal(metadata)
+		require.NoError(t, err)
+		var cached service.Account
+		require.NoError(t, json.Unmarshal(b, &cached))
+		require.True(t, cached.SupportsOpenAIEndpointCapability(service.OpenAIEndpointCapabilityVideoGeneration))
+		require.NotContains(t, cached.Credentials, "access_token")
+		require.NotContains(t, cached.Credentials, "video_protocol_config")
+		a.Credentials = map[string]any{}
+		metadata = buildSchedulerMetadataAccount(a)
+		require.False(t, metadata.SupportsVideoGeneration())
+	}
+}
 
 func TestFilterSchedulerCredentialsKeepsSubscriptionPlanType(t *testing.T) {
 	filtered := filterSchedulerCredentials(map[string]any{
@@ -72,6 +98,34 @@ func TestSchedulerMetadataAccountKeepsOpenAISubscriptionIdentity(t *testing.T) {
 	require.Empty(t, metadata.GetCredential("chatgpt_account_id"))
 	require.Empty(t, metadata.GetCredential("email"))
 	require.Empty(t, metadata.GetCredential("access_token"))
+}
+
+func TestSchedulerMetadataAccountKeepsProArgonQuotaIsolation(t *testing.T) {
+	account := service.Account{
+		ID: 25, Platform: service.PlatformAntigravity, Type: service.AccountTypeOAuth,
+		Status: service.StatusActive, Schedulable: true,
+		Credentials: map[string]any{
+			"plan_type": "Pro", "access_token": "secret-access-token", "refresh_token": "secret-refresh-token",
+		},
+		Extra: map[string]any{
+			"model_rate_limits": map[string]any{
+				"antigravity:gemini:argon": map[string]any{
+					"rate_limit_reset_at": time.Now().Add(time.Hour).Format(time.RFC3339),
+				},
+			},
+		},
+	}
+	_, payload, err := marshalSchedulerCacheAccount(account)
+	require.NoError(t, err)
+	var metadata service.Account
+	require.NoError(t, json.Unmarshal([]byte(payload), &metadata))
+	require.Equal(t, "Pro", metadata.GetCredential("plan_type"))
+	require.Empty(t, metadata.GetCredential("access_token"))
+	require.Empty(t, metadata.GetCredential("refresh_token"))
+	require.False(t, metadata.IsSchedulableForModel("gemini-4-argon-low"))
+	require.Positive(t, metadata.GetRateLimitRemainingTime("gemini-4-argon-low"))
+	require.True(t, metadata.IsSchedulableForModel("gemini-3.8-flash"))
+	require.Zero(t, metadata.GetRateLimitRemainingTime("gemini-3.8-flash"))
 }
 
 func TestSchedulerMetadataAccountProjectsUpstreamBillingProbe(t *testing.T) {

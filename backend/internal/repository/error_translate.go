@@ -51,6 +51,10 @@ func translatePersistenceError(err error, notFound, conflict *infraerrors.Applic
 	if err == nil {
 		return nil
 	}
+	var videoGuard *pq.Error
+	if errors.As(err, &videoGuard) && videoGuard.Code == "23514" && strings.HasPrefix(videoGuard.Message, "VIDEO_ACCOUNT_IN_USE:") {
+		return infraerrors.Conflict("VIDEO_ACCOUNT_IN_USE", "Finish or reconcile pending video tasks before changing this account's credentials, proxy, or deleting it").WithCause(err)
+	}
 
 	// 兼容 Ent ORM 和标准 database/sql 的 NotFound 行为。
 	// Ent 使用自定义的 NotFoundError，而标准库使用 sql.ErrNoRows。

@@ -33,10 +33,14 @@ func retryOpenAIInitialAdmission(c *gin.Context, err error, result *service.Open
 // handleTurnAdmissionError retains model-capability attribution when a final
 // pre-send check rejects an account after model mapping.
 func (h *OpenAIGatewayHandler) handleTurnAdmissionError(c *gin.Context, err error, streamStarted bool) {
+	if errors.Is(err, service.ErrAccountSmallInput) {
+		h.handleSmallInputAdmissionError(c, streamStarted, false)
+		return
+	}
 	var contextErr *service.APIKeyLongContextError
 	if errors.As(err, &contextErr) {
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
-		h.handleStreamingAwareErrorWithCode(c, http.StatusBadRequest, "invalid_request_error", contextErr.Code, contextErr.Error(), streamStarted, false)
+		h.handleStreamingAwareErrorWithCode(c, http.StatusBadRequest, "invalid_request_error", service.APIKeyContextLengthExceededCode, contextErr.Error(), streamStarted, false)
 		return
 	}
 	if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
@@ -50,4 +54,14 @@ func (h *OpenAIGatewayHandler) handleTurnAdmissionError(c *gin.Context, err erro
 		return
 	}
 	h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "admission_unavailable", "Account eligibility changed; please retry with complete context", streamStarted)
+}
+
+func (h *OpenAIGatewayHandler) handleSmallInputAdmissionError(c *gin.Context, streamStarted, anthropic bool) {
+	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+	c.Header("Retry-After", "5")
+	if anthropic {
+		h.anthropicStreamingAwareErrorWithCode(c, http.StatusServiceUnavailable, "api_error", service.SmallInputGuardCode, service.SmallInputGuardMessage, streamStarted)
+		return
+	}
+	h.handleStreamingAwareErrorWithCode(c, http.StatusServiceUnavailable, "temporarily_unavailable", service.SmallInputGuardCode, service.SmallInputGuardMessage, streamStarted, false)
 }

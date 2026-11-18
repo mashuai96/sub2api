@@ -369,7 +369,9 @@ func sanitizeGroupOpenAIFast(group *Group) {
 	if group == nil || !groupSupportsOpenAIFast(group.Platform) {
 		if group != nil {
 			group.ForceOpenAIFast = false
+			group.ForceOpenAIUltrafast = false
 			group.FreeOpenAIFast = false
+			group.FreeOpenAIUltrafast = false
 		}
 	}
 }
@@ -446,6 +448,19 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	videoPrice480P := normalizePrice(input.VideoPrice480P)
 	videoPrice720P := normalizePrice(input.VideoPrice720P)
 	videoPrice1080P := normalizePrice(input.VideoPrice1080P)
+	if err := ValidateVideoPriceRules(input.VideoPriceRules); err != nil {
+		return nil, err
+	}
+	videoMode, videoLimit := "per_second", defaultVideoMaxInflightPerUser
+	if input.VideoPricingMode != nil {
+		videoMode = *input.VideoPricingMode
+	}
+	if input.VideoMaxInflightPerUser != nil {
+		videoLimit = *input.VideoMaxInflightPerUser
+	}
+	if (videoMode != "per_second" && videoMode != "per_request") || videoLimit < 0 {
+		return nil, errors.New("invalid video pricing mode or inflight limit")
+	}
 	webSearchPricePerCall := normalizePrice(input.WebSearchPricePerCall)
 	searchPricePer1k := normalizePrice(input.SearchPricePer1k)
 	audioRealtimePricePerMin := normalizePrice(input.AudioRealtimePricePerMin)
@@ -614,6 +629,12 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		VideoPrice480P:                  videoPrice480P,
 		VideoPrice720P:                  videoPrice720P,
 		VideoPrice1080P:                 videoPrice1080P,
+		VideoPriceRules:                 input.VideoPriceRules,
+		VideoPricingMode:                videoMode,
+		VideoMaxInflightPerUser:         videoLimit,
+		VideoPerRequestPrice480P:        normalizePrice(input.VideoPerRequestPrice480P),
+		VideoPerRequestPrice720P:        normalizePrice(input.VideoPerRequestPrice720P),
+		VideoPerRequestPrice1080P:       normalizePrice(input.VideoPerRequestPrice1080P),
 		VideoModelPrices:                NormalizeVideoModelPrices(input.VideoModelPrices),
 		WebSearchPricePerCall:           webSearchPricePerCall,
 		SearchPricePer1k:                searchPricePer1k,
@@ -632,7 +653,9 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		AllowMessagesDispatch:           input.AllowMessagesDispatch,
 		AllowLive:                       input.AllowLive,
 		ForceOpenAIFast:                 input.ForceOpenAIFast,
+		ForceOpenAIUltrafast:            input.ForceOpenAIUltrafast,
 		FreeOpenAIFast:                  input.FreeOpenAIFast,
+		FreeOpenAIUltrafast:             input.FreeOpenAIUltrafast,
 		RequireOAuthOnly:                input.RequireOAuthOnly,
 		RequirePrivacySet:               input.RequirePrivacySet,
 		DefaultMappedModel:              input.DefaultMappedModel,
@@ -949,6 +972,33 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 		group.VideoPrice1080P = normalizePrice(input.VideoPrice1080P)
 	}
 	// nil = leave unchanged; empty map = clear per-model prices.
+	if input.VideoPriceRules != nil {
+		if err := ValidateVideoPriceRules(input.VideoPriceRules); err != nil {
+			return nil, err
+		}
+		group.VideoPriceRules = input.VideoPriceRules
+	}
+	if input.VideoPricingMode != nil {
+		if *input.VideoPricingMode != "per_second" && *input.VideoPricingMode != "per_request" {
+			return nil, errors.New("invalid video pricing mode")
+		}
+		group.VideoPricingMode = *input.VideoPricingMode
+	}
+	if input.VideoMaxInflightPerUser != nil {
+		if *input.VideoMaxInflightPerUser < 0 {
+			return nil, errors.New("video_max_inflight_per_user must be >= 0")
+		}
+		group.VideoMaxInflightPerUser = *input.VideoMaxInflightPerUser
+	}
+	if input.VideoPerRequestPrice480P != nil {
+		group.VideoPerRequestPrice480P = normalizePrice(input.VideoPerRequestPrice480P)
+	}
+	if input.VideoPerRequestPrice720P != nil {
+		group.VideoPerRequestPrice720P = normalizePrice(input.VideoPerRequestPrice720P)
+	}
+	if input.VideoPerRequestPrice1080P != nil {
+		group.VideoPerRequestPrice1080P = normalizePrice(input.VideoPerRequestPrice1080P)
+	}
 	if input.VideoModelPrices != nil {
 		group.VideoModelPrices = NormalizeVideoModelPrices(input.VideoModelPrices)
 	}
@@ -1034,8 +1084,14 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.ForceOpenAIFast != nil {
 		group.ForceOpenAIFast = *input.ForceOpenAIFast
 	}
+	if input.ForceOpenAIUltrafast != nil {
+		group.ForceOpenAIUltrafast = *input.ForceOpenAIUltrafast
+	}
 	if input.FreeOpenAIFast != nil {
 		group.FreeOpenAIFast = *input.FreeOpenAIFast
+	}
+	if input.FreeOpenAIUltrafast != nil {
+		group.FreeOpenAIUltrafast = *input.FreeOpenAIUltrafast
 	}
 	if input.RequireOAuthOnly != nil {
 		group.RequireOAuthOnly = *input.RequireOAuthOnly
@@ -1437,7 +1493,7 @@ func (s *adminServiceImpl) AdminUpdateAPIKeySettings(ctx context.Context, keyID 
 	}
 
 	groupID := input.GroupID
-	fields := APIKeyUpdateFields{GroupID: groupID != nil, ModelMapping: input.ModelMapping != nil, ReasoningEffort: input.ReasoningEffort != nil, AllowLongContext: input.AllowLongContext != nil, RateLimitUsage: input.ResetRateLimitUsage}
+	fields := APIKeyUpdateFields{GroupID: groupID != nil, ModelMapping: input.ModelMapping != nil, ReasoningEffort: input.ReasoningEffort != nil, AllowLongContext: input.AllowLongContext != nil, ContextTokenLimit: input.ContextTokenLimit != nil, RateLimitUsage: input.ResetRateLimitUsage}
 	if fields.IsEmpty() {
 		return &AdminUpdateAPIKeyGroupIDResult{APIKey: apiKey}, nil
 	}
@@ -1449,6 +1505,9 @@ func (s *adminServiceImpl) AdminUpdateAPIKeySettings(ctx context.Context, keyID 
 	}
 	if input.ReasoningEffort != nil {
 		apiKey.ReasoningEffort = *input.ReasoningEffort
+	}
+	if input.ContextTokenLimit != nil {
+		apiKey.ContextTokenLimit = *input.ContextTokenLimit
 	}
 	if input.AllowLongContext != nil {
 		apiKey.AllowLongContext = *input.AllowLongContext

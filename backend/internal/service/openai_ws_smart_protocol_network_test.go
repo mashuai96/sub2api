@@ -704,7 +704,7 @@ func TestSmartProtocolActualContentNetwork(t *testing.T) {
 				result := f.result()
 				require.NotNil(t, result.FirstUpstreamEventMs)
 				if failure == "no_content" {
-					require.Nil(t, result.FirstTokenMs, "created, empty delta, metadata and empty tool shell must not establish semantic TTFT")
+					require.NotNil(t, result.FirstTokenMs, "v2.19.4 usage timing observes terminal delivery without inventing actual content")
 				} else {
 					require.NotNil(t, result.FirstTokenMs)
 					require.Less(t, *result.FirstUpstreamEventMs, *result.FirstTokenMs, "metadata precedes the held typed reasoning event")

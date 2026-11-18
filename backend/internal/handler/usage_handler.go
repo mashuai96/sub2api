@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,6 +51,30 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	opsService     *service.OpsService
 	settingService *service.SettingService
+	videoTasks     *service.VideoTaskService
+}
+
+// SetVideoTasks 注入视频任务服务：用量列表里的视频行用它把 storage key
+// 实时换成带签名的临时下载地址。由 ProvideHandlers 装配时调用。
+func (h *UsageHandler) SetVideoTasks(tasks *service.VideoTaskService) {
+	h.videoTasks = tasks
+}
+
+// hydrateVideoURLs 为视频用量行生成临时下载地址。失败不阻塞列表返回。
+func (h *UsageHandler) hydrateVideoURLs(ctx context.Context, records []service.UsageLog) {
+	if h.videoTasks == nil {
+		return
+	}
+	for i := range records {
+		key := records[i].VideoStorageKey
+		if key == nil || *key == "" {
+			continue
+		}
+		if url, err := h.videoTasks.PresignByStorageKey(ctx, *key); err == nil && url != "" {
+			u := url
+			records[i].VideoURL = &u
+		}
+	}
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -263,6 +288,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 	}
 
 	h.usageService.EnrichContentTiming(c.Request.Context(), records)
+	h.hydrateVideoURLs(c.Request.Context(), records)
 	if isObserverUsageRequest(c) {
 		out := make([]dto.AdminUsageLog, 0, len(records))
 		for i := range records {
@@ -480,6 +506,9 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 	}
 	if !isObserverUsageRequest(c) {
 		stats.TotalAccountCost = nil
+		for i := range stats.Endpoints {
+			stats.Endpoints[i].AccountCost = 0
+		}
 		stats.UpstreamEndpoints = nil
 		stats.EndpointPaths = nil
 	}
@@ -702,6 +731,9 @@ func parseBoolQueryWithDefault(c *gin.Context, key string, fallback bool) (bool,
 // BatchAPIKeysUsageRequest represents the request for batch API keys usage
 type BatchAPIKeysUsageRequest struct {
 	APIKeyIDs []int64 `json:"api_key_ids" binding:"required"`
+	StartDate string  `json:"start_date"`
+	EndDate   string  `json:"end_date"`
+	Timezone  string  `json:"timezone"`
 }
 
 // DashboardAPIKeysUsage handles getting usage stats for user's own API keys
@@ -716,6 +748,14 @@ func (h *UsageHandler) DashboardAPIKeysUsage(c *gin.Context) {
 	var req BatchAPIKeysUsageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	// Omitted dates preserve the existing rolling 30-day total. Explicit dates
+	// include both calendar days in the caller's timezone, including DST changes.
+	startTime, endTime, err := parseAPIKeyUsageRange(req.StartDate, req.EndDate, req.Timezone)
+	if err != nil {
+		response.BadRequest(c, err.Error())
 		return
 	}
 
@@ -741,7 +781,7 @@ func (h *UsageHandler) DashboardAPIKeysUsage(c *gin.Context) {
 		return
 	}
 
-	stats, err := h.usageService.GetBatchAPIKeyUsageStats(c.Request.Context(), validAPIKeyIDs, time.Time{}, time.Time{})
+	stats, err := h.usageService.GetBatchAPIKeyUsageStats(c.Request.Context(), validAPIKeyIDs, startTime, endTime)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

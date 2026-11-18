@@ -324,7 +324,7 @@ describe('admin AccountsView — 账号行展示', () => {
     const wrapper = mountViewWithRow()
     await flushPromises()
 
-    const links = wrapper.findAll('a')
+    const links = wrapper.findAll('a[target="_blank"]')
     expect(links).toHaveLength(1)
     const [link] = links
     expect(link.text()).toBe('relay-account')
@@ -345,6 +345,8 @@ describe('admin AccountsView — 账号行展示', () => {
     expect(tooltip.classes()).toEqual(expect.arrayContaining(['self-start']))
     expect(wrapper.text()).toContain('oauth-account')
     expect(wrapper.text()).toContain('invalid-url')
+    expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
+    expect(wrapper.find('a[href^="https://oauth.example.com"]').exists()).toBe(false)
 
     wrapper.unmount()
   })

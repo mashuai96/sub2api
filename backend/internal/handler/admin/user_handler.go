@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,6 +26,8 @@ type UserWithConcurrency struct {
 	dto.AdminUser
 	AutoCreditOutstanding string `json:"auto_credit_outstanding"`
 	CurrentConcurrency    int    `json:"current_concurrency"`
+	ConcurrencyAvailable  bool   `json:"concurrency_available"`
+	CurrentRPM            *int   `json:"current_rpm"`
 }
 
 // UserHandler handles admin user management
@@ -84,6 +87,7 @@ type UpdateUserRequest struct {
 	Password             string                        `json:"password" binding:"omitempty,min=6"`
 	Username             *string                       `json:"username"`
 	Notes                *string                       `json:"notes"`
+	UsageView            json.RawMessage               `json:"usage_view"`
 	Role                 string                        `json:"role" binding:"omitempty,oneof=admin user observer"`
 	Balance              *float64                      `json:"balance"`
 	Concurrency          *int                          `json:"concurrency"`
@@ -189,7 +193,11 @@ func (h *UserHandler) List(c *gin.Context) {
 				MaxConcurrency: users[i].Concurrency,
 			}
 		}
-		loadInfo, _ = h.concurrencyService.GetUsersLoadBatch(c.Request.Context(), usersConcurrency)
+		var loadErr error
+		loadInfo, loadErr = h.concurrencyService.GetUsersLoadBatch(c.Request.Context(), usersConcurrency)
+		if loadErr != nil {
+			loadInfo = nil // Discard partial results: an error is not a measured zero.
+		}
 	}
 
 	// Build response with concurrency info
@@ -210,9 +218,11 @@ func (h *UserHandler) List(c *gin.Context) {
 		out[i] = UserWithConcurrency{
 			AdminUser:             *dto.UserFromServiceAdmin(&users[i]),
 			AutoCreditOutstanding: debt[users[i].ID],
+			CurrentRPM:            users[i].CurrentRPM,
 		}
 		if info := loadInfo[users[i].ID]; info != nil {
 			out[i].CurrentConcurrency = info.CurrentConcurrency
+			out[i].ConcurrencyAvailable = true
 		}
 	}
 
@@ -356,6 +366,15 @@ func (h *UserHandler) Update(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	var usageView *string
+	if req.UsageView != nil {
+		var mode string
+		if err := json.Unmarshal(req.UsageView, &mode); err != nil || (mode != service.UsageViewDefault && mode != service.UsageViewLegacy && mode != service.UsageViewLatest) {
+			response.BadRequest(c, "usage_view must be default, legacy_2_19_4 or latest")
+			return
+		}
+		usageView = &mode
+	}
 
 	// 防锁死保护：管理员不能把自己降级为普通用户(单管理员场景下会失去后台访问权)。
 	// 与既有"不能禁用/删除 admin"保护一致。降级其他管理员仍然允许。
@@ -385,6 +404,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 		Password:             req.Password,
 		Username:             req.Username,
 		Notes:                req.Notes,
+		UsageView:            usageView,
 		Role:                 req.Role,
 		Balance:              req.Balance,
 		Concurrency:          req.Concurrency,
@@ -510,7 +530,7 @@ func (h *UserHandler) GetUserUsage(c *gin.Context) {
 // GetBalanceHistory handles getting user's balance/concurrency change history
 // GET /api/v1/admin/users/:id/balance-history
 // Query params:
-//   - type: filter by record type (balance, affiliate_balance, admin_balance, concurrency, admin_concurrency, subscription)
+//   - type: filter by record type (balance, affiliate_balance, admin_balance, auto_credit, concurrency, admin_concurrency, subscription)
 func (h *UserHandler) GetBalanceHistory(c *gin.Context) {
 	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {

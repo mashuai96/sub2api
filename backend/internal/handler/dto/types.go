@@ -73,9 +73,10 @@ type APIKey struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 
-	ModelMapping     map[string]string `json:"model_mapping"`
-	ReasoningEffort  string            `json:"reasoning_effort"`
-	AllowLongContext bool              `json:"allow_long_context"`
+	ModelMapping      map[string]string `json:"model_mapping"`
+	ReasoningEffort   string            `json:"reasoning_effort"`
+	ContextTokenLimit int               `json:"context_token_limit"`
+	AllowLongContext  bool              `json:"allow_long_context"`
 
 	// CurrentConcurrency is the real-time active request count for this API key.
 	CurrentConcurrency int `json:"current_concurrency"`
@@ -129,16 +130,22 @@ type Group struct {
 	VideoRateIndependent         bool    `json:"video_rate_independent"`
 	VideoRateMultiplier          float64 `json:"video_rate_multiplier"`
 	// 高峰时段倍率配置
-	PeakRateEnabled    bool     `json:"peak_rate_enabled"`
-	PeakStart          string   `json:"peak_start"`
-	PeakEnd            string   `json:"peak_end"`
-	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
-	ImagePrice1K       *float64 `json:"image_price_1k"`
-	ImagePrice2K       *float64 `json:"image_price_2k"`
-	ImagePrice4K       *float64 `json:"image_price_4k"`
-	VideoPrice480P     *float64 `json:"video_price_480p"`
-	VideoPrice720P     *float64 `json:"video_price_720p"`
-	VideoPrice1080P    *float64 `json:"video_price_1080p"`
+	PeakRateEnabled           bool                     `json:"peak_rate_enabled"`
+	PeakStart                 string                   `json:"peak_start"`
+	PeakEnd                   string                   `json:"peak_end"`
+	PeakRateMultiplier        float64                  `json:"peak_rate_multiplier"`
+	ImagePrice1K              *float64                 `json:"image_price_1k"`
+	ImagePrice2K              *float64                 `json:"image_price_2k"`
+	ImagePrice4K              *float64                 `json:"image_price_4k"`
+	VideoPrice480P            *float64                 `json:"video_price_480p"`
+	VideoPrice720P            *float64                 `json:"video_price_720p"`
+	VideoPrice1080P           *float64                 `json:"video_price_1080p"`
+	VideoPricingMode          string                   `json:"video_pricing_mode"`
+	VideoPriceRules           []service.VideoPriceRule `json:"video_price_rules"`
+	VideoPerRequestPrice480P  *float64                 `json:"video_per_request_price_480p"`
+	VideoPerRequestPrice720P  *float64                 `json:"video_per_request_price_720p"`
+	VideoPerRequestPrice1080P *float64                 `json:"video_per_request_price_1080p"`
+	VideoMaxInflightPerUser   int                      `json:"video_max_inflight_per_user"`
 	// VideoModelPrices 可选按模型族×分辨率覆盖视频每秒单价 (USD/s)。
 	VideoModelPrices map[string]map[string]float64 `json:"video_model_prices,omitempty"`
 	// Codex alpha/search 网页搜索单次价格（USD/次）；null 表示使用默认价 0.01
@@ -181,9 +188,11 @@ type Group struct {
 type AdminGroup struct {
 	Group
 	// ForceOpenAIFast 是管理端请求策略，用户侧分组 DTO 无需暴露。
-	ForceOpenAIFast bool `json:"force_openai_fast"`
-	// FreeOpenAIFast 是管理端计费策略，用户侧分组 DTO 无需暴露。
-	FreeOpenAIFast bool `json:"free_openai_fast"`
+	ForceOpenAIUltrafast bool `json:"force_openai_ultrafast"`
+	ForceOpenAIFast      bool `json:"force_openai_fast"`
+	// FreeOpenAIFast/FreeOpenAIUltrafast 是独立的管理端计费策略，用户侧分组 DTO 无需暴露。
+	FreeOpenAIFast      bool `json:"free_openai_fast"`
+	FreeOpenAIUltrafast bool `json:"free_openai_ultrafast"`
 	// StreamOnly 是管理端请求策略（只接受流式的对话生成请求），用户侧分组 DTO 无需暴露。
 	StreamOnly     bool `json:"stream_only"`
 	CodexCLIOnly   bool `json:"codex_cli_only"`
@@ -561,7 +570,8 @@ type RedeemCode struct {
 type AdminRedeemCode struct {
 	RedeemCode
 
-	Notes string `json:"notes"`
+	Notes      string                            `json:"notes"`
+	AutoCredit *service.AutoCreditBalanceHistory `json:"auto_credit,omitempty"`
 }
 
 type NullableTimeField struct {
@@ -619,15 +629,23 @@ type BatchUpdateRedeemCodesRequest struct {
 
 // UsageLog 是普通用户接口使用的 usage log DTO（不包含管理员字段）。
 type UsageLog struct {
-	ContentTiming *requesttiming.ContentObservation `json:"content_timing,omitempty"`
-	ID            int64                             `json:"id"`
-	UserID        int64                             `json:"user_id"`
-	APIKeyID      int64                             `json:"api_key_id"`
-	AccountID     int64                             `json:"account_id"`
-	RequestID     string                            `json:"request_id"`
-	Model         string                            `json:"model"`
+	CustomerCostDetails *service.CustomerCostDetails      `json:"customer_cost_details,omitempty"`
+	ContentTiming       *requesttiming.ContentObservation `json:"content_timing,omitempty"`
+	ID                  int64                             `json:"id"`
+	UserID              int64                             `json:"user_id"`
+	APIKeyID            int64                             `json:"api_key_id"`
+	AccountID           int64                             `json:"account_id"`
+	RequestID           string                            `json:"request_id"`
+	Model               string                            `json:"model"`
 	// ServiceTier records the OpenAI service tier used for billing, e.g. "priority" / "flex".
-	ServiceTier *string `json:"service_tier,omitempty"`
+	ServiceTier          *string `json:"service_tier,omitempty"`
+	BillingTier          *string `json:"billing_tier,omitempty"`
+	VideoURL             *string `json:"video_url,omitempty"`
+	VideoCount           int     `json:"video_count"`
+	VideoBillingMode     *string `json:"video_billing_mode,omitempty"`
+	VideoResolution      *string `json:"video_resolution"`
+	VideoDurationSeconds *int    `json:"video_duration_seconds"`
+	VideoQuality         *string `json:"video_quality"`
 	// ReasoningEffort is the client-requested effort (mapping-hidden, like Model).
 	// OpenAI: "low"/"medium"/"high"/"xhigh"; Claude: "low"/"medium"/"high"/"max".
 	// Historical rows without requested_reasoning_effort fall back to the stored effective value.
@@ -645,8 +663,10 @@ type UsageLog struct {
 	CacheCreationTokens int `json:"cache_creation_tokens"`
 	CacheReadTokens     int `json:"cache_read_tokens"`
 
-	CacheCreation5mTokens int `json:"cache_creation_5m_tokens"`
-	CacheCreation1hTokens int `json:"cache_creation_1h_tokens"`
+	CacheCreation5mTokens  int `json:"cache_creation_5m_tokens"`
+	CacheCreation1hTokens  int `json:"cache_creation_1h_tokens"`
+	CacheCreation30mTokens int `json:"cache_creation_30m_tokens"`
+	CacheCreation12hTokens int `json:"cache_creation_12h_tokens"`
 
 	InputCost                 float64 `json:"input_cost"`
 	OutputCost                float64 `json:"output_cost"`
@@ -715,6 +735,8 @@ type UsageLog struct {
 type AdminUsageLog struct {
 	UsageLog
 
+	CacheReadBilling *service.CacheReadBillingAudit `json:"cache_read_billing,omitempty"`
+
 	// UpstreamModel is the actual model sent to the upstream provider after mapping.
 	// Omitted when no mapping was applied (requested model was used as-is).
 	UpstreamModel *string `json:"upstream_model,omitempty"`
@@ -732,8 +754,6 @@ type AdminUsageLog struct {
 	ModelMappingChain *string `json:"model_mapping_chain,omitempty"`
 	// UpstreamRequestID 是直接上游声明的请求标识，仅管理端可见。
 	UpstreamRequestID *string `json:"upstream_request_id,omitempty"`
-	// BillingTier 计费层级标签（per_request/image 模式）
-	BillingTier *string `json:"billing_tier,omitempty"`
 
 	// AccountRateMultiplier 账号计费倍率快照（nil 表示按 1.0 处理）
 	AccountRateMultiplier *float64 `json:"account_rate_multiplier"`

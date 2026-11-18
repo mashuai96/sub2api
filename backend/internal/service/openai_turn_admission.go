@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"github.com/gin-gonic/gin"
 )
 
@@ -42,7 +43,7 @@ func IsOpenAITurnAdmissionError(err error) bool {
 // unmarked: an earlier send may already have executed the request.
 func markOpenAIInitialAdmissionError(err error) error {
 	var denied *OpenAITurnAdmissionError
-	if !errors.As(err, &denied) || denied.Reason != "account_binding_changed" {
+	if !errors.As(err, &denied) || (denied.Reason != "account_binding_changed" && !errors.Is(err, ErrAccountSmallInput)) {
 		return err
 	}
 	copy := *denied
@@ -76,7 +77,7 @@ func (s *OpenAIGatewayService) invalidateOpenAIWSTurnStateAfterAdmissionFailure(
 	err error,
 ) {
 	var denied *OpenAITurnAdmissionError
-	if !errors.As(err, &denied) || denied == nil || denied.Reason == "latest_state_unavailable" || errors.Is(err, ErrPriorityLatencyUnavailable) {
+	if !errors.As(err, &denied) || denied == nil || denied.Reason == "latest_state_unavailable" || errors.Is(err, ErrPriorityLatencyUnavailable) || errors.Is(err, ErrAccountSmallInput) {
 		return
 	}
 
@@ -348,7 +349,7 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 	// admission predicate aligned with the scheduler instead of rejecting an
 	// account that the scheduler just selected.
 	enforceGroup = enforceGroup && (s == nil || s.cfg == nil || s.cfg.RunMode != config.RunModeSimple)
-	if enforceGroup {
+	if enforceGroup && !extractionPinAllowsGroup(ctx, latest, &groupID) {
 		if (groupID != 0 && !slices.Contains(latest.GroupIDs, groupID)) ||
 			(groupID == 0 && len(latest.GroupIDs) != 0) {
 			return nil, denyOpenAITurn("group_membership_changed")
@@ -408,6 +409,15 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	groupID int64,
 	enforceGroup bool,
 ) (*Account, error) {
+	if permit := extractionrisk.FromContext(ctx); permit != nil {
+		if err := permit.Check(ctx); err != nil {
+			extractionrisk.ReportDenial(ctx, err)
+			return nil, err
+		}
+		if permit.TargetGroupID > 0 {
+			groupID, enforceGroup = permit.TargetGroupID, true
+		}
+	}
 	latest, err := s.latestOpenAITurnAccountForGroup(ctx, selected, groupID, enforceGroup)
 	if err != nil {
 		return nil, err
@@ -421,6 +431,9 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	}
 	if !latest.IsOpenAI() {
 		return latest, nil
+	}
+	if err := accountSmallInputRejection(ctx, latest); err != nil {
+		return nil, err
 	}
 	if openAITurnRouteFingerprint(latest) != openAITurnRouteFingerprint(selected) && (!latest.HasManagedOpenAIConnections() || selected.AuthConnectionID == "") {
 		return nil, denyOpenAITurn("account_binding_changed")

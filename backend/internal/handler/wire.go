@@ -9,6 +9,13 @@ import (
 	"github.com/google/wire"
 )
 
+func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService, status *service.PlazaStatusService) *ModelPlazaHandler {
+	h := NewModelPlazaHandler(plaza, keys, settings)
+	h.changes = changes
+	h.status = status
+	return h
+}
+
 // ProvideAdminHandlers creates the AdminHandlers struct
 func ProvideAdminHandlers(
 	requestCaptureHandler *admin.RequestCaptureHandler,
@@ -72,6 +79,7 @@ func ProvideAdminHandlers(
 	accountHandler.SetOpenCodeGoUsageService(opencodeGoUsage)
 	accountHandler.SetOpenAIOAuthReauthService(openaiOAuthReauthService)
 	return &AdminHandlers{
+		VideoAdaptation:        admin.NewVideoAdaptationHandler(settingService, accountHandler.ListVideoAdaptationAccounts),
 		RequestCapture:         requestCaptureHandler,
 		Dashboard:              dashboardHandler,
 		User:                   userHandler,
@@ -180,6 +188,13 @@ func ProvideBatchImageHandler(
 	return h
 }
 
+// ProvideVideoTaskHandler wires the durable async video task service. Worker
+// polling follows the current runtime role so reader replicas can serve status
+// and content without competing for background leases.
+func ProvideVideoTaskHandler(tasks *service.VideoTaskService, openAI *OpenAIGatewayHandler, cfg *config.Config) *VideoTaskHandler {
+	return NewVideoTaskHandler(tasks, openAI, cfg.RunsBackgroundJobs())
+}
+
 // ProvideSystemHandler creates admin.SystemHandler with UpdateService and the
 // Mihomo node checks backed by the admin proxy diagnostics.
 func ProvideSystemHandler(updateService *service.UpdateService, lockService *service.SystemOperationLockService, adminService service.AdminService) *admin.SystemHandler {
@@ -211,6 +226,7 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 
 // ProvideHandlers creates the Handlers struct
 func ProvideHandlers(
+	qqBotHandler *QQBotHandler,
 	lotteryHandler *LotteryHandler,
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
@@ -236,11 +252,19 @@ func ProvideHandlers(
 	modelPlazaHandler *ModelPlazaHandler,
 	asyncImageHandler *AsyncImageHandler,
 	batchImageHandler *BatchImageHandler,
+	videoTaskHandler *VideoTaskHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
 ) *Handlers {
+	if videoTaskHandler != nil {
+		usageHandler.SetVideoTasks(videoTaskHandler.Tasks())
+		if adminHandlers != nil && adminHandlers.Usage != nil {
+			adminHandlers.Usage.SetVideoTasks(videoTaskHandler.Tasks())
+		}
+	}
 	return &Handlers{
+		QQBot:            qqBotHandler,
 		Lottery:          lotteryHandler,
 		Auth:             authHandler,
 		User:             userHandler,
@@ -266,11 +290,13 @@ func ProvideHandlers(
 		ModelPlaza:       modelPlazaHandler,
 		AsyncImage:       asyncImageHandler,
 		BatchImage:       batchImageHandler,
+		VideoTask:        videoTaskHandler,
 	}
 }
 
 // ProviderSet is the Wire provider set for all handlers
 var ProviderSet = wire.NewSet(
+	NewQQBotHandler,
 	// Top-level handlers
 	NewLotteryHandler,
 	NewAuthHandler,
@@ -293,9 +319,10 @@ var ProviderSet = wire.NewSet(
 	NewAvailableChannelHandler,
 	NewPelicanShowcaseHandler,
 	NewSupportTicketHandler,
-	NewModelPlazaHandler,
+	ProvideModelPlazaHandler,
 	NewAsyncImageHandler,
 	ProvideBatchImageHandler,
+	ProvideVideoTaskHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,
@@ -331,7 +358,7 @@ var ProviderSet = wire.NewSet(
 	admin.NewAccountOpsHandler,
 	admin.NewAccountTokenGuardHandler,
 	admin.NewAccountTokenGuardV2Handler,
-	admin.NewChannelHandler,
+	admin.ProvideMatureChannelHandler,
 	admin.NewChannelMonitorHandler,
 	admin.NewChannelMonitorRequestTemplateHandler,
 	admin.NewContentModerationHandlerWithSafetyPrompt,

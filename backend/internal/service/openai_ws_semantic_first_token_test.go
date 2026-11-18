@@ -62,11 +62,8 @@ func TestWSSemanticFirstTokenForwarders(t *testing.T) {
 				}
 				require.NoError(t, err)
 				require.NotNil(t, result)
-				if tc.want {
-					require.NotNil(t, result.FirstTokenMs, "semantic event must establish first token")
-				} else {
-					require.Nil(t, result.FirstTokenMs, "metadata or empty payload must leave first token unknown")
-				}
+				require.NotNil(t, result.FirstTokenMs, "v2.19.4 usage timing includes terminal delivery")
+				require.Equal(t, tc.want, openAIStreamDataStartsSemanticTTFT(tc.event, ""), "semantic classification remains independent of legacy usage timing")
 			})
 		}
 	}

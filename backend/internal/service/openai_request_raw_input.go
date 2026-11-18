@@ -39,3 +39,31 @@ func hasDuplicateJSONObjectKeys(object gjson.Result) bool {
 	})
 	return duplicate
 }
+
+// Full decoding used to collapse duplicate keys even in untouched extensions.
+// Keep that behavior, and use the original decoder for unusually deep input.
+func openAIReplayNeedsDecodedFallback(value gjson.Result, depth int) bool {
+	if !value.IsObject() && !value.IsArray() {
+		return false
+	}
+	if depth >= 64 {
+		return true
+	}
+	var keys map[string]struct{}
+	if value.IsObject() {
+		keys = make(map[string]struct{})
+	}
+	fallback := false
+	value.ForEach(func(key, child gjson.Result) bool {
+		if keys != nil {
+			if _, exists := keys[key.Str]; exists {
+				fallback = true
+				return false
+			}
+			keys[key.Str] = struct{}{}
+		}
+		fallback = openAIReplayNeedsDecodedFallback(child, depth+1)
+		return !fallback
+	})
+	return fallback
+}

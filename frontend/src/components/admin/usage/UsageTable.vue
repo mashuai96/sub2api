@@ -1,5 +1,9 @@
 <template>
   <div :class="flat ? '' : 'card overflow-hidden'">
+    <div v-if="viewMode === 'latest' && enableTimingDetails && noticeUserId != null && !observerMode" class="flex items-center gap-2 border-b border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-dark-700 dark:text-gray-400">
+      <span>{{ t('requestTiming.contentTitle') }}</span>
+      <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.streamFirstEventTiming" :user-id="noticeUserId" />
+    </div>
     <div
       v-if="showIpGeoToolbar"
       class="flex items-center justify-end gap-2 border-b border-gray-200 px-4 py-2 dark:border-dark-700"
@@ -149,13 +153,19 @@
 
         <template #cell-billing_mode="{ row }">
           <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
-            {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
+            {{ getBillingModeLabel(getDisplayBillingMode(row), t, row.video_billing_mode) }}
           </span>
         </template>
 
         <template #cell-tokens="{ row }">
+          <div v-if="row.video_count > 0" class="flex flex-wrap items-center gap-1.5 text-xs" data-testid="video-usage">
+            <span>{{ row.video_count }} × {{ row.video_resolution || '-' }} · {{ row.video_duration_seconds ?? '-' }}s</span>
+            <span v-if="row.video_quality">{{ row.video_quality }}</span>
+            <a v-if="safeVideoURL(row.video_url)" :href="safeVideoURL(row.video_url)" target="_blank" rel="noopener noreferrer"
+              :title="t('video.download')" :aria-label="t('video.download')" class="p-1 text-primary-600"><Icon name="download" size="sm" /></a>
+          </div>
           <!-- 图片生成请求（仅按次计费时显示图片格式） -->
-          <div v-if="isImageUsage(row)" class="flex items-center gap-1.5">
+          <div v-else-if="isImageUsage(row)" class="flex items-center gap-1.5">
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
@@ -188,6 +198,7 @@
                   <svg class="h-3.5 w-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   <span class="font-medium text-amber-600 dark:text-amber-400">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
                   <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">1h</span>
+                  <span v-if="(row.cache_creation_12h_tokens ?? 0) > 0" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">12h</span>
                   <span v-if="row.cache_ttl_overridden" :title="t('usage.cacheTtlOverriddenHint')" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30 cursor-help">R</span>
                 </div>
               </div>
@@ -238,7 +249,15 @@
 
         <!-- Keep latency thresholds independent of the performance column. -->
         <template #cell-latency="{ row }">
-          <component :is="enableTimingDetails ? 'button' : 'div'" :type="enableTimingDetails ? 'button' : undefined" data-testid="usage-latency" class="grid min-h-11 grid-cols-[0.25rem_max-content_max-content] items-baseline gap-x-2 gap-y-0.5 whitespace-nowrap text-left text-sm leading-5" :class="enableTimingDetails ? 'hover:opacity-80 focus-visible:outline focus-visible:outline-primary-500' : ''" :aria-label="enableTimingDetails ? t('requestTiming.title') : undefined" @click="enableTimingDetails && (timingRecord = row)">
+          <component v-if="viewMode === 'latest'" :is="enableTimingDetails ? 'button' : 'div'" :type="enableTimingDetails ? 'button' : undefined" data-testid="usage-latency-latest" class="grid min-h-11 grid-cols-[0.25rem_max-content_max-content] items-baseline gap-x-2 gap-y-0.5 whitespace-nowrap text-left text-sm leading-5" :class="enableTimingDetails ? 'hover:opacity-80 focus-visible:outline focus-visible:outline-primary-500' : ''" :aria-label="enableTimingDetails ? t('requestTiming.title') : undefined" @click="enableTimingDetails && (timingRecord = row)">
+            <span data-testid="latency-bar" class="col-start-1 row-start-1 row-span-2 w-1 self-stretch rounded-full" :class="latencyBarClasses(row)" aria-hidden="true"></span>
+            <span class="col-start-2 row-start-1 text-gray-400 dark:text-gray-500">{{ t(enableTimingDetails ? 'usage.latencyFirstTokenShort' : row.queue_timing?.status === 'measured' ? 'usage.latencyFirstToken' : 'requestTiming.legacyFirst') }}</span>
+            <span v-if="firstTokenQueueInclusive(row) != null" class="col-start-3 row-start-1 font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(firstTokenQueueInclusive(row) ?? 0)]" :title="row.queue_timing?.status === 'measured' ? t('usage.latencyFirstTokenHint') : enableTimingDetails ? t('requestTiming.legacyFirst') : undefined">{{ formatDuration(firstTokenQueueInclusive(row)) }}</span>
+            <span v-else class="col-start-3 row-start-1 text-gray-400 dark:text-gray-500">-</span>
+            <span class="col-start-2 row-start-2 text-gray-400 dark:text-gray-500">{{ t(enableTimingDetails ? 'usage.latencyDurationShort' : row.queue_timing?.status === 'measured' ? 'usage.latencyDuration' : 'requestTiming.legacyTotal') }}</span>
+            <span class="col-start-3 row-start-2 font-medium tabular-nums" :class="durationTextClass(row, durationQueueInclusive(row))" :title="row.queue_timing?.status === 'measured' ? t('usage.latencyDurationHint') : enableTimingDetails ? t('requestTiming.legacyTotal') : undefined">{{ formatDuration(durationQueueInclusive(row)) }}</span>
+          </component>
+          <component v-else :is="enableTimingDetails ? 'button' : 'div'" :type="enableTimingDetails ? 'button' : undefined" data-testid="usage-latency" class="grid min-h-11 grid-cols-[0.25rem_max-content_max-content] items-baseline gap-x-2 gap-y-0.5 whitespace-nowrap text-left text-sm leading-5" :class="enableTimingDetails ? 'hover:opacity-80 focus-visible:outline focus-visible:outline-primary-500' : ''" :aria-label="enableTimingDetails ? t('requestTiming.title') : undefined" @click="enableTimingDetails && (timingRecord = row)">
             <span
               data-testid="latency-bar"
               class="col-start-1 row-start-1 row-span-2 w-1 self-stretch rounded-full"
@@ -251,7 +270,7 @@
             </span>
             <span v-else class="col-start-3 row-start-1 text-gray-400 dark:text-gray-500" :title="enableTimingDetails ? t('requestTiming.legacyFirst') : undefined">-</span>
             <span class="col-start-2 row-start-2 text-gray-400 dark:text-gray-500">{{ t('usage.latencyDurationShort') }}</span>
-            <span class="col-start-3 row-start-2 font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]" :title="t('usage.latencyDurationHint')">
+            <span class="col-start-3 row-start-2 font-medium tabular-nums" :class="durationTextClass(row, row.duration_ms)" :title="t('usage.latencyDurationHint')">
               {{ formatDuration(row.duration_ms) }}
             </span>
           </component>
@@ -267,7 +286,7 @@
             </div>
             <div v-if="showCacheRate" class="flex items-center gap-2 text-blue-500 dark:text-blue-400">
               <Icon name="database" size="sm" class="shrink-0" aria-hidden="true" />
-              <span class="font-medium tabular-nums">{{ t('usage.performanceCache') }}:
+              <span class="font-medium tabular-nums">{{ t(showCacheBillingAudit && row.cache_read_billing ? 'cacheBilling.billedCache' : 'usage.performanceCache') }}:
                 <span data-testid="latency-cache-rate" :class="formatUsageCacheRate(row) ? 'text-blue-500 dark:text-blue-400' : 'text-gray-400 dark:text-gray-500'" :title="cacheRateTitle(row)">{{ formatUsageCacheRate(row) ?? '-' }}</span>
               </span>
             </div>
@@ -364,8 +383,8 @@
               <span class="font-medium text-pink-300">{{ tokenTooltipData.image_output_tokens.toLocaleString() }}</span>
             </div>
             <div v-if="tokenTooltipData && tokenTooltipData.cache_creation_tokens > 0">
-              <!-- 有 5m/1h 明细时，展开显示 -->
-              <template v-if="tokenTooltipData.cache_creation_5m_tokens > 0 || tokenTooltipData.cache_creation_1h_tokens > 0">
+              <!-- Expand only the lifetimes reported by the upstream. -->
+              <template v-if="tokenTooltipData.cache_creation_5m_tokens > 0 || tokenTooltipData.cache_creation_1h_tokens > 0 || (tokenTooltipData.cache_creation_30m_tokens ?? 0) > 0 || (tokenTooltipData.cache_creation_12h_tokens ?? 0) > 0">
                 <div v-if="tokenTooltipData.cache_creation_5m_tokens > 0" class="flex items-center justify-between gap-4">
                   <span class="text-gray-400 flex items-center gap-1.5">
                     {{ t('admin.usage.cacheCreation5mTokens') }}
@@ -380,6 +399,15 @@
                   </span>
                   <span class="font-medium text-white">{{ tokenTooltipData.cache_creation_1h_tokens.toLocaleString() }}</span>
                 </div>
+                <template v-for="bucket in [{ ttl: '30m', tokens: tokenTooltipData.cache_creation_30m_tokens ?? 0 }, { ttl: '12h', tokens: tokenTooltipData.cache_creation_12h_tokens ?? 0 }]" :key="bucket.ttl">
+                  <div v-if="bucket.tokens > 0" class="flex items-center justify-between gap-4">
+                    <span class="text-gray-400 flex items-center gap-1.5">
+                      {{ t('admin.usage.cacheCreationTokens') }}
+                      <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-amber-500/20 text-amber-400 ring-1 ring-inset ring-amber-500/30">{{ bucket.ttl }}</span>
+                    </span>
+                    <span class="font-medium text-white">{{ bucket.tokens.toLocaleString() }}</span>
+                  </div>
+                </template>
               </template>
               <!-- 无明细时，只显示聚合值 -->
               <div v-else class="flex items-center justify-between gap-4">
@@ -399,7 +427,7 @@
               <span class="font-medium text-white">{{ tokenTooltipData.cache_read_tokens.toLocaleString() }}</span>
             </div>
             <div v-if="showCacheRate && tokenTooltipData && formatUsageCacheRate(tokenTooltipData)" class="flex items-center justify-between gap-4">
-              <span class="text-gray-400">{{ t('usage.latencyCacheRate') }}</span>
+              <span class="text-gray-400">{{ t(showCacheBillingAudit && tokenTooltipData.cache_read_billing ? 'cacheBilling.billedCache' : 'usage.latencyCacheRate') }}</span>
               <span class="font-medium text-emerald-400" :title="cacheRateTitle(tokenTooltipData)">{{ formatUsageCacheRate(tokenTooltipData) }}</span>
             </div>
           </div>
@@ -407,6 +435,7 @@
             <span class="text-gray-400">{{ t('usage.totalTokens') }}</span>
             <span class="font-semibold text-blue-400">{{ ((tokenTooltipData?.input_tokens || 0) + (tokenTooltipData?.output_tokens || 0) + (tokenTooltipData?.cache_creation_tokens || 0) + (tokenTooltipData?.cache_read_tokens || 0)).toLocaleString() }}</span>
           </div>
+          <CacheReadBillingDetails v-if="showCacheBillingAudit && tokenTooltipData?.cache_read_billing" :audit="tokenTooltipData.cache_read_billing" />
         </div>
       </div>
   </UsageDetailPopover>
@@ -421,37 +450,37 @@
             <div class="text-xs font-semibold text-gray-300 mb-1">{{ t('usage.costDetails') }}</div>
             <div v-if="tooltipData && tooltipData.input_cost > 0" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('admin.usage.inputCost') }}</span>
-              <span class="font-medium text-white">${{ tooltipData.input_cost.toFixed(8) }}</span>
+              <span class="font-medium text-white">{{ customerAmount('input_cost') }}</span>
             </div>
             <div v-if="tooltipData && hasImageInputCost(tooltipData)" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('usage.imageInputCost') }}</span>
-              <span class="font-medium text-fuchsia-300">${{ tooltipData.image_input_cost.toFixed(8) }}</span>
+              <span class="font-medium text-fuchsia-300">{{ customerAmount('image_input_cost') }}</span>
             </div>
             <div v-if="tooltipData && tooltipData.output_cost > 0" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('admin.usage.outputCost') }}</span>
-              <span class="font-medium text-white">${{ tooltipData.output_cost.toFixed(8) }}</span>
+              <span class="font-medium text-white">{{ customerAmount('output_cost') }}</span>
             </div>
             <div v-if="tooltipData && hasImageOutputCost(tooltipData)" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('usage.imageOutputCost') }}</span>
-              <span class="font-medium text-pink-300">${{ tooltipData.image_output_cost.toFixed(8) }}</span>
+              <span class="font-medium text-pink-300">{{ customerAmount('image_output_cost') }}</span>
             </div>
             <!-- Token billing: show unit prices per 1M tokens -->
             <template v-if="tooltipData && !isImageUsage(tooltipData) && (!tooltipData.billing_mode || tooltipData.billing_mode === BILLING_MODE_TOKEN)">
               <div v-if="tooltipData && textInputTokens(tooltipData) > 0" class="flex items-center justify-between gap-4">
                 <span class="text-gray-400">{{ t('usage.inputTokenPrice') }}</span>
-                <span class="font-medium text-sky-300">{{ formatTokenPricePerMillion(tooltipData.input_cost, textInputTokens(tooltipData)) }} {{ t('usage.perMillionTokens') }}</span>
+                <span class="font-medium text-sky-300">{{ customerUnitPrice('input_cost', textInputTokens(tooltipData)) }} {{ t('usage.perMillionTokens') }}</span>
               </div>
               <div v-if="tooltipData && hasImageInputTokens(tooltipData)" class="flex items-center justify-between gap-4">
                 <span class="text-gray-400">{{ t('usage.imageInputTokenPrice') }}</span>
-                <span class="font-medium text-fuchsia-300">{{ formatTokenPricePerMillion(tooltipData.image_input_cost ?? 0, tooltipData.image_input_tokens) }} {{ t('usage.perMillionTokens') }}</span>
+                <span class="font-medium text-fuchsia-300">{{ customerUnitPrice('image_input_cost', tooltipData.image_input_tokens) }} {{ t('usage.perMillionTokens') }}</span>
               </div>
               <div v-if="tooltipData && tooltipData.output_cost > 0 && textOutputTokens(tooltipData) > 0" class="flex items-center justify-between gap-4">
                 <span class="text-gray-400">{{ t('usage.outputTokenPrice') }}</span>
-                <span class="font-medium text-violet-300">{{ formatTokenPricePerMillion(tooltipData.output_cost, textOutputTokens(tooltipData)) }} {{ t('usage.perMillionTokens') }}</span>
+                <span class="font-medium text-violet-300">{{ customerUnitPrice('output_cost', textOutputTokens(tooltipData)) }} {{ t('usage.perMillionTokens') }}</span>
               </div>
               <div v-if="tooltipData && hasImageOutputTokens(tooltipData)" class="flex items-center justify-between gap-4">
                 <span class="text-gray-400">{{ t('usage.imageOutputTokenPrice') }}</span>
-                <span class="font-medium text-pink-300">{{ formatTokenPricePerMillion(tooltipData.image_output_cost ?? 0, tooltipData.image_output_tokens) }} {{ t('usage.perMillionTokens') }}</span>
+                <span class="font-medium text-pink-300">{{ customerUnitPrice('image_output_cost', tooltipData.image_output_tokens) }} {{ t('usage.perMillionTokens') }}</span>
               </div>
             </template>
             <template v-else-if="tooltipData && isImageUsage(tooltipData)">
@@ -492,13 +521,17 @@
               <span class="text-gray-400">{{ t('usage.unitPrice') }}</span>
               <span class="font-medium text-sky-300">${{ tooltipData?.total_cost?.toFixed(8) || '0.00000000' }}</span>
             </div>
+            <div v-for="price in cachePrices" :key="price.kind" :data-testid="'cache-unit-' + price.kind" class="flex items-center justify-between gap-4">
+              <span class="text-gray-400">{{ cachePriceLabel(price.kind) }}</span>
+              <span class="font-medium text-sky-300">{{ price.unit_price === null ? '—' : formatTokenPricePerMillion(price.unit_price, 1) }} {{ t('usage.perMillionTokens') }}</span>
+            </div>
             <div v-if="tooltipData && tooltipData.cache_creation_cost > 0" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('admin.usage.cacheCreationCost') }}</span>
-              <span class="font-medium text-white">${{ tooltipData.cache_creation_cost.toFixed(8) }}</span>
+              <span class="font-medium text-white">{{ customerAmount('cache_creation_cost') }}</span>
             </div>
             <div v-if="tooltipData && tooltipData.cache_read_cost > 0" class="flex items-center justify-between gap-4">
               <span class="text-gray-400">{{ t('admin.usage.cacheReadCost') }}</span>
-              <span class="font-medium text-white">${{ tooltipData.cache_read_cost.toFixed(8) }}</span>
+              <span class="font-medium text-white">{{ customerAmount('cache_read_cost') }}</span>
             </div>
           </div>
           <!-- Rate and Summary -->
@@ -508,11 +541,11 @@
           </div>
           <div class="flex items-center justify-between gap-6">
             <span class="text-gray-400">{{ t('usage.rate') }}</span>
-            <span class="font-semibold text-blue-400">{{ formatMultiplier(tooltipData?.rate_multiplier ?? 1) }}x</span>
+            <span class="font-semibold text-blue-400">{{ formatMultiplier(customerSnapshot?.multiplier ?? tooltipData?.rate_multiplier ?? 1) }}x</span>
           </div>
           <div class="flex items-center justify-between gap-6">
             <span class="text-gray-400">{{ t('usage.original') }}</span>
-            <span class="font-medium text-white">${{ tooltipData?.total_cost?.toFixed(8) || '0.00000000' }}</span>
+            <span class="font-medium text-white">{{ customerCostsUnavailable ? '—' : '$' + (customerSnapshot?.total_cost ?? tooltipData?.total_cost ?? 0).toFixed(8) }}</span>
           </div>
           <div class="flex items-center justify-between gap-6">
             <span class="text-gray-400">{{ t('usage.userBilled') }}</span>
@@ -538,15 +571,19 @@
         </div>
       </div>
   </UsageDetailPopover>
-  <UsageTimingDialog :record="timingRecord" :summary-only="cacheRateAudience === 'user' && !observerMode" @close="timingRecord = null" />
+  <UsageTimingDialog :record="timingRecord" :view-mode="viewMode" :notice-user-id="noticeUserId" :summary-only="cacheRateAudience === 'user' && !observerMode" @close="timingRecord = null" />
 </template>
 
 <script setup lang="ts">
 import { computed, ref, inject, onUnmounted } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import UsageDetailPopover from './UsageDetailPopover.vue'
+import CacheReadBillingDetails from './CacheReadBillingDetails.vue'
 import UsageApiKeyName from './UsageApiKeyName.vue'
 import UsageTimingDialog from './UsageTimingDialog.vue'
+import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
+import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
+import type { UsageViewMode } from '@/api/usageView'
 import { observerUsageContext } from './observerUsageContext'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -569,6 +606,7 @@ import {
   getBillingModeLabel,
   getBillingModeBadgeClass,
   isImageUsage,
+  isVideoUsage,
   getDisplayBillingMode,
   imageUnitPrice,
 } from '@/utils/billingMode'
@@ -598,12 +636,21 @@ import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import Icon from '@/components/icons/Icon.vue'
+function safeVideoURL(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined
+  } catch { return undefined }
+}
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import { userVisibleUpstreamResponseModel } from '@/utils/upstreamResponseModel'
-import type { AdminUsageLog } from '@/types'
+import type { AdminUsageLog, CustomerCacheCostKind } from '@/types'
+import { customerCostSnapshot, customerCostsUnknown, customerCachePrices, type CostComponent } from '@/utils/customerCostDetails'
 import type { Column } from '@/components/common/types'
 
 interface Props {
+  viewMode?: UsageViewMode
   data: AdminUsageLog[]
   loading?: boolean
   columns: Column[]
@@ -626,6 +673,7 @@ const observerMode = inject(observerUsageContext, false)
 const timingRecord = ref<AdminUsageLog | null>(null)
 
 const props = withDefaults(defineProps<Props>(), {
+  viewMode: 'legacy_2_19_4',
   loading: false,
   serverSideSort: false,
   defaultSortKey: '',
@@ -653,6 +701,7 @@ const ipGeoBatchLoading = ref(false)
 // 长上下文计费 x2 徽标展示开关（公开设置，默认开启；未加载/缺失时按开启处理）
 const showLongContextBadge = computed(() => appStore.cachedPublicSettings?.usage_show_long_context_badge !== false)
 const showCacheRate = computed(() => showUsageCacheRate(appStore.cachedPublicSettings, props.cacheRateAudience))
+const showCacheBillingAudit = computed(() => props.cacheRateAudience === 'admin' && !observerMode)
 const userVisibleResponseModel = (row: AdminUsageLog): string => (
   props.cacheRateAudience === 'user'
     ? userVisibleUpstreamResponseModel(appStore.cachedPublicSettings, row)
@@ -731,6 +780,25 @@ const copyUpstreamRequestId = (upstreamRequestId: string) =>
 const tooltipVisible = ref(false)
 const tooltipAnchor = ref<DOMRect | null>(null)
 const tooltipData = ref<AdminUsageLog | null>(null)
+const customerSnapshot = computed(() => customerCostSnapshot(tooltipData.value))
+const customerCostsUnavailable = computed(() => customerCostsUnknown(tooltipData.value))
+const cachePrices = computed(() => customerCachePrices(tooltipData.value))
+function cachePriceLabel(kind: CustomerCacheCostKind): string {
+  if (kind === 'read') return t('usage.cacheReadTokenPrice')
+  if (kind === 'read_image') return t('usage.imageCacheReadTokenPrice')
+  if (kind === 'write') return t('usage.cacheWriteTokenPrice')
+  return t('usage.cacheWriteTTLTokenPrice', { ttl: kind.slice(6) })
+}
+function customerAmount(component: CostComponent): string {
+  if (customerCostsUnavailable.value) return '—'
+  const detail = customerSnapshot.value
+  const amount = detail ? detail[component] : (tooltipData.value?.[component] ?? 0)
+  return '$' + amount.toFixed(8)
+}
+function customerUnitPrice(component: CostComponent, tokens: number): string {
+  if (customerCostsUnavailable.value) return '—'
+  return formatTokenPricePerMillion(customerSnapshot.value?.[component] ?? tooltipData.value?.[component] ?? 0, tokens)
+}
 
 // Tooltip state - token
 const tokenTooltipVisible = ref(false)
@@ -774,6 +842,7 @@ const formatDuration = (ms: number | null | undefined): string => {
 }
 
 const cacheRateTitle = (row: AdminUsageLog): string | undefined => {
+  if (showCacheBillingAudit.value && row.cache_read_billing) return t('cacheBilling.auditNote')
   const parts = usageCacheRateParts(row)
   if (!parts) return undefined
   return t('usage.latencyCacheRateHint', {
@@ -783,10 +852,18 @@ const cacheRateTitle = (row: AdminUsageLog): string | undefined => {
   })
 }
 
-// The usage column follows the persisted legacy timer, not queue/SSE observations.
+// Latest follows upstream's measured queue boundary; classic keeps persisted timers.
+const firstTokenQueueInclusive = (row: AdminUsageLog): number | null =>
+  row.queue_timing?.status === 'measured' ? row.queue_timing.server_first_token_ms : row.first_token_ms
+const durationQueueInclusive = (row: AdminUsageLog): number | null =>
+  row.queue_timing?.status === 'measured' ? row.queue_timing.server_duration_ms : row.duration_ms
+
+const durationTextClass = (row: AdminUsageLog, duration: number | null | undefined): string =>
+  isVideoUsage(row) ? 'text-gray-900 dark:text-gray-100' : LATENCY_TEXT_CLASSES[durationSeverity(duration ?? 0)]
+
 const latencySeverities = (row: AdminUsageLog) => {
-  const duration = durationSeverity(row.duration_ms ?? 0)
-  const firstToken = row.first_token_ms
+  const duration = durationSeverity((props.viewMode === 'latest' ? durationQueueInclusive(row) : row.duration_ms) ?? 0)
+  const firstToken = props.viewMode === 'latest' ? firstTokenQueueInclusive(row) : row.first_token_ms
   return {
     first: firstToken != null ? firstTokenSeverity(firstToken) : duration,
     duration,
@@ -795,6 +872,7 @@ const latencySeverities = (row: AdminUsageLog) => {
 
 // The two stops retain the original first-token and duration severity colors.
 const latencyBarClasses = (row: AdminUsageLog): string[] => {
+  if (isVideoUsage(row)) return ['bg-gray-300 dark:bg-gray-600']
   const severity = latencySeverities(row)
   return [
     'bg-gradient-to-b from-40% to-60%',

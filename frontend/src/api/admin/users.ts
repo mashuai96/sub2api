@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from '../client'
+import type { UsageViewPreference } from '../usageView'
 import { listPlatformIds } from '@/constants/platformCatalog'
 import type { AccountPlatform, AdminUser, UpdateUserRequest, PaginatedResponse, ApiKey } from '@/types'
 
@@ -120,6 +121,11 @@ export async function list(
 export async function getById(id: number, includeDeleted = false): Promise<AdminUser> {
   const url = includeDeleted ? `/admin/users/${id}?include_deleted=true` : `/admin/users/${id}`
   const { data } = await apiClient.get<AdminUser>(url)
+  return data
+}
+
+export async function getUsageView(id: number): Promise<UsageViewPreference> {
+  const { data } = await apiClient.get<UsageViewPreference>(`/admin/users/${id}/usage-view`)
   return data
 }
 
@@ -255,7 +261,18 @@ export async function getUserUsageStats(
 /**
  * Balance history item returned from the API
  */
+export interface AutoCreditBalanceHistory {
+  ledger_id: number
+  amount: string
+  balance_before: string
+  balance_after: string
+  status: 'pending' | 'settled'
+  settled_at: string | null
+  settled_by: number | null
+}
+
 export interface BalanceHistoryItem {
+  auto_credit?: AutoCreditBalanceHistory
   id: number
   code: string
   type: string
@@ -408,6 +425,7 @@ export async function resetPlatformQuotaWindow(
 export const usersAPI = {
   list,
   getById,
+  getUsageView,
   create,
   update,
   delete: deleteUser,

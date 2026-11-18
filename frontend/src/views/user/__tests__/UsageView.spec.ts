@@ -1,11 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 
 import UsageView from '../UsageView.vue'
 import TrafficPanel from '@/components/usage/TrafficPanel.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
+
+const usageViewState = reactive({ mode: 'legacy_2_19_4', ready: true, loading: false, load: vi.fn() })
+vi.mock('@/stores/usageView', () => ({ useUsageViewStore: () => usageViewState }))
+beforeEach(() => {
+  usageViewState.mode = 'legacy_2_19_4'
+  usageViewState.ready = true
+  usageViewState.loading = false
+  usageViewState.load.mockReset()
+})
 
 const {
   query,
@@ -54,6 +64,10 @@ const messages: Record<string, string> = {
   'admin.usage.allModels': 'All models',
   'usage.allApiKeys': 'All API Keys',
   'usage.errors.allKeys': 'All API Keys',
+  'usage.errors.allStatuses': 'All status codes',
+  'usage.errors.allCategories': 'All categories',
+  'usage.errors.categories.transport_error': 'Transport error',
+  'usage.errors.http200StreamFailure': '200 — Stream failed after headers',
   'usage.tabs.usage': 'Usage records',
   'usage.tabs.errors': 'Error records',
   'usage.apiKeyFilter': 'API Key',
@@ -150,17 +164,19 @@ const usageLog = {
   native_compaction_v2: false,
 }
 
-function mountUsageView() {
+function mountUsageView(realSelect = false) {
   return mount(UsageView, {
+    attachTo: realSelect ? document.body : undefined,
     global: {
       stubs: {
         AppLayout: simpleStub,
         Pagination: true,
-        Select: true,
+        Select: !realSelect,
         DateRangePicker: true,
         Icon: true,
         UsageStatsCards: chartStub,
-        UsageTable: { ...chartStub, props: ['columns'] },
+        UsageViewSettings: true,
+        UsageTable: { ...chartStub, props: ['columns', 'viewMode', 'loading'] },
         UserErrorRequestsTable: chartStub,
         TrafficPanel: true,
         ModelDistributionChart: chartStub,
@@ -217,6 +233,92 @@ describe('user UsageView', () => {
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
+  })
+
+  it('keeps latency and performance separate in both modes without self-service mode controls', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const table = wrapper.getComponent(UsageTable)
+    for (const mode of ['legacy_2_19_4', 'latest', 'legacy_2_19_4']) {
+      usageViewState.mode = mode
+      await flushPromises()
+      expect(table.props('viewMode')).toBe(mode)
+      const columns = table.props('columns').map((column: { key: string }) => column.key)
+      expect(columns).toContain('latency')
+      expect(columns.slice(columns.indexOf('latency'), columns.indexOf('latency') + 3)).toEqual([
+        'latency', 'performance', 'created_at',
+      ])
+      expect(wrapper.findComponent({ name: 'UsageViewSettings' }).exists()).toBe(false)
+    }
+    wrapper.unmount()
+  })
+
+  it('reloads the administrator-assigned mode when returning to the page', async () => {
+    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'latest' })
+    const firstVisit = mountUsageView()
+    await flushPromises()
+    expect(usageViewState.load).toHaveBeenCalledTimes(1)
+    expect(firstVisit.getComponent(UsageTable).props('viewMode')).toBe('latest')
+    firstVisit.unmount()
+
+    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'legacy_2_19_4' })
+    const revisit = mountUsageView()
+    await flushPromises()
+    expect(usageViewState.load).toHaveBeenCalledTimes(2)
+    expect(revisit.getComponent(UsageTable).props('viewMode')).toBe('legacy_2_19_4')
+    revisit.unmount()
+  })
+
+  it.each([false, true])('uses an in-flight mode load without duplicating it when ready is %s', async (ready) => {
+    usageViewState.ready = ready
+    usageViewState.loading = true
+    const wrapper = mountUsageView()
+    await flushPromises()
+    expect(usageViewState.load).not.toHaveBeenCalled()
+    expect(wrapper.getComponent(UsageTable).props('loading')).toBe(!ready)
+    usageViewState.mode = 'latest'
+    usageViewState.ready = true
+    usageViewState.loading = false
+    await flushPromises()
+    expect(wrapper.getComponent(UsageTable).props('viewMode')).toBe('latest')
+    expect(wrapper.getComponent(UsageTable).props('loading')).toBe(false)
+    expect(usageViewState.load).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('selects HTTP200 transport errors through the actual error-tab controls and submits both API filters', async () => {
+    const wrapper = mountUsageView(true)
+    try {
+      await flushPromises()
+      await wrapper.findAll('button').find(button => button.text() === 'Error records')!.trigger('click')
+      await flushPromises()
+      const selects = wrapper.findAllComponents(Select)
+      const category = selects.find(select => (select.props('options') as SelectOption[]).some(option => option.value === 'transport_error'))!
+      await category.get('button').trigger('click')
+      await flushPromises()
+      const transport = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(option => option.textContent?.trim() === 'Transport error')!
+      transport.click()
+      await flushPromises()
+
+      const status = selects.find(select => (select.props('options') as SelectOption[]).some(option => option.value === 502))!
+      expect(status.props('options'), 'HTTP200 must be selectable from the real error status control').toContainEqual({ value: 200, label: '200 — Stream failed after headers' })
+      await status.get('button').trigger('click')
+      await flushPromises()
+      const http200 = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(option => option.textContent?.trim() === '200 — Stream failed after headers')!
+      http200.click()
+      await flushPromises()
+      expect(listMyErrorRequests).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'transport_error', status_code: 200, page: 1 }))
+
+      await status.get('button').trigger('click')
+      await flushPromises()
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(option => option.textContent?.trim() === '502')!.click()
+      await flushPromises()
+      expect(listMyErrorRequests).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'transport_error', status_code: 502 }))
+      await wrapper.findAll('button').find(button => button.text() === 'Usage records')!.trigger('click')
+      expect(query.mock.calls.every(([params]) => params.status_code === undefined && params.category === undefined)).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('passes the same own API key choices to traffic and usage details', async () => {

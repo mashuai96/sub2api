@@ -32,6 +32,7 @@ Thumbs.db
 dist/
 build/
 .build/
+backend/internal/service/data/
 
 # Node modules (will be installed in container)
 frontend/node_modules/

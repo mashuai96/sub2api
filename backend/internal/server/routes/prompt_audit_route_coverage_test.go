@@ -42,8 +42,9 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 		"/images/generations/async": {"image_task_handler.go"},
 		"/images/edits/async":       {"image_task_handler.go"},
 		"/images/batches":           {"batch_image_handler.go"},
-		"/videos":                   {"grok_media.go"},
-		"/videos/generations":       {"grok_media.go"},
+		"/videos":                   {"grok_media.go", "video_task_handler.go"},
+		"/videos/generations":       {"grok_media.go", "video_task_handler.go"},
+		"/videos/tasks":             {"video_task_handler.go"},
 		"/videos/edits":             {"grok_media.go"},
 		"/videos/extensions":        {"grok_media.go"},
 		"/models/*modelAction":      {"gemini_v1beta_handler.go"},
@@ -53,10 +54,12 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 		"/x_search":                 {"gateway_web_search.go"},
 	}
 	excluded := map[string]string{
-		"/messages/count_tokens":     "tokenization only; it does not execute a model request",
-		"/images/batches/:id/cancel": "control-plane cancellation with no user prompt",
-		"/stt":                       "speech transcription is not a text-generation prompt",
-		"/custom-voices":             "voice profile management has no model prompt",
+		"/videos/tasks/:task_id/cancel":        "control-plane cancellation with no user prompt",
+		"/videos/tasks/:task_id/retry-storage": "retries storage of an existing audited result; no new generation",
+		"/messages/count_tokens":               "tokenization only; it does not execute a model request",
+		"/images/batches/:id/cancel":           "control-plane cancellation with no user prompt",
+		"/stt":                                 "speech transcription is not a text-generation prompt",
+		"/custom-voices":                       "voice profile management has no model prompt",
 	}
 
 	unclassified := make([]string, 0)
