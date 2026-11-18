@@ -96,6 +96,7 @@ type VideoError struct {
 	Message        string `json:"message"`
 	UpstreamStatus int    `json:"upstream_status,omitempty"`
 	UpstreamCode   string `json:"upstream_code,omitempty"`
+	Hint           string `json:"hint,omitempty"`
 }
 
 // VideoResult 是归一化后的产物。
@@ -109,12 +110,13 @@ type VideoResult struct {
 	// OpenAI Videos 协议的 /v1/videos/{id}/content 端点要求 Bearer 鉴权，
 	// 而转存器用的是不带凭证的裸下载客户端，所以凭证必须由 provider
 	// 在这里一并交出去。只在网关内部流转：不序列化、不落库、不返回客户端。
-	UpstreamHeaders map[string]string `json:"-"`
-	URL             string            `json:"url,omitempty"`
-	ContentType     string            `json:"content_type,omitempty"`
-	DurationSec     int               `json:"duration_seconds"`
-	Resolution      string            `json:"resolution,omitempty"`
-	Quality         string            `json:"quality,omitempty"`
+	UpstreamHeaders  map[string]string `json:"-"`
+	URL              string            `json:"url,omitempty"`
+	ContentType      string            `json:"content_type,omitempty"`
+	DurationSec      int               `json:"duration_seconds"`
+	Resolution       string            `json:"resolution,omitempty"`
+	ResolutionSource string            `json:"resolution_source,omitempty"`
+	Quality          string            `json:"quality,omitempty"`
 	// Moderated 表示上游以内容审核为由拦截，但可能仍然计费。
 	// 这类结果没有视频可交付，但必须照常结算，否则会亏。
 	Moderated bool `json:"moderated,omitempty"`

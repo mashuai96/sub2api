@@ -215,12 +215,12 @@ func resolveVideoCapability(account *Account, provider VideoProvider, req VideoR
 					}
 				}
 				if len(unsupported) == 1 {
-					return cap, videoParameterError(req.Model, unsupported[0], unsupported, p.Fields,
-						fmt.Sprintf("video field %s is not enabled for this model %q; enabled optional fields: %s; omit it or choose a compatible model", unsupported[0], req.Model, strings.Join(p.Fields, ", ")), nil)
+					return cap, unsupportedVideoFieldsError(req.Model, unsupported[0], unsupported, p.Fields,
+						fmt.Sprintf("video field %s is not enabled for this model %q; enabled optional fields: %s; omit it or choose a compatible model", unsupported[0], req.Model, strings.Join(p.Fields, ", ")))
 				}
 				if len(unsupported) > 1 {
-					return cap, videoParameterError(req.Model, "fields", unsupported, p.Fields,
-						fmt.Sprintf("video fields %s are not enabled for model %s; enabled optional fields: %s; omit them or choose a compatible model", strings.Join(unsupported, ", "), req.Model, strings.Join(p.Fields, ", ")), nil)
+					return cap, unsupportedVideoFieldsError(req.Model, "fields", unsupported, p.Fields,
+						fmt.Sprintf("video fields %s are not enabled for model %s; enabled optional fields: %s; omit them or choose a compatible model", strings.Join(unsupported, ", "), req.Model, strings.Join(p.Fields, ", ")))
 				}
 			}
 			break

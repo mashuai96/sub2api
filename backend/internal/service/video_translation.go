@@ -211,6 +211,16 @@ func buildConfiguredVideoPayload(cfg *JSONVideoConfig, account *Account, req Vid
 		if err := applyOpenAIVideoProfile(base, req, profile); err != nil {
 			return nil, nil, err
 		}
+		// An explicit size mapping also applies to geometry derived by the base
+		// protocol when the client supplied resolution/ratio without a size.
+		if req.Size == "" && base["size"] != nil {
+			for _, rule := range cfg.Rules {
+				if rule.From == "size" && (len(rule.Modes) == 0 || slices.Contains(rule.Modes, req.Mode)) {
+					fields["size"] = base["size"]
+					break
+				}
+			}
+		}
 		for key := range fields {
 			encoded[key] = key
 		}

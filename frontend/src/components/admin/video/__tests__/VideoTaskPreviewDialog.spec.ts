@@ -82,4 +82,23 @@ describe('Video task preview', () => {
     await video.trigger('loadedmetadata')
     expect(wrapper.get('[data-testid="video-metadata"]').text()).toContain('720 × 1280')
   })
+
+  it('separates requested and billed specifications from decoded 720p output', async () => {
+    preview.mockResolvedValue({ ...result('vidtask_one'), specifications: {
+      requested_size: '1920x1080', requested_resolution: '1080p', requested_seconds: 8,
+      billing_resolution: '1080p', billing_seconds: 8, file_verified: false
+    } })
+    wrapper = mountDialog(); await flushPromises()
+    expect(wrapper.text()).toContain('video.tasks.specificationUnverified')
+    const video = wrapper.get('video')
+    Object.defineProperties(video.element, { videoWidth: { value: 1280 }, videoHeight: { value: 720 }, duration: { value: 7.93 } })
+    await video.trigger('loadedmetadata')
+    expect(wrapper.get('[data-testid="video-requested-specifications"]').text()).toContain('1920x1080')
+    expect(wrapper.get('[data-testid="video-specification-mismatch"]').text()).toContain('video.tasks.specificationMismatch')
+    expect(wrapper.get('[data-testid="video-metadata"]').text()).toContain('1280 × 720')
+    preview.mockResolvedValue(result('vidtask_two'))
+    await wrapper.setProps({ task: tasks[2] }); await flushPromises()
+    expect(wrapper.find('[data-testid="video-specification-mismatch"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="video-requested-specifications"]').exists()).toBe(false)
+  })
 })

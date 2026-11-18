@@ -115,21 +115,22 @@ func (t *VideoTask) IsTerminal() bool {
 // VideoTaskView 是返回给客户端的结构。刻意不含 user_id / api_key_id /
 // account_id / hold 金额等内部字段。
 type VideoTaskView struct {
-	Stage          string          `json:"stage,omitempty"`
-	Retryable      bool            `json:"retryable,omitempty"`
-	RequiresReview bool            `json:"requires_review,omitempty"`
-	ID             string          `json:"id"`
-	Object         string          `json:"object"`
-	Status         string          `json:"status"`
-	Progress       int             `json:"progress"`
-	Model          string          `json:"model"`
-	Video          *VideoResult    `json:"video,omitempty"`
-	Error          json.RawMessage `json:"error,omitempty"`
-	CreatedAt      int64           `json:"created_at"`
-	CompletedAt    *int64          `json:"completed_at,omitempty"`
-	ExpiresAt      int64           `json:"expires_at"`
-	PollURL        string          `json:"poll_url,omitempty"`
-	Moderated      bool            `json:"moderated,omitempty"`
+	Specifications *VideoSpecifications `json:"specifications,omitempty"`
+	Stage          string               `json:"stage,omitempty"`
+	Retryable      bool                 `json:"retryable,omitempty"`
+	RequiresReview bool                 `json:"requires_review,omitempty"`
+	ID             string               `json:"id"`
+	Object         string               `json:"object"`
+	Status         string               `json:"status"`
+	Progress       int                  `json:"progress"`
+	Model          string               `json:"model"`
+	Video          *VideoResult         `json:"video,omitempty"`
+	Error          json.RawMessage      `json:"error,omitempty"`
+	CreatedAt      int64                `json:"created_at"`
+	CompletedAt    *int64               `json:"completed_at,omitempty"`
+	ExpiresAt      int64                `json:"expires_at"`
+	PollURL        string               `json:"poll_url,omitempty"`
+	Moderated      bool                 `json:"moderated,omitempty"`
 }
 
 // VideoTaskCreateInput 是创建任务的入参。
@@ -261,15 +262,16 @@ func videoTaskToView(task *VideoTask) *VideoTaskView {
 		return nil
 	}
 	view := &VideoTaskView{
-		ID:        task.TaskID,
-		Object:    "video",
-		Status:    openAIVideoStatus(task.Status),
-		Progress:  task.Progress,
-		Model:     task.Model,
-		Error:     publicVideoTaskError(task),
-		CreatedAt: task.CreatedAt.Unix(),
-		ExpiresAt: task.ExpiresAt.Unix(),
-		Moderated: task.Moderated,
+		ID:             task.TaskID,
+		Object:         "video",
+		Status:         openAIVideoStatus(task.Status),
+		Progress:       task.Progress,
+		Model:          task.Model,
+		Error:          publicVideoTaskError(task),
+		CreatedAt:      task.CreatedAt.Unix(),
+		ExpiresAt:      task.ExpiresAt.Unix(),
+		Moderated:      task.Moderated,
+		Specifications: videoTaskSpecifications(task),
 	}
 	if task.CompletedAt != nil {
 		completed := task.CompletedAt.Unix()
@@ -294,6 +296,7 @@ func videoTaskToView(task *VideoTask) *VideoTaskView {
 	if task.StorageDeletedAt == nil && len(task.Result) > 0 && json.Valid(task.Result) {
 		var result VideoResult
 		if err := json.Unmarshal(task.Result, &result); err == nil {
+			result.ResolutionSource = "billing_metadata_not_file_measurement"
 			view.Video = &result
 		}
 	}
@@ -328,6 +331,12 @@ func publicVideoTaskError(task *VideoTask) json.RawMessage {
 	}
 	if task.Status == VideoTaskExpired {
 		public = VideoError{Code: "VIDEO_TASK_EXPIRED", Message: "video task expired"}
+	}
+	if stored.Code == "VIDEO_GENERATION_FAILED" && stored.UpstreamStatus >= 200 && stored.UpstreamStatus < 300 && task.Status == VideoTaskFailed {
+		public.Hint = "The status query succeeded, but the upstream task failed. Do not automatically resubmit; a new request may incur a new charge."
+		if public.Message == "video generation failed" || public.Message == "" {
+			public.Message = "Upstream reported video generation failure without a specific reason; contact support with this task ID"
+		}
 	}
 	payload, _ := json.Marshal(public)
 	return payload

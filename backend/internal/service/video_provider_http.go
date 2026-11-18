@@ -136,7 +136,7 @@ func videoUpstreamError(resp *videoUpstreamResponse) *VideoError {
 		message = fmt.Sprintf("upstream returned status %d", resp.StatusCode)
 	}
 	return &VideoError{
-		Code:    firstNonEmptyValue(gjsonString(resp.Body, "error.code"), gjsonString(resp.Body, "code"), gjsonString(resp.Body, "output.code"), gjsonString(resp.Body, "base_resp.status_code"), "upstream_error"),
+		Code:    firstNonEmptyValue(gjsonString(resp.Body, "error.code"), gjsonString(resp.Body, "data.error.code"), gjsonString(resp.Body, "code"), gjsonString(resp.Body, "output.code"), gjsonString(resp.Body, "base_resp.status_code"), "upstream_error"),
 		Message: sanitizeUpstreamErrorMessage(message),
 	}
 }

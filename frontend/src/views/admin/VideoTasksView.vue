@@ -47,6 +47,11 @@
     <BaseDialog :show="!!selected" :title="t('video.tasks.manage')" width="wide" :close-on-escape="!saving" :show-close-button="!saving" @close="selected = null">
       <div v-if="selected" class="space-y-4 min-w-0">
         <div class="font-mono text-xs break-all">{{ selected.id }}<br />{{ selected.provider_task_id }}</div>
+        <div v-if="selected.error" class="space-y-1 break-words text-sm text-red-600" role="alert">
+          <p>{{ selected.error.message }}</p>
+          <p class="font-mono text-xs">{{ selected.error.upstream_code || selected.error.code }}<span v-if="selected.error.upstream_status"> / {{ t('video.tasks.upstreamQueryStatus') }} {{ selected.error.upstream_status }}</span></p>
+          <p v-if="selected.error.hint" class="text-xs">{{ selected.error.hint }}</p>
+        </div>
         <VideoTranslationTable :trace="translation" />
         <form v-if="active(selected)" class="space-y-3" @submit.prevent="submit">
           <label class="block text-sm">{{ t('video.tasks.operation') }}<select v-model="action" class="input mt-1 w-full"><option v-if="selected.provider_task_id" value="retry">{{ t('video.tasks.retryNow') }}</option><option v-if="selected.requires_review && !selected.provider_task_id" value="attach_provider_task">{{ t('video.tasks.attach') }}</option><option v-if="selected.requires_review && !selected.has_pending_settlement" value="resolve_without_charge">{{ t('video.tasks.resolve') }}</option></select></label>

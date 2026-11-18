@@ -12,6 +12,12 @@
       <div v-if="metadata" class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="video-metadata">
         <span>{{ t('video.tasks.actualVideo') }}</span><span>{{ metadata.width }} × {{ metadata.height }}</span><span>{{ t('video.tasks.videoSeconds', { seconds: metadata.duration }) }}</span>
       </div>
+      <div v-if="specifications" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500" data-testid="video-requested-specifications">
+        <span>{{ t('video.tasks.requestedSpecification') }}: {{ specifications.requested_size || specifications.requested_resolution || '-' }} / {{ specifications.requested_seconds || '-' }}s</span>
+        <span>{{ t('video.tasks.billedSpecification') }}: {{ specifications.billing_resolution || '-' }} / {{ specifications.billing_seconds || '-' }}s</span>
+      </div>
+      <p v-if="specificationMismatch" class="text-sm text-amber-700 dark:text-amber-400" role="alert" data-testid="video-specification-mismatch">{{ t('video.tasks.specificationMismatch') }}</p>
+      <p v-else-if="!metadata && specifications" class="text-xs text-gray-500">{{ t('video.tasks.specificationUnverified') }}</p>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <button class="btn btn-secondary" :disabled="index <= 0" :title="t('video.tasks.previewPrevious')" :aria-label="t('video.tasks.previewPrevious')" @click="move(-1)"><Icon name="arrowLeft" /></button>
@@ -32,7 +38,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { videoTasksAPI, type VideoTaskRow, type VideoPreviewStatus } from '@/api/admin/videoTasks'
+import { videoTasksAPI, type VideoTaskRow, type VideoPreviewStatus, type VideoSpecifications } from '@/api/admin/videoTasks'
 
 const props = defineProps<{ task: VideoTaskRow; tasks: VideoTaskRow[] }>()
 const emit = defineEmits<{ close: []; select: [task: VideoTaskRow] }>()
@@ -41,6 +47,14 @@ const player = ref<HTMLVideoElement | null>(null)
 const url = ref(''), error = ref(''), loading = ref(false), expiresAt = ref(0)
 const state = ref<VideoPreviewStatus>('unavailable')
 const metadata = ref<{ width: number; height: number; duration: string } | null>(null)
+const specifications = ref<VideoSpecifications | null>(null)
+const specificationMismatch = computed(() => {
+  if (!metadata.value || !specifications.value) return false
+  const expected = specifications.value.requested_size?.match(/^(\d+)x(\d+)$/)
+  if (expected) return metadata.value.width !== Number(expected[1]) || metadata.value.height !== Number(expected[2])
+  const edge = { '480p': 480, '720p': 720, '1080p': 1080 }[specifications.value.requested_resolution || '']
+  return !!edge && Math.min(metadata.value.width, metadata.value.height) < edge
+})
 const playable = computed(() => props.tasks.filter(row => row.preview_status === 'available'))
 const index = computed(() => playable.value.findIndex(row => row.id === props.task.id))
 let generation = 0
@@ -57,11 +71,12 @@ async function load() {
   const seq = ++generation
   const id = props.task.id
   stopPlayback()
-  url.value = ''; error.value = ''; metadata.value = null; expiresAt.value = 0
+  url.value = ''; error.value = ''; metadata.value = null; specifications.value = null; expiresAt.value = 0
   loading.value = true
   try {
     const result = await videoTasksAPI.preview(id)
     if (seq !== generation) return
+    specifications.value = result.specifications ?? null
     state.value = result.status
     if (result.status === 'available') {
       // Only accept the signed, same-origin content route for the selected task.

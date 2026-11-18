@@ -793,6 +793,9 @@ func videoTaskError(c *gin.Context, err error) {
 		detail["received"] = parameter.Received
 		detail["allowed"] = parameter.Allowed
 		detail["source"] = parameter.Source
+		if len(parameter.OmitFields) > 0 {
+			detail["omit_fields"] = parameter.OmitFields
+		}
 	}
 	c.JSON(status, gin.H{"error": detail})
 }

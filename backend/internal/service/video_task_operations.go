@@ -84,9 +84,10 @@ func (s *VideoTaskService) AdminList(ctx context.Context, filter VideoTaskFilter
 }
 
 type VideoTaskPreview struct {
-	Status    string `json:"status"`
-	URL       string `json:"url,omitempty"`
-	ExpiresAt int64  `json:"expires_at,omitempty"`
+	Specifications *VideoSpecifications `json:"specifications,omitempty"`
+	Status         string               `json:"status"`
+	URL            string               `json:"url,omitempty"`
+	ExpiresAt      int64                `json:"expires_at,omitempty"`
 }
 
 func (s *VideoTaskService) previewStatus(task *VideoTask) string {
@@ -121,7 +122,7 @@ func (s *VideoTaskService) AdminPreview(ctx context.Context, id string) (*VideoT
 	if task == nil {
 		return nil, ErrVideoTaskNotFound
 	}
-	preview := &VideoTaskPreview{Status: s.previewStatus(task)}
+	preview := &VideoTaskPreview{Status: s.previewStatus(task), Specifications: videoTaskSpecifications(task)}
 	if preview.Status == "available" {
 		preview.ExpiresAt = min(time.Now().Add(videoContentLinkTTL).Unix(), task.ExpiresAt.Unix())
 		preview.URL, err = s.contentLink(task)

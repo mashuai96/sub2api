@@ -1,5 +1,17 @@
 # sub_ms Behavior and Verification
 
+## Local: Video Diagnostics And Specifications, 2026-11-18
+
+The video-only follow-up to the ms.44 Git record is tracked separately from
+the deployed release. It adds nested upstream error codes, explicit unsupported
+boolean-field omission hints, request/billing specification metadata, decoded
+video-dimension comparison, and configured mappings for derived sizes.
+It does not change prices, settle bills from browser measurements, add automatic
+resubmissions, or include the channel-manager control interface/migration.
+No production deployment, version bump or Git push is part of this change.
+Scope, validation and remaining release gates are in
+`docs/VIDEO_DIAGNOSTICS_20261118.md`.
+
 ## Production 9009: v2.22.0 Merge, ms.44
 
 On 2026-11-18, official v2.22.0 was merged into the verified ms.43 source and

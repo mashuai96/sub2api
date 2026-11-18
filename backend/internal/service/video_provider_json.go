@@ -359,7 +359,13 @@ func (*JSONVideoProvider) Query(ctx context.Context, rt *VideoRuntime, id string
 		}
 	}
 	if status == VideoTaskFailed {
-		progress.Error = &VideoError{Code: "VIDEO_GENERATION_FAILED", Message: videoConfiguredValue(resp.Body, cfg.ErrorPath).String()}
+		progress.Error = videoUpstreamError(resp)
+		if message := videoConfiguredValue(resp.Body, cfg.ErrorPath); message.Type == gjson.String && strings.TrimSpace(message.Str) != "" {
+			progress.Error.Message = message.Str
+		}
+		if progress.Error.Message == fmt.Sprintf("upstream returned status %d", resp.StatusCode) {
+			progress.Error.Message = "video generation failed"
+		}
 	}
 	return videoProgressWithUpstreamStatus(progress, resp.StatusCode), nil
 }
