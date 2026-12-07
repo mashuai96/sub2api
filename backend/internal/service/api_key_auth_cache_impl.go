@@ -15,7 +15,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 36 // v36: group force_openai_ultrafast
+const apiKeyAuthSnapshotVersion = 37 // v37: OAuth-only scopes for group forced Fast / UltraFast
 
 // Local-only generation wrapper. Old entries remain bounded by existing TTL
 // and capacity, but cannot authorize after a subscription recovery checkpoint.
@@ -283,7 +283,7 @@ func (s *APIKeyService) deleteAuthCache(ctx context.Context, cacheKey string) {
 }
 
 func (s *APIKeyService) loadAuthCacheEntry(ctx context.Context, key, cacheKey string) (*APIKeyAuthCacheEntry, error) {
-	apiKey, err := s.lookupAPIKeyForAuth(ctx, key)
+	apiKey, policyRead, err := s.lookupAPIKeyForAuth(ctx, key)
 	if err != nil {
 		if errors.Is(err, ErrAPIKeyNotFound) {
 			entry := &APIKeyAuthCacheEntry{NotFound: true}
@@ -299,10 +299,10 @@ func (s *APIKeyService) loadAuthCacheEntry(ctx context.Context, key, cacheKey st
 	}
 	apiKey.Key = key
 	// 禁用模型是准入限制：查询失败不能当作「没有限制」放行，也不能写进缓存，直接报错让下次请求重试。
-	if err := s.loadUserGroupDeniedModels(ctx, apiKey); err != nil {
+	if err := s.loadUserGroupDeniedModelsUnlessProjected(ctx, apiKey, policyRead); err != nil {
 		return nil, fmt.Errorf("get api key: load user group denied models: %w", err)
 	}
-	snapshot := s.snapshotFromAPIKey(ctx, apiKey)
+	snapshot := s.snapshotFromAPIKey(ctx, apiKey, policyRead)
 	if snapshot == nil {
 		// A known key with a missing owner is an identity/business failure,
 		// never proof of an unknown anonymous credential. Do not negative-cache it.
@@ -326,12 +326,33 @@ func (s *APIKeyService) loadUserGroupDeniedModels(ctx context.Context, apiKey *A
 	return nil
 }
 
-func (s *APIKeyService) lookupAPIKeyForAuth(ctx context.Context, key string) (*APIKey, error) {
+func (s *APIKeyService) loadUserGroupDeniedModelsUnlessProjected(ctx context.Context, apiKey *APIKey, projected bool) error {
+	if projected {
+		return nil
+	}
+	return s.loadUserGroupDeniedModels(ctx, apiKey)
+}
+
+func (s *APIKeyService) lookupAPIKeyForAuth(ctx context.Context, key string) (*APIKey, bool, error) {
 	if s == nil || s.apiKeyRepo == nil {
-		return nil, ErrAPIKeyNotFound
+		return nil, false, ErrAPIKeyNotFound
+	}
+	read := func() (*APIKey, bool, error) {
+		if reader, ok := s.apiKeyRepo.(APIKeyAuthProjectionReader); ok {
+			projection, err := reader.GetByKeyForAuthProjection(ctx, key)
+			if err != nil {
+				return nil, false, err
+			}
+			if projection == nil || projection.Key == nil {
+				return nil, false, errors.New("empty authentication projection")
+			}
+			return projection.Key, projection.GroupPolicyRead, nil
+		}
+		value, err := s.apiKeyRepo.GetByKeyForAuth(ctx, key)
+		return value, false, err
 	}
 	if s.authLookupSlots == nil {
-		return s.apiKeyRepo.GetByKeyForAuth(ctx, key)
+		return read()
 	}
 	s.authLookupTotal.Add(1)
 	select {
@@ -342,12 +363,12 @@ func (s *APIKeyService) lookupAPIKeyForAuth(ctx context.Context, key string) (*A
 			<-s.authLookupSlots
 		}()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	default:
 		s.authLookupRejected.Add(1)
-		return nil, ErrAPIKeyAuthOverloaded
+		return nil, false, ErrAPIKeyAuthOverloaded
 	}
-	return s.apiKeyRepo.GetByKeyForAuth(ctx, key)
+	return read()
 }
 
 func (s *APIKeyService) applyAuthCacheEntry(key string, entry *APIKeyAuthCacheEntry) (*APIKey, bool, error) {
@@ -366,7 +387,7 @@ func (s *APIKeyService) applyAuthCacheEntry(key string, entry *APIKeyAuthCacheEn
 	return s.snapshotToAPIKey(key, entry.Snapshot), true, nil
 }
 
-func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) *APIKeyAuthSnapshot {
+func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey, projected ...bool) *APIKeyAuthSnapshot {
 	if apiKey == nil || apiKey.User == nil {
 		return nil
 	}
@@ -412,7 +433,11 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 	}
 
 	// 填充 (user, group) RPM override —— snapshot 构建时查一次 DB，后续请求零 DB 往返。
-	if apiKey.GroupID != nil && *apiKey.GroupID > 0 && s.userGroupRateRepo != nil {
+	policyRead := len(projected) > 0 && projected[0]
+	if policyRead {
+		snapshot.User.UserGroupRPMOverride = apiKey.User.UserGroupRPMOverride
+		snapshot.User.UserGroupRPMOverrideGroupID = apiKey.User.UserGroupRPMOverrideGroupID
+	} else if apiKey.GroupID != nil && *apiKey.GroupID > 0 && s.userGroupRateRepo != nil {
 		override, err := s.userGroupRateRepo.GetRPMOverrideByUserAndGroup(ctx, apiKey.UserID, *apiKey.GroupID)
 		if err == nil {
 			snapshot.User.UserGroupRPMOverride = override
@@ -467,6 +492,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			AllowLive:                       apiKey.Group.AllowLive,
 			ForceOpenAIFast:                 apiKey.Group.ForceOpenAIFast,
 			ForceOpenAIUltrafast:            apiKey.Group.ForceOpenAIUltrafast,
+			ForceOpenAIUltrafastOAuthOnly:   apiKey.Group.ForceOpenAIUltrafastOAuthOnly,
+			ForceOpenAIFastOAuthOnly:        apiKey.Group.ForceOpenAIFastOAuthOnly,
 			FreeOpenAIFast:                  apiKey.Group.FreeOpenAIFast,
 			FreeOpenAIUltrafast:             apiKey.Group.FreeOpenAIUltrafast,
 			DefaultMappedModel:              apiKey.Group.DefaultMappedModel,
@@ -583,6 +610,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			AllowLive:                       snapshot.Group.AllowLive,
 			ForceOpenAIFast:                 snapshot.Group.ForceOpenAIFast,
 			ForceOpenAIUltrafast:            snapshot.Group.ForceOpenAIUltrafast,
+			ForceOpenAIUltrafastOAuthOnly:   snapshot.Group.ForceOpenAIUltrafastOAuthOnly,
+			ForceOpenAIFastOAuthOnly:        snapshot.Group.ForceOpenAIFastOAuthOnly,
 			FreeOpenAIFast:                  snapshot.Group.FreeOpenAIFast,
 			FreeOpenAIUltrafast:             snapshot.Group.FreeOpenAIUltrafast,
 			DefaultMappedModel:              snapshot.Group.DefaultMappedModel,

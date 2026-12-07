@@ -25,20 +25,55 @@ import (
 	"go.uber.org/zap"
 )
 
-// cursorResponsesUnsupportedFields are top-level Responses API parameters that
-// Codex upstreams reject with "Unsupported parameter: ...". They must be
-// stripped when forwarding a raw client body through the Responses-shape
-// short-circuit in ForwardAsChatCompletions (see isResponsesShape branch).
-// The normal Chat Completions → Responses conversion path is unaffected
-// because ChatCompletionsRequest has no fields for these parameters — unknown
-// fields are dropped naturally by json.Unmarshal. Kept semantically in sync
-// with the list in openai_gateway_service.go:2034 used by the /v1/responses
-// passthrough path.
+// The Responses-shaped shortcut forwards a raw body. Strip fields that the
+// typed Chat Completions → Responses conversion omits for this upstream.
 var cursorResponsesUnsupportedFields = []string{
 	"prompt_cache_retention",
 	"safety_identifier",
 	"metadata",
 	"stream_options",
+	"stop",
+}
+
+// Kimi Chat can append function declarations to the conversation in system
+// messages. Responses and Anthropic use a request-level tool list for the
+// current generation. Native Chat forwarding keeps the declarations in place.
+func parseChatRequestForBridge(body []byte, platform string, req *apicompat.ChatCompletionsRequest) error {
+	if platform != PlatformKimi {
+		return json.Unmarshal(body, req)
+	}
+	var wire struct {
+		*apicompat.ChatCompletionsRequest
+		Messages []struct {
+			apicompat.ChatMessage
+			Tools json.RawMessage `json:"tools"`
+		} `json:"messages"`
+	}
+	wire.ChatCompletionsRequest = req
+	if err := json.Unmarshal(body, &wire); err != nil {
+		return err
+	}
+	req.Messages = make([]apicompat.ChatMessage, 0, len(wire.Messages))
+	for i, msg := range wire.Messages {
+		if msg.Role != "system" || msg.Tools == nil {
+			req.Messages = append(req.Messages, msg.ChatMessage)
+			continue
+		}
+		if msg.Content != nil {
+			return fmt.Errorf("messages[%d]: Kimi system tools cannot be used with content", i)
+		}
+		var tools []apicompat.ChatTool
+		if err := json.Unmarshal(msg.Tools, &tools); err != nil {
+			return fmt.Errorf("messages[%d].tools: %w", i, err)
+		}
+		for j, tool := range tools {
+			if tool.Type != "function" || tool.Function == nil || strings.TrimSpace(tool.Function.Name) == "" {
+				return fmt.Errorf("messages[%d].tools[%d]: expected a named function", i, j)
+			}
+		}
+		req.Tools = append(req.Tools, tools...)
+	}
+	return nil
 }
 
 // ForwardAsChatCompletions accepts a Chat Completions request body, converts it
@@ -62,7 +97,26 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	body []byte,
 	promptCacheKey string,
 	defaultMappedModel string,
-) (*OpenAIForwardResult, error) {
+) (out *OpenAIForwardResult, outErr error) {
+	ctx = s.withOpenAIHTTPBudget(ctx, c, body)
+	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
+	s.configureCacheReadProjection(usageProjection, ctx, c, account, body)
+	defer func() {
+		projectionErr := finishUsageProjection()
+		if out != nil && usageProjection != nil {
+			out.cacheReadProjection = usageProjection
+		}
+		if outErr == nil {
+			outErr = projectionErr
+		}
+	}()
+	if account.gatewayProtocolsPending() {
+		view, err := s.gatewayProtocolAccount(ctx, account, "openai", gatewayProtocolBodyModel(body))
+		if err != nil {
+			return nil, err
+		}
+		account = view
+	}
 	if err := s.checkExtractionAccount(ctx, c, account); err != nil {
 		return nil, err
 	}
@@ -113,6 +167,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return nil, admissionErr
 	}
 	account = latest
+	// Alias normalization must follow the payload shape: Responses-shaped
+	// Chat requests may bypass the typed converter and go straight upstream.
+	isResponsesShape := chatUsesResponsesShape(body)
+	effortPath := "reasoning_effort"
+	if isResponsesShape {
+		effortPath = "reasoning.effort"
+	}
+	body = normalizeQwenRequestEffort(account, body, defaultMappedModel, effortPath)
 	proxyCtx, releaseProxy, proxyErr := s.beginOpenAIRequestProxy(ctx, c, account)
 	if proxyErr != nil {
 		return nil, proxyErr
@@ -122,6 +184,12 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	if err := CheckUpstreamModeration(ctx, c, account); err != nil {
 		return nil, err
 	}
+	if isResponsesShape {
+		if err := s.checkDeepSeekChatBridge(ctx, c, account, body, APIProtocolResponses, defaultMappedModel); err != nil {
+			return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
+		}
+	}
+	body = filterDeepSeekRequest(body, account)
 	rememberOpenCodeInboundBody(c, body)
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
@@ -163,7 +231,6 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	// Cursor compatibility: some clients send a Responses-shaped body to the
 	// /v1/chat/completions URL. Detect it before protocol routing so adaptive
 	// accounts never forward the body unchanged to a Chat Completions endpoint.
-	isResponsesShape := !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists()
 	inbound := APIProtocolChatCompletions
 	if isResponsesShape {
 		inbound = APIProtocolResponses
@@ -188,9 +255,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return s.forwardChatCompletionsViaNativeAnthropic(ctx, c, account, body, defaultMappedModel)
 	case APIProtocolChatCompletions:
 		if convertResponsesShape {
-			chatBody, err := s.convertResponsesShapedChatBody(body)
+			chatBody, err := s.convertResponsesShapedChatBody(body, account)
 			if err != nil {
-				return nil, err
+				return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 			}
 			return s.forwardAsRawChatCompletions(ctx, c, account, chatBody, defaultMappedModel)
 		}
@@ -209,8 +276,12 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 
 	// 1. Parse Chat Completions request
 	var chatReq apicompat.ChatCompletionsRequest
-	if err := json.Unmarshal(body, &chatReq); err != nil {
-		return nil, fmt.Errorf("parse chat completions request: %w", err)
+	if err := parseChatRequestForBridge(body, account.Platform, &chatReq); err != nil {
+		message := "Failed to parse request body"
+		if account.Platform == PlatformKimi {
+			message = err.Error()
+		}
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, message, fmt.Errorf("parse chat completions request: %w", err))
 	}
 	originalModel := chatReq.Model
 	clientStream := chatReq.Stream
@@ -220,8 +291,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
 	if err := validateGPT61CompatRequest(body, upstreamModel); err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
 	}
 
 	promptCacheKey = strings.TrimSpace(promptCacheKey)
@@ -286,8 +356,11 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		// ChatCompletionsToResponses always sets Stream=true (upstream always streams).
 		chatReq.Model = upstreamModel
 		responsesReq, err = chatCompletionsToResponses(s.cfg, &chatReq)
+		if err == nil && supportsDeepSeekFileIDs(account) {
+			err = apicompat.PreserveChatToolFileIDs(&chatReq, responsesReq, false)
+		}
 		if err != nil {
-			return nil, fmt.Errorf("convert chat completions to responses: %w", err)
+			return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), fmt.Errorf("convert chat completions to responses: %w", err))
 		}
 		responsesReq.Model = upstreamModel
 		normalizeResponsesRequestServiceTier(responsesReq)
@@ -295,6 +368,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		if err != nil {
 			return nil, fmt.Errorf("marshal responses request: %w", err)
 		}
+		// responsesReq lives until billing after the stream; only its scalar
+		// fields are read from here on, so drop the body-sized input.
+		responsesReq.Input = nil
 	}
 
 	logFields := []zap.Field{
@@ -401,6 +477,13 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	}
 
 	// 5. Get access token
+	if account.gatewayProtocolSource != nil {
+		latest, err := s.admitOpenAITurn(ctx, c, account, upstreamModel, responsesBody)
+		if err != nil {
+			return nil, err
+		}
+		account = latest
+	}
 	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return nil, fmt.Errorf("get access token: %w", err)
@@ -484,6 +567,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			)
 			return s.forwardAsRawChatCompletionsWithStartTime(ctx, c, account, body, defaultMappedModel, startTime)
 		}
+		if completeErrorBody && IsUpstreamContextRejection(resp.StatusCode, respBody) {
+			return nil, writeContextRejection(c, resp.StatusCode, true, "", nil)
+		}
 		if foErr := s.failoverOpenAIUpstreamHTTPError(ctx, c, account, resp, respBody, upstreamMsg, upstreamModel); foErr != nil {
 			return nil, foErr
 		}
@@ -496,6 +582,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		result, handleErr = s.handleChatStreamingResponse(resp, c, account, originalModel, billingModel, upstreamModel, startTime, len(body))
 	} else {
 		result, handleErr = s.handleChatBufferedStreamingResponse(resp, c, account, originalModel, billingModel, upstreamModel, startTime)
+	}
+	if result != nil && errors.Is(handleErr, errGatewayContextRejection) {
+		result.SLAExcluded = true
 	}
 	stampOpenAIResponsesUpstreamEndpoint(c, result)
 
@@ -791,6 +880,10 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", clientMsg)
 			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
 		}
+		if explicitContextWindowError(payload) {
+			rejection := writeContextRejection(c, resp.StatusCode, true, account.Platform, payload)
+			return &OpenAIForwardResult{RequestID: requestID, Usage: usage, Model: originalModel, BillingModel: billingModel, UpstreamModel: upstreamModel, Duration: time.Since(startTime)}, rejection
+		}
 		message := openAICompatFailedResponseMessage(finalResponse)
 		if openAIStreamFailedEventShouldFailover(payload, message) {
 			return nil, s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payload, message, upstreamModel, resp.Header)
@@ -1002,6 +1095,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		payload = string(restoreCodexToolNamesFromContext(c, []byte(payload)))
 		if countSearch {
 			searchCount += countGrokNativeSearchCallsInSSEDataDedup([]byte(payload), streamSearchSeen)
+			searchCount = grokSearchCountWithTerminalUsage(searchCount, []byte(payload))
 		}
 
 		var event apicompat.ResponsesStreamEvent
@@ -1060,6 +1154,22 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 					// 无条件置位：成功路径防 finalizeStream 重复 [DONE]；写失败意味着连接已不可写，
 					// finalizeStream 的 [DONE] 同样发不出去，统一抑制。
 					clientDisconnected = true
+				}
+				return true
+			}
+			if explicitContextWindowError(payloadBytes) {
+				streamNonFailoverErr = writeContextRejection(c, resp.StatusCode, true, account.Platform, payloadBytes)
+				return true
+			}
+			if failure := openAIClassifiedFailure(account, 0, resp.Header, payloadBytes); failure != nil {
+				recordACXRiskUnavailable(c, account, resp.Header, failure)
+				if !clientOutputStarted {
+					streamFailoverErr = failure
+				} else {
+					if writeClassifiedCompatTerminal(c, failure, false) != nil {
+						clientDisconnected = true
+					}
+					streamNonFailoverErr = &openAIClassifiedTerminalError{failure.ClientMessage}
 				}
 				return true
 			}
@@ -1445,6 +1555,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 // writeChatCompletionsError writes an error response in OpenAI Chat Completions format.
 func writeChatCompletionsError(c *gin.Context, statusCode int, errType, message string) {
 	MarkResponseCommitted(c)
+	if gatewayErrorStreamStarted(c) {
+		_, _ = fmt.Fprint(c.Writer, buildChatStreamErrorSSE(errType, message))
+		c.Writer.Flush()
+		return
+	}
 	c.JSON(statusCode, gin.H{
 		"error": gin.H{
 			"type":    errType,

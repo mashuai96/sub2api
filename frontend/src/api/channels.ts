@@ -42,6 +42,8 @@ export interface UserPricingInterval {
 
 export interface UserSupportedModelPricing {
   video_price_rules?: VideoPriceRule[]
+  /** Final per-image minimum after every customer multiplier. Group pricing only. */
+  image_minimum_charge?: number | null
   billing_mode: BillingMode
   input_price: number | null
   output_price: number | null

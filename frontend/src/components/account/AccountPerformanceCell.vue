@@ -1,8 +1,13 @@
 <template>
-  <div class="min-w-[150px] text-xs" :title="t('accountPerformance.semantics', { minutes: windowMinutes })">
+  <div class="min-w-[190px] text-xs" :title="t('accountPerformance.semantics', { minutes: windowMinutes })">
     <div v-for="line in lines" :key="line.key" :data-metric="line.key" class="flex justify-between gap-3 py-0.5">
       <span class="inline-flex items-center text-gray-500 dark:text-gray-400">
         {{ line.label }}
+        <template v-if="line.key === 'outcomes'">
+          <HelpTooltip :content="outcomeTooltip" trigger="click" width-class="w-80">
+            <template #trigger><button type="button" data-testid="request-outcomes-help" class="rounded px-1 text-gray-400" :aria-label="t('accountPerformance.requestFailureRate', { minutes: windowMinutes })">ⓘ</button></template>
+          </HelpTooltip>
+        </template>
         <template v-if="line.key === 'cache'">
           <NewFeatureBadge v-if="noticeUserId != null" :notice-id="NEW_FEATURE_NOTICES.accountAverageCache" :user-id="noticeUserId" compact />
           <HelpTooltip :content="cacheTooltip" trigger="click" width-class="w-80">
@@ -16,8 +21,11 @@
           </HelpTooltip>
         </template>
       </span>
-      <span class="font-mono tabular-nums" :class="unavailable ? uncollectedClass : line.color">{{ unavailable ? t('accountPerformance.unavailable') : line.value }}</span>
+      <span class="font-mono tabular-nums" :class="unavailable ? uncollectedClass : line.color">{{ metricValue(line.key, line.value) }}</span>
     </div>
+    <span v-if="!unavailable && metrics?.statistics_updated_at" data-testid="performance-snapshot" class="block text-gray-500" :title="metrics.statistics_updated_at">
+      {{ t(metrics.statistics_status === 'stale' ? 'accountPerformance.snapshotRefreshing' : 'accountPerformance.snapshotTime', { time: snapshotTime }) }}
+    </span>
     <button v-if="canConfigure" type="button" data-testid="performance-configure" class="mt-1 text-primary-600 hover:underline dark:text-primary-400" @click="emit('configure')">
       {{ metrics?.paused ? t('accountPerformance.paused') : t('accountPerformance.configure') }}
     </button>
@@ -37,6 +45,18 @@ const props = withDefaults(defineProps<{ metrics?: Partial<AccountPerformance>; 
 const emit = defineEmits<{configure: []}>()
 const {t}=useI18n()
 const windowMinutes = computed(() => performanceWindowMinutes(props.metrics))
+const snapshotTime = computed(() => {
+ const at = new Date(props.metrics?.statistics_updated_at ?? '')
+ return Number.isNaN(at.getTime()) ? '—' : at.toLocaleTimeString()
+})
+const metricValue = (key: string, value: string) => {
+ if (props.unavailable) return t('accountPerformance.unavailable')
+ if (key !== 'upstream') {
+  if (props.metrics?.statistics_status === 'pending') return t('accountPerformance.preparing')
+  if (props.metrics?.statistics_status === 'unavailable') return t('accountPerformance.unavailable')
+ }
+ return value
+}
 const uncollectedClass = 'text-gray-500 dark:text-gray-400'
 const metricColor = (value: number | null | undefined, classify: (value: number) => LatencySeverity) =>
  value == null || !Number.isFinite(value) || value < 0 ? uncollectedClass : LATENCY_TEXT_CLASSES[classify(value)]
@@ -62,6 +82,21 @@ const upstreamTooltip = computed(() => {
  const e = upstream.value
  return t('accountPerformance.upstreamHTTPNote', { minutes: windowMinutes.value, failures: e?.failures ?? 0, total: e?.total ?? 0, since: e?.observed_since ?? '—', validity: t(e?.window_complete ? 'accountPerformance.localWindowComplete' : 'accountPerformance.partialHistory') })
 })
+const outcomes = computed(() => {
+ const v = props.metrics?.request_outcomes
+ if (!v || v.source !== 'persisted_responses_traces') return null
+ const ns = [v.total,v.known,v.failures,v.policy_rejections,v.stream_failures,v.canceled,v.incomplete,v.unknown]
+ if (ns.some(n => !Number.isSafeInteger(n) || n < 0) || v.total !== v.known + v.canceled + v.incomplete + v.unknown || v.failures > v.known || v.policy_rejections > v.failures || v.stream_failures > v.failures) return null
+ return v
+})
+const outcomeValue = computed(() => {
+ const v = outcomes.value
+ return !v || v.known === 0 ? t('accountPerformance.uncollected') : `${(100 * v.failures / v.known).toFixed(1)}% (${v.failures}/${v.known})`
+})
+const outcomeTooltip = computed(() => {
+ const v=outcomes.value
+ return t('accountPerformance.requestFailureNote',{minutes:windowMinutes.value,failures:v?.failures ?? 0,known:v?.known ?? 0,policy:v?.policy_rejections ?? 0,stream:v?.stream_failures ?? 0,canceled:v?.canceled ?? 0,incomplete:v?.incomplete ?? 0,unknown:v?.unknown ?? 0})
+})
 const cachePercent = computed(() => {
  const value = props.metrics?.avg_cache_percent
  const samples = props.metrics?.cache_samples
@@ -73,6 +108,8 @@ const lines=computed(()=>[
  {key:'degradation',label:t('accountPerformance.degradation', { minutes: windowMinutes.value }),value:format(props.metrics?.degradation_percent,'%'),color:degradationColor(props.metrics?.degradation_percent)},
  {key:'ttft',label:t('accountPerformance.ttft'),value:format(props.metrics?.avg_ttft_ms,'s',1000),color:metricColor(props.metrics?.avg_ttft_ms,firstTokenSeverity)},
  {key:'cache',label:t('accountPerformance.avgCache'),value:format(cachePercent.value,'%'),color:metricColor(cachePercent.value,cacheRateSeverity)},
- {key:'upstream',label:t('accountPerformance.upstreamErrorRate'),value:upstreamValue.value,color:upstreamColor.value}
+ {key:'upstream',label:t('accountPerformance.upstreamErrorRate'),value:upstreamValue.value,color:upstreamColor.value},
+ {key:'outcomes',label:t('accountPerformance.requestFailureRate',{minutes:windowMinutes.value}),value:outcomeValue.value,color:outcomes.value?.known ? (outcomes.value.failures > 0 ? 'text-amber-600' : 'text-emerald-600') : uncollectedClass},
+ {key:'outcomeParts',label:t('accountPerformance.requestFailureParts'),value:outcomes.value?.total ? `${outcomes.value.policy_rejections} / ${outcomes.value.stream_failures}` : t('accountPerformance.uncollected'),color:uncollectedClass}
 ])
 </script>

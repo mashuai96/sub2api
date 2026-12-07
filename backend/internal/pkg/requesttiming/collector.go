@@ -40,7 +40,10 @@ type Attempt struct {
 	Events           map[string]float64  `json:"events"`
 }
 type Snapshot struct {
-	FinalResponseAttempt int `json:"final_response_attempt,omitempty"`
+	IO                   map[string]IOCount       `json:"io,omitempty"`
+	BodyWork             map[string]BodyWorkCount `json:"body_work,omitempty"`
+	PayloadShape         *PayloadShape            `json:"payload_shape,omitempty"`
+	FinalResponseAttempt int                      `json:"final_response_attempt,omitempty"`
 
 	WSTurns           []WSTurnTiming     `json:"ws_turns,omitempty"`
 	ProtocolDecision  *ProtocolDecision  `json:"protocol_decision,omitempty"`
@@ -67,6 +70,7 @@ type Snapshot struct {
 	TTFTMode          string             `json:"ttft_mode,omitempty"`
 	Terminal          string             `json:"terminal,omitempty"`
 	TerminalFlushed   string             `json:"terminal_flushed,omitempty"`
+	Delivery          *DeliveryEvidence  `json:"delivery,omitempty"`
 	Events            map[string]float64 `json:"events"`
 	Spans             []Span             `json:"spans"`
 	Attempts          []Attempt          `json:"attempts"`
@@ -137,7 +141,11 @@ func Observe(ctx context.Context, name string) func() {
 				c.data.Truncated = true
 				return
 			}
-			c.data.Spans = append(c.data.Spans, Span{Name: name, StartMS: c.offset(start), EndMS: c.offset(c.now())})
+			span := Span{Name: name, StartMS: c.offset(start), EndMS: c.offset(c.now())}
+			if tr, ok := ctx.Value(attemptKey{}).(*Trace); ok && tr != nil && tr.c == c {
+				span.Attempt = c.data.Attempts[tr.index].Number
+			}
+			c.data.Spans = append(c.data.Spans, span)
 		})
 	}
 }
@@ -199,6 +207,22 @@ func Mode(ctx context.Context, mode string) {
 }
 func (c *Collector) snapshot() Snapshot {
 	d := c.data
+	if d.IO != nil {
+		d.IO = make(map[string]IOCount, len(c.data.IO))
+		for key, value := range c.data.IO {
+			d.IO[key] = value
+		}
+	}
+	if d.BodyWork != nil {
+		d.BodyWork = make(map[string]BodyWorkCount, len(c.data.BodyWork))
+		for key, value := range c.data.BodyWork {
+			d.BodyWork[key] = value
+		}
+	}
+	if d.PayloadShape != nil {
+		shape := *d.PayloadShape
+		d.PayloadShape = &shape
+	}
 	if d.ProtocolDecision != nil {
 		decision := *d.ProtocolDecision
 		d.ProtocolDecision = &decision
@@ -216,6 +240,8 @@ func (c *Collector) snapshot() Snapshot {
 	}
 	latency := DeriveLatency(d)
 	d.Latency = &latency
+	delivery := deriveDelivery(d)
+	d.Delivery = &delivery
 	return d
 }
 func cloneEvents(src map[string]float64) map[string]float64 {

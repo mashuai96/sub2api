@@ -1,5 +1,5 @@
-// Package cyberevidence retains only the context visible in a confirmed upstream
-// cyber_policy request. It never resolves referenced conversations or responses.
+// Package cyberevidence retains bounded visible context for upstream cyber_policy
+// errors and opted-in local blocks. It never resolves referenced conversations.
 package cyberevidence
 
 import (
@@ -195,13 +195,18 @@ func SnapshotWithSession(body []byte, reason, sessionID string) Payload {
 		return p
 	}
 	selected := map[string]any{}
-	for _, key := range []string{"messages", "input", "instructions", "system", "tools", "tool_choice", "previous_response_id", "conversation", "thread_id", "session_id"} {
+	if response, ok := root["response"].(map[string]any); ok {
+		root = response
+	}
+	for _, key := range []string{"messages", "input", "prompt", "contents", "instructions", "system", "tools", "tool_choice", "previous_response_id", "conversation", "thread_id", "session_id"} {
 		if v, ok := root[key]; ok {
 			selected[key] = v
 		}
 	}
 	if _, messages := root["messages"]; !messages {
-		if _, input := root["input"]; !input {
+		_, prompt := root["prompt"]
+		_, contents := root["contents"]
+		if _, input := root["input"]; !input && !prompt && !contents {
 			p.Omission = "no_visible_input"
 			return p
 		}

@@ -82,12 +82,13 @@ func cacheReadExemptUserIDs(value any) ([]int64, bool) {
 
 // These are mutually exclusive normalized billing buckets, not raw provider field semantics.
 type CacheReadTokenBuckets struct {
-	Input          int `json:"input_tokens"`
-	CacheRead      int `json:"cache_read_tokens"`
-	CacheWrite     int `json:"cache_write_tokens"`
-	Output         int `json:"output_tokens"`
-	ImageInput     int `json:"image_input_tokens"`
-	ImageCacheRead int `json:"image_cache_read_tokens"`
+	ImageInputUnclassified int `json:"image_input_unclassified_tokens,omitempty"`
+	Input                  int `json:"input_tokens"`
+	CacheRead              int `json:"cache_read_tokens"`
+	CacheWrite             int `json:"cache_write_tokens"`
+	Output                 int `json:"output_tokens"`
+	ImageInput             int `json:"image_input_tokens"`
+	ImageCacheRead         int `json:"image_cache_read_tokens"`
 }
 
 type CacheReadBillingAudit struct {
@@ -250,17 +251,20 @@ func cacheReadBillingEventID(ctx context.Context, upstreamID string, ws bool, en
 
 func cacheReadBuckets(t UsageTokens) CacheReadTokenBuckets {
 	return CacheReadTokenBuckets{Input: t.InputTokens, CacheRead: t.CacheReadTokens, CacheWrite: t.CacheCreationTokens,
-		Output: t.OutputTokens, ImageInput: t.ImageInputTokens, ImageCacheRead: t.ImageCacheReadTokens}
+		Output: t.OutputTokens, ImageInput: t.ImageInputTokens, ImageCacheRead: t.ImageCacheReadTokens, ImageInputUnclassified: t.ImageInputUnclassifiedTokens}
 }
 
 func validateCacheReadBuckets(t CacheReadTokenBuckets) error {
-	for _, n := range []int{t.Input, t.CacheRead, t.CacheWrite, t.Output, t.ImageInput, t.ImageCacheRead} {
+	for _, n := range []int{t.Input, t.CacheRead, t.CacheWrite, t.Output, t.ImageInput, t.ImageCacheRead, t.ImageInputUnclassified} {
 		if n < 0 || n > math.MaxInt32 {
 			return fmt.Errorf("invalid cache billing token count: %d", n)
 		}
 	}
 	if t.Input > math.MaxInt32-t.CacheRead || t.ImageInput > t.Input {
 		return fmt.Errorf("invalid or overflowing cache billing token buckets")
+	}
+	if t.ImageInputUnclassified > 0 && (t.ImageInput != 0 || t.ImageCacheRead != 0 || t.ImageInputUnclassified > t.Input+t.CacheRead) {
+		return fmt.Errorf("invalid unclassified image input total")
 	}
 	// Older image responses can report cached image tokens without the aggregate
 	// cached-input field. Keep that evidence when it still fits the input total.

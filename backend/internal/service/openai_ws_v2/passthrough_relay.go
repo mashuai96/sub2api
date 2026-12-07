@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -88,6 +89,7 @@ type RelayExit struct {
 }
 
 type RelayOptions struct {
+	BufferInitialRateLimits         bool
 	BeforeUpstreamWrite             func(msgType coderws.MessageType, payload []byte)
 	BeforeWriteUpstream             func(msgType coderws.MessageType, payload []byte) error
 	WriteTimeout                    time.Duration
@@ -313,7 +315,7 @@ func Relay(
 				Direction:    "client_to_upstream",
 				MessageType:  relayMessageTypeString(firstMessageType),
 				PayloadBytes: len(firstClientMessage),
-				Error:        err.Error(),
+				Error:        relayErrorString(err),
 			})
 			return result, &RelayExit{Stage: "write_upstream", Err: err}
 		}
@@ -370,6 +372,7 @@ func Relay(
 			markActivity,
 			onTrace,
 			exitCh,
+			options.BufferInitialRateLimits,
 		)
 	}()
 	go runIdleWatchdog(relayCtx, nowFn, options.IdleTimeout, &lastActivity, onTrace, exitCh)
@@ -549,7 +552,7 @@ func runClientToUpstream(
 			emitRelayTrace(onTrace, RelayTraceEvent{
 				Stage:     "read_client_failed",
 				Direction: "client_to_upstream",
-				Error:     err.Error(),
+				Error:     relayErrorString(err),
 				Graceful:  isDisconnectError(err),
 			})
 			exitCh <- relayExitSignal{stage: "read_client", err: err, graceful: isDisconnectError(err)}
@@ -562,7 +565,7 @@ func runClientToUpstream(
 				Direction:    "client_to_upstream",
 				MessageType:  relayMessageTypeString(msgType),
 				PayloadBytes: len(payload),
-				Error:        err.Error(),
+				Error:        relayErrorString(err),
 			})
 			exitCh <- relayExitSignal{stage: "write_upstream", err: err}
 			return
@@ -593,8 +596,11 @@ func runUpstreamToClient(
 	markActivity func(),
 	onTrace func(event RelayTraceEvent),
 	exitCh chan<- relayExitSignal,
+	bufferInitialRateLimits ...bool,
 ) {
 	wroteDownstream := false
+	var pendingRateLimits [][]byte
+	pendingRateLimitBytes := 0
 	for {
 		msgType, payload, err := upstreamConn.ReadFrame(ctx)
 		if err != nil {
@@ -606,12 +612,12 @@ func runUpstreamToClient(
 			// the adapter does not report relay_completed with an active turn.
 			if graceful && state.hasUnfinishedTurn() {
 				graceful = false
-				err = errors.New("upstream websocket closed before terminal event: " + err.Error())
+				err = fmt.Errorf("upstream websocket closed before terminal event: %w", err)
 			}
 			emitRelayTrace(onTrace, RelayTraceEvent{
 				Stage:           "read_upstream_failed",
 				Direction:       "upstream_to_client",
-				Error:           err.Error(),
+				Error:           relayErrorString(err),
 				Graceful:        graceful,
 				WroteDownstream: wroteDownstream,
 			})
@@ -642,7 +648,7 @@ func runUpstreamToClient(
 					MessageType:     relayMessageTypeString(msgType),
 					PayloadBytes:    len(payload),
 					WroteDownstream: wroteDownstream,
-					Error:           err.Error(),
+					Error:           relayErrorString(err),
 				})
 				exitCh <- relayExitSignal{
 					stage:           "upstream_message",
@@ -652,6 +658,31 @@ func runUpstreamToClient(
 				return
 			}
 		}
+		if len(bufferInitialRateLimits) > 0 && bufferInitialRateLimits[0] && msgType == coderws.MessageText &&
+			turnWroteDownstream != nil && !turnWroteDownstream.Load() &&
+			gjson.GetBytes(payload, "type").String() == "codex.rate_limits" &&
+			len(pendingRateLimits) < 16 && len(payload) <= 64*1024-pendingRateLimitBytes {
+			pendingRateLimits = append(pendingRateLimits, append([]byte(nil), payload...))
+			pendingRateLimitBytes += len(payload)
+			continue
+		}
+		// The rejection callback above can discard provisional controls. Once
+		// delivery proceeds, flush them in order and close the replay window.
+		for _, control := range pendingRateLimits {
+			if err := writeClient(coderws.MessageText, control); err != nil {
+				exitCh <- relayExitSignal{stage: "write_client", err: err, wroteDownstream: true}
+				return
+			}
+			wroteDownstream = true
+			if turnWroteDownstream != nil {
+				turnWroteDownstream.Store(true)
+			}
+			if forwardedFrames != nil {
+				forwardedFrames.Add(1)
+			}
+		}
+		pendingRateLimits = nil
+		pendingRateLimitBytes = 0
 		observedEvent := observedUpstreamEvent{}
 		switch msgType {
 		case coderws.MessageText:
@@ -707,7 +738,7 @@ func runUpstreamToClient(
 				MessageType:     relayMessageTypeString(msgType),
 				PayloadBytes:    len(payload),
 				WroteDownstream: wroteDownstream,
-				Error:           writeErr.Error(),
+				Error:           relayErrorString(writeErr),
 			})
 			exitCh <- relayExitSignal{stage: "write_client", err: writeErr, wroteDownstream: wroteDownstream}
 			return
@@ -796,10 +827,7 @@ func relayDirectionFromStage(stage string) string {
 }
 
 func relayErrorString(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
+	return ErrorStringForLog(err)
 }
 
 func observeUpstreamMessage(

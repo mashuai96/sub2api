@@ -64,3 +64,12 @@ func excelBPSCacheCreationBilledAsInput(account *Account, result *OpenAIForwardR
 	enabled, _ := account.Extra["openai_excel_bps_cache_creation_as_input"].(bool)
 	return enabled
 }
+
+func openAIBillingUsage(account *Account, result *OpenAIForwardResult, usage OpenAIUsage) OpenAIUsage {
+	if excelBPSCacheCreationBilledAsInput(account, result) {
+		usage.CacheCreationInputTokens = 0
+		usage.CacheCreation5mTokens, usage.CacheCreation1hTokens = 0, 0
+		usage.CacheCreation30mInputTokens, usage.CacheCreation12hInputTokens = 0, 0
+	}
+	return usage
+}

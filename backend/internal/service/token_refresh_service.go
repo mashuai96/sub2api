@@ -531,13 +531,14 @@ func (s *TokenRefreshService) processRefreshContext(parent context.Context) {
 			break
 		}
 		page, err := pager.ListOAuthRefreshCandidatePage(ctx, OAuthRefreshPageOptions{
-			Platforms:            platforms,
-			AfterID:              afterID,
-			Limit:                pageSize,
-			ActiveOnly:           true,
-			IncludeSetupToken:    true,
-			RequireRefreshToken:  true,
-			ExcludeRetryCooldown: true,
+			Platforms:                      platforms,
+			AfterID:                        afterID,
+			Limit:                          pageSize,
+			ActiveOnly:                     true,
+			IncludeRecoverableAuthFailures: true,
+			IncludeSetupToken:              true,
+			RequireRefreshToken:            true,
+			ExcludeRetryCooldown:           true,
 		})
 		if err != nil {
 			slog.Error("token_refresh.list_accounts_failed", "error", err, "after_id", afterID)
@@ -841,6 +842,9 @@ func (s *TokenRefreshService) refreshWithRetryWithRateGate(
 	refreshWindow time.Duration,
 	gate refreshAttemptGate,
 ) error {
+	if openAIRecoverableAuthFailure(account) != nil {
+		return s.refreshRecoverableOpenAIAuth(ctx, account, executor, refreshWindow, gate)
+	}
 	var lastErr error
 	maxRetries := s.maxRetries()
 
@@ -911,7 +915,17 @@ func (s *TokenRefreshService) refreshWithRetryWithRateGate(
 				releaseRate()
 			}
 			attemptTimedOut := errors.Is(refreshContextErr(attemptCtx), context.DeadlineExceeded) && refreshContextErr(ctx) == nil
-			if err == nil && newCredentials != nil && !attemptTimedOut && refreshContextErr(ctx) == nil {
+			if err == nil && hasOpenAIRefreshCredentials(attemptedAccount, newCredentials) {
+				var durableAccount *Account
+				durableAccount, credentialsPersisted, err = persistOpenAIRefreshCredentials(attemptCtx, s.accountRepo, attemptedAccount, newCredentials)
+				if err == nil {
+					account = durableAccount
+					if !credentialsPersisted {
+						err = errRefreshSkipped
+						shortCircuit = true
+					}
+				}
+			} else if err == nil && newCredentials != nil && !attemptTimedOut && refreshContextErr(ctx) == nil {
 				newCredentials["_token_version"] = time.Now().UnixMilli()
 				current, applied, saveErr := persistOAuthRefreshedCredentials(attemptCtx, s.accountRepo, account, attemptedAccount, newCredentials)
 				if saveErr != nil {
@@ -930,7 +944,7 @@ func (s *TokenRefreshService) refreshWithRetryWithRateGate(
 		cancelAttempt()
 		releaseAttempt()
 		persistedAfterAttemptDeadline := attemptTimedOut && credentialsPersisted && err == nil
-		if attemptTimedOut && !persistedAfterAttemptDeadline && !isProviderScopedTerminalRefreshError(err) {
+		if attemptTimedOut && !shortCircuit && !persistedAfterAttemptDeadline && !isProviderScopedTerminalRefreshError(err) {
 			cause := err
 			if cause == nil {
 				cause = context.DeadlineExceeded
@@ -1500,8 +1514,19 @@ func (s *TokenRefreshService) ensureOpenAIPrivacy(ctx context.Context, account *
 		return
 	}
 
-	var proxyURL string
-	if account.ProxyID != nil && s.proxyRepo != nil {
+	proxyURL, requiredProxy, proxyErr := requiredOAuthMaintenanceProxy(ctx, account, s.proxyRepo)
+	if proxyErr != nil {
+		return
+	}
+	if requiredProxy {
+		// Keep the verified saved binding.
+	} else if account.RequireInitialProxy() {
+		var proxyErr error
+		proxyURL, proxyErr = resolveInitialProxy(ctx, account, s.proxyRepo)
+		if proxyErr != nil {
+			return
+		}
+	} else if account.ProxyID != nil && s.proxyRepo != nil {
 		if p, err := s.proxyRepo.GetByID(ctx, *account.ProxyID); err == nil && p != nil {
 			proxyURL = p.URL()
 		}
@@ -1546,7 +1571,13 @@ func (s *TokenRefreshService) ensureAntigravityPrivacy(ctx context.Context, acco
 	projectID, _ := account.Credentials["project_id"].(string)
 
 	var proxyURL string
-	if account.ProxyID != nil && s.proxyRepo != nil {
+	if account.RequireInitialProxy() {
+		var proxyErr error
+		proxyURL, proxyErr = resolveInitialProxy(ctx, account, s.proxyRepo)
+		if proxyErr != nil {
+			return
+		}
+	} else if account.ProxyID != nil && s.proxyRepo != nil {
 		if p, err := s.proxyRepo.GetByID(ctx, *account.ProxyID); err == nil && p != nil {
 			proxyURL = p.URL()
 		}

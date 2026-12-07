@@ -2,7 +2,7 @@
   <!-- Row 1: Core Stats -->
   <div class="dashboard-metrics">
     <!-- Balance -->
-    <div v-if="!isSimple">
+    <div v-if="!isSimple" data-testid="metric-balance">
       <div class="flex items-center gap-3">
         <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
           <svg class="h-5 w-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -46,7 +46,7 @@
     </div>
 
     <!-- Today Cost -->
-    <div>
+    <div data-testid="metric-cost">
       <div class="flex items-center gap-3">
         <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30">
           <Icon name="dollar" size="md" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />

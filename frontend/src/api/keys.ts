@@ -48,6 +48,12 @@ export async function getById(id: number): Promise<ApiKey> {
   return data
 }
 
+/** Idempotent first-key setup. Server enforces ownership and the >=0.15 group rule. */
+export async function ensurePlaygroundDefault(): Promise<ApiKey> {
+  const { data } = await apiClient.post<ApiKey>('/keys/playground-default', {})
+  return data
+}
+
 /**
  * Create new API key
  * @param name - Key name
@@ -174,6 +180,7 @@ export async function getConcurrency(ids: number[] = [], options?: { signal?: Ab
 }
 
 export const keysAPI = {
+  ensurePlaygroundDefault,
   getConcurrency,
   list,
   getById,

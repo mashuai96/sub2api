@@ -24,6 +24,7 @@ func newInflightTestEnv(t *testing.T, enabled bool, ttlSeconds int) (*miniredis.
 	cfg := &config.Config{}
 	cfg.Billing.InflightReservation = config.InflightReservationConfig{
 		Enabled:          enabled,
+		AggregationEpoch: "test",
 		TTLSeconds:       ttlSeconds,
 		DefaultMaxTokens: 8192,
 	}
@@ -255,8 +256,13 @@ func TestInflightReservation_RenewalKeepsStreamingReservationAlive(t *testing.T)
 
 	res, err := svc.ReserveInflight(ctx, user, nil, nil, 0.8)
 	require.NoError(t, err)
+	t.Cleanup(res.HandlerDone)
+	started := time.Now()
 	time.Sleep(2500 * time.Millisecond) // streaming well past the 1s TTL
-	_, err = svc.ReserveInflight(ctx, user, nil, nil, 0.8)
+	ended := time.Now()
+	t.Logf("stream duration monotonic=%s wall=%s", ended.Sub(started), ended.Round(0).Sub(started.Round(0)))
+	next, err := svc.ReserveInflight(ctx, user, nil, nil, 0.8)
+	t.Cleanup(next.HandlerDone)
 	require.ErrorIs(t, err, service.ErrInsufficientBalance, "renewed reservation must still count")
 	require.Equal(t, int64(1), inflightCount(t, cache, user.ID))
 

@@ -104,6 +104,7 @@ func TestLifecycleDrainPreservesStreamAndRejectsNewRequests(t *testing.T) {
 	line, err := reader.ReadString('\n')
 	require.NoError(t, err)
 	require.Equal(t, "data: first\n", line)
+	require.Equal(t, 1, lifecycle.ActiveRequests())
 	lifecycle.BeginDrain()
 	lifecycle.BeginDrain()
 	for _, tc := range []struct {
@@ -125,6 +126,7 @@ func TestLifecycleDrainPreservesStreamAndRejectsNewRequests(t *testing.T) {
 	ctx, cancel = context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	require.NoError(t, lifecycle.Wait(ctx))
+	require.Zero(t, lifecycle.ActiveRequests())
 }
 
 func TestLifecycleTracksHijackedHandlers(t *testing.T) {

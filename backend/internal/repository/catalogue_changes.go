@@ -67,8 +67,28 @@ func (r *catalogueChangeRepository) Capture(ctx context.Context, minAge time.Dur
 
 // Recheck current group privacy even for historical events. Soft-deleted groups
 // remain joinable; former exclusive events never become public after deletion.
-const catalogueVisibility = ` FROM catalogue_changes e LEFT JOIN groups g ON g.id=e.group_id
+// Materialize the classification once per query, including snapshots written by
+// the older slot. A single predicate controls rows, counts, unread and cursors.
+// Event history is retained; only text-model price notifications are hidden.
+const catalogueModelKinds = `WITH catalogue_model_kinds AS MATERIALIZED (
+ SELECT COALESCE(jsonb_object_agg(
+   concat_ws('/', item->>'group_id', item->>'platform', item->>'model'),
+   COALESCE(NULLIF(item->>'model_kind',''), CASE
+     WHEN EXISTS (SELECT 1 FROM jsonb_each(COALESCE(item->'prices','{}')) p WHERE p.value->>'field' IN ('input','output','cache_read','cache_write','cache_write_1h','input_factor','output_factor','cache_read_factor','cache_write_factor'))
+      AND NOT EXISTS (SELECT 1 FROM jsonb_each(COALESCE(item->'prices','{}')) p WHERE p.value->>'field' IN ('image_output','video','video_factor','request'))
+      AND lower(item->>'model') NOT LIKE ALL (ARRAY['%image%','%audio%','%realtime%','whisper%','tts-%'])
+     THEN 'text' ELSE 'other' END)) FILTER (WHERE COALESCE(item->>'model','')<>''), '{}'::jsonb) AS kinds
+ FROM catalogue_change_state s CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.snapshot)='array' THEN s.snapshot ELSE '[]'::jsonb END) item WHERE s.id=1
+ ) `
+
+const catalogueVisibility = ` FROM catalogue_changes e LEFT JOIN groups g ON g.id=e.group_id CROSS JOIN catalogue_model_kinds types
  WHERE ((NOT(e.was_exclusive OR COALESCE(g.is_exclusive,false)) AND NOT $2) OR e.group_id=ANY($1))
+ AND (e.kind<>'price' OR e.model='' OR COALESCE(NULLIF(e.payload->>'model_kind',''),
+   types.kinds ->> (e.group_id::text || '/' || COALESCE(e.payload->>'platform','') || '/' || e.model),
+   CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.payload->'changes','[]')) p WHERE p->>'field' IN ('input','output','cache_read','cache_write','cache_write_1h','input_factor','output_factor','cache_read_factor','cache_write_factor'))
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.payload->'changes','[]')) p WHERE p->>'field' IN ('image_output','video','video_factor','request'))
+    AND lower(e.model) NOT LIKE ALL (ARRAY['%image%','%audio%','%realtime%','whisper%','tts-%'])
+   THEN 'text' ELSE 'other' END) <> 'text')
  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE($3::jsonb -> e.group_id::text,'[]'::jsonb)) d(pattern)
  WHERE lower(e.model)=lower(d.pattern) OR (right(d.pattern,1)='*' AND starts_with(lower(e.model),lower(left(d.pattern,-1)))))`
 
@@ -102,7 +122,7 @@ func (r *catalogueChangeRepository) Feed(ctx context.Context, a service.Catalogu
 		return nil, err
 	}
 	args := []any{pq.Array(a.AllowedGroups), a.RestrictPublic, denied, read}
-	rows, err := tx.QueryContext(ctx, `SELECT e.kind,count(*),count(*) FILTER(WHERE e.id>$4),max(e.id)`+catalogueVisibility+` GROUP BY e.kind`, args...)
+	rows, err := tx.QueryContext(ctx, catalogueModelKinds+`SELECT e.kind,count(*),count(*) FILTER(WHERE e.id>$4),max(e.id)`+catalogueVisibility+` GROUP BY e.kind`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +148,7 @@ func (r *catalogueChangeRepository) Feed(ctx context.Context, a service.Catalogu
 		limit = 30
 	}
 	args = append(args, kind, before, limit+1)
-	rows, err = tx.QueryContext(ctx, `SELECT e.id,e.payload,e.created_at`+catalogueVisibility+` AND ($4>=0) AND ($5='' OR e.kind=$5) AND ($6=0 OR e.id<$6) ORDER BY e.id DESC LIMIT $7`, args...)
+	rows, err = tx.QueryContext(ctx, catalogueModelKinds+`SELECT e.id,e.payload,e.created_at`+catalogueVisibility+` AND ($4>=0) AND ($5='' OR e.kind=$5) AND ($6=0 OR e.id<$6) ORDER BY e.id DESC LIMIT $7`, args...)
 	if err != nil {
 		return nil, err
 	}

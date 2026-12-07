@@ -2,7 +2,7 @@
   <div class="dashboard-panel p-0 sm:p-0">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-4 dark:border-dark-700">
       <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('dashboard.recentUsage') }}</h2>
-      <span class="badge badge-gray">{{ t('dashboard.last7Days') }}</span>
+      <span v-if="startDate && endDate" class="badge badge-gray">{{ startDate }} – {{ endDate }}</span>
     </div>
     <div class="p-4">
       <div v-if="loading" class="flex items-center justify-center py-12">
@@ -22,7 +22,7 @@
               <p v-if="visibleResponseModel(log)" class="text-xs text-gray-500 dark:text-dark-400">
                 {{ t('usage.upstreamResponseModel') }}: {{ visibleResponseModel(log) }}
               </p>
-              <p class="text-xs text-gray-500 dark:text-dark-400">{{ formatDateTime(log.created_at) }}</p>
+              <time :datetime="log.created_at" class="text-xs text-gray-500 dark:text-dark-400">{{ formatDateTime(log.created_at) }}</time>
             </div>
           </div>
           <div class="text-right">
@@ -56,6 +56,8 @@ import type { UsageLog } from '@/types'
 defineProps<{
   data: UsageLog[]
   loading: boolean
+  startDate?: string
+  endDate?: string
 }>()
 const { t } = useI18n()
 const appStore = useAppStore()

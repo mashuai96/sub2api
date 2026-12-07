@@ -15,7 +15,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"go.uber.org/zap"
 )
@@ -173,7 +172,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if s.regionalMetering != nil {
 		return errors.New("legacy billing disabled for metered request")
 	}
-	if result.UsageUnavailable {
+	if result.UsageUnavailable && !(result.ImageCount > 0 && input.APIKey != nil && imageMinimumCharge(input.APIKey.Group, input.OriginalModel, result.Model) > 0) {
 		return errors.New("upstream usage unavailable; token usage was not recorded and request was not billed")
 	}
 	if s.rateLimitService != nil && input.Account != nil && input.Account.Platform == PlatformOpenAI {
@@ -185,7 +184,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	account := input.Account
 	customerAccount := extractionCustomerBillingAccount(ctx, account)
 	cachePolicyEnabled := CacheReadPolicyFromExtra(customerAccount.Extra).AppliesToUser(user.ID)
-	requestID := cacheReadBillingEventID(ctx, result.RequestID, result.OpenAIWSMode, cachePolicyEnabled)
+	requestID := result.cacheReadProjection.billingIdentity(ctx, result.RequestID, result.OpenAIWSMode, cachePolicyEnabled)
 	subscription := input.Subscription
 	billingAccount, err := resolveCredentialAccount(ctx, s.accountRepo, account)
 	if err != nil {
@@ -199,31 +198,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 
 	// OpenAI input_tokens 是总输入，包含缓存读取和缓存写入明细。
 	// 将三类 token 拆成互斥桶，避免缓存写入同时按普通输入和 cache_write 重复计费。
-	cacheCreationTokens := result.Usage.CacheCreationInputTokens
-	cache30m, cache12h := result.Usage.CacheCreation30mInputTokens, result.Usage.CacheCreation12hInputTokens
-	if excelBPSCacheCreationBilledAsInput(account, result) {
-		// Total input already includes cache creation. Retain those tokens in the
-		// ordinary input bucket without changing the original upstream usage.
-		cacheCreationTokens = 0
-		cache30m, cache12h = 0, 0
-	}
-	actualInputTokens := result.Usage.InputTokens - result.Usage.CacheReadInputTokens - cacheCreationTokens
-	if actualInputTokens < 0 {
-		actualInputTokens = 0
-	}
-
-	// Calculate cost
-	tokens := UsageTokens{
-		InputTokens:            actualInputTokens,
-		ImageInputTokens:       max(result.Usage.ImageInputTokens-result.Usage.ImageCacheReadTokens, 0),
-		ImageCacheReadTokens:   result.Usage.ImageCacheReadTokens,
-		OutputTokens:           result.Usage.OutputTokens,
-		CacheCreationTokens:    cacheCreationTokens,
-		CacheReadTokens:        result.Usage.CacheReadInputTokens,
-		ImageOutputTokens:      result.Usage.ImageOutputTokens,
-		CacheCreation30mTokens: cache30m,
-		CacheCreation12hTokens: cache12h,
-	}
+	billingUsage := openAIBillingUsage(account, result, result.Usage)
+	tokens := billingUsage.billingUsageTokens()
+	actualInputTokens := tokens.InputTokens
 
 	// Keep candidate fallback, response-model selection and Free Fast on one policy snapshot.
 	ctx = withModelBillingConfig(ctx, s.settingService)
@@ -257,46 +234,14 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	var cost *CostBreakdown
 	// Use the rewrite captured during forwarding, never current key settings:
 	// skipped endpoints and policy changes after admission retain their price.
-	requestedBillingModel := input.OriginalModel
-	if input.APIKeyMappedModel != "" {
-		requestedBillingModel = input.APIKeyMappedModel
-	}
-	channelBillingModel := input.ChannelMappedModel
-	if !input.ChannelMappingApplied && channelBillingModel == input.OriginalModel {
-		// An unchanged channel field is the audit alias, not an explicit price
-		// override. Do not resurrect its price when the key target is unpriced.
-		channelBillingModel = requestedBillingModel
-	}
-	resultBillingModel := result.Model
-	if !input.ChannelMappingApplied && result.Model == input.OriginalModel {
-		resultBillingModel = requestedBillingModel
-	}
-	billingModel := forwardResultBillingModel(resultBillingModel, result.UpstreamModel)
-	if result.BillingModel != "" {
-		billingModel = strings.TrimSpace(result.BillingModel)
-	}
-	if input.BillingModelSource == BillingModelSourceChannelMapped && input.ChannelMappedModel != "" &&
-		((input.APIKeyMappedModel != "" && input.ChannelMappingApplied) || input.ChannelMappedModel != input.OriginalModel) {
-		billingModel = input.ChannelMappedModel
-	}
-	if input.BillingModelSource == BillingModelSourceRequested && input.OriginalModel != "" {
-		billingModel = requestedBillingModel
-	}
-	billingModels := usageBillingModelCandidates(
-		billingModel,
-		result.BillingModel,
-		channelBillingModel,
-		requestedBillingModel,
-		result.UpstreamModel,
-		resultBillingModel,
-	)
+	requestedBillingModel, billingModel, billingModels := openAIUsageBillingModels(result, input.ChannelUsageFields)
 	billingModels = s.filterCNProviderBillingModelCandidates(ctx, account, apiKey, billingModels)
 	serviceTier := ""
 	if result.ServiceTier != nil {
 		serviceTier = strings.TrimSpace(*result.ServiceTier)
 	}
 	longContextBillingGate := openAILongContextBillingGate(billingAccount)
-	modelLongContextExempt := openAIGPT61SolLongContextExempt(billingAccount, result, tokens)
+	modelLongContextExempt := openAISubscriptionLongContextExempt(billingAccount, result)
 	cost, err = s.calculateOpenAIRecordUsageCost(
 		ctx,
 		result,
@@ -328,24 +273,14 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		cost = &CostBreakdown{BillingMode: string(BillingModeToken)}
 	}
 	var cacheReadAudit *CacheReadBillingAudit
-	originalTokens := UsageTokens{
-		InputTokens:            max(originalUsage.InputTokens-originalUsage.CacheReadInputTokens-originalUsage.CacheCreationInputTokens, 0),
-		CacheReadTokens:        originalUsage.CacheReadInputTokens,
-		CacheCreationTokens:    originalUsage.CacheCreationInputTokens,
-		OutputTokens:           originalUsage.OutputTokens,
-		ImageInputTokens:       max(originalUsage.ImageInputTokens-originalUsage.ImageCacheReadTokens, 0),
-		ImageCacheReadTokens:   originalUsage.ImageCacheReadTokens,
-		ImageOutputTokens:      originalUsage.ImageOutputTokens,
-		CacheCreation30mTokens: originalUsage.CacheCreation30mInputTokens,
-		CacheCreation12hTokens: originalUsage.CacheCreation12hInputTokens,
-	}
+	originalTokens := originalUsage.billingUsageTokens()
 	// Legacy token pricing leaves BillingMode empty; use the same fallback as the usage row.
 	tokenPriced := cost != nil && (cost.BillingMode == string(BillingModeToken) || (cost.BillingMode == "" && result.ImageCount == 0))
 	if tokenPriced && !isGrokVideoUsageResult(result, billingModels) && result.AudioUsage == nil && result.SearchCount == 0 && result.WebSearchCalls == 0 {
 		if cachePolicyEnabled && (originalUsage.InputTokens < 0 || originalUsage.CacheReadInputTokens > originalUsage.InputTokens || originalUsage.CacheCreationInputTokens > originalUsage.InputTokens-originalUsage.CacheReadInputTokens) {
 			return errors.New("invalid upstream cache billing input breakdown")
 		}
-		cacheReadAudit, err = applyCacheReadBilling(customerAccount, apiKey.ID, user.ID, requestID, originalTokens, originalUsage, &tokens)
+		cacheReadAudit, err = result.cacheReadProjection.settle(customerAccount, apiKey.ID, user.ID, requestID, originalTokens, originalUsage, &tokens)
 		if err != nil {
 			return err
 		}
@@ -368,7 +303,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		result.UpstreamResponseModel,
 		result.UpstreamResponseModelConflict,
 		result.ImageCount > 0 || result.VideoCount > 0 || result.WebSearchCalls > 0 ||
-			result.AudioUsage != nil || result.SearchCount > 0,
+			result.AudioUsage != nil || result.SearchCount > 0 || deepseekSettlementUsage(ctx) != nil,
 	); responseModel != "" && !strings.EqualFold(responseModel, baselineBillingModel) {
 		if identified, responseChannelPriced := s.hasIdentifiedOpenAIResponsePricing(ctx, responseModel, apiKey); identified {
 			responseModels := s.filterCNProviderBillingModelCandidates(ctx, account, apiKey, usageBillingModelCandidates(responseModel))
@@ -393,10 +328,10 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	accountTokens, accountBaseCost := tokens, cost.TotalCost
 	accountModelLongContextExempt := modelLongContextExempt
 	if cacheReadAudit != nil {
-		accountTokens = originalTokens
+		accountTokens = openAIBillingUsage(account, result, originalUsage).billingUsageTokens()
 		accountResult := *result
 		accountResult.Usage = originalUsage
-		accountModelLongContextExempt = openAIGPT61SolLongContextExempt(billingAccount, &accountResult, accountTokens)
+		accountModelLongContextExempt = openAISubscriptionLongContextExempt(billingAccount, &accountResult)
 		originalCost, originalErr := s.calculateOpenAIRecordUsageCost(ctx, &accountResult, apiKey, billingModels,
 			multiplier, imageMultiplier, videoMultiplier, baseMultiplier, accountTokens, serviceTier,
 			longContextBillingGate, accountModelLongContextExempt, pricingAt)
@@ -436,6 +371,19 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		// usage row instead of dropping it on the Standard re-evaluation.
 		if standardErr == nil && cost != nil && standardCost != nil {
 			cost.ActualCost = standardCost.ActualCost
+			// Free acceleration uses Standard pricing, but account procurement
+			// must still use the original upstream cache buckets, not customer ones.
+			accountResult := *result
+			accountResult.Usage = originalUsage
+			accountStandardCost, accountStandardErr := s.calculateOpenAIRecordUsageCost(ctx, &accountResult,
+				apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier, baseMultiplier,
+				accountTokens, "", longContextBillingGate, accountModelLongContextExempt, pricingAt)
+			if accountStandardErr != nil && !isUsagePricingUnavailableError(accountStandardErr) {
+				return accountStandardErr
+			}
+			if accountStandardErr == nil && accountStandardCost != nil {
+				accountBaseCost = accountStandardCost.TotalCost
+			}
 			customerCostDetails = newFreeFastCustomerCostDetails(standardCost, multiplier*costModelBillingMultiplier(standardCost))
 			if customerCostDetails != nil && normalizeBillingServiceTier(serviceTier) == "ultrafast" {
 				customerCostDetails.FreeFast = false
@@ -489,6 +437,12 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	imageSizeBreakdown := cloneImageSizeBreakdown(result.ImageSizeBreakdown)
+	if tokens.ImageInputUnclassifiedTokens > 0 {
+		if imageSizeBreakdown == nil {
+			imageSizeBreakdown = make(map[string]int)
+		}
+		imageSizeBreakdown["image_input_unclassified_tokens"] = tokens.ImageInputUnclassifiedTokens
+	}
 	if tokens.ImageCacheReadTokens > 0 {
 		if imageSizeBreakdown == nil {
 			imageSizeBreakdown = make(map[string]int)
@@ -502,8 +456,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		s.excelOAuthReauth.recordConnectionUsage(ctx, account.ID, apiKey.ID, result.AuthConnectionID, requestID)
 	}
 	usageLog := &UsageLog{
+		SLAExcluded:              result.SLAExcluded,
 		CustomerCostDetails:      customerCostDetails,
-		Platform:                 account.Platform,
+		Platform:                 usagePlatformForRequest(ctx, account, apiKey, input.QuotaPlatform),
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,
@@ -522,9 +477,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		UpstreamEndpoint:         optionalTrimmedStringPtr(input.UpstreamEndpoint),
 		InputTokens:              actualInputTokens,
 		OutputTokens:             result.Usage.OutputTokens,
-		CacheCreationTokens:      cacheCreationTokens,
-		CacheCreation30mTokens:   cache30m,
-		CacheCreation12hTokens:   cache12h,
+		CacheCreationTokens:      billingUsage.CacheCreationInputTokens,
+		CacheCreation5mTokens:    billingUsage.CacheCreation5mTokens,
+		CacheCreation1hTokens:    billingUsage.CacheCreation1hTokens,
+		CacheCreation30mTokens:   billingUsage.CacheCreation30mInputTokens,
+		CacheCreation12hTokens:   billingUsage.CacheCreation12hInputTokens,
 		CacheReadTokens:          tokens.CacheReadTokens,
 		CacheReadBilling:         cacheReadAudit,
 		ImageInputTokens:         result.Usage.ImageInputTokens,
@@ -545,7 +502,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		if result.MiniMaxH3BaseCost != nil {
 			usageLog.VideoResolution = optionalTrimmedStringPtr(result.VideoResolution)
 		}
-		videoDurationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
+		videoDurationSeconds := result.VideoBillingDuration()
 		if input.VideoTaskID != "" && result.VideoDurationSeconds > 0 {
 			videoDurationSeconds = result.VideoDurationSeconds
 		}
@@ -563,6 +520,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			customerCostDetails.ActualCost *= factor
 		}
 	}
+	if details := applyImageMinimumCharge(cost, result.ImageCount, result.HeaderTimeoutRetries, imageMinimumCharge(apiKey.Group, requestedBillingModel, billingModel), customerCostDetails); details != nil {
+		usageLog.CustomerCostDetails = details
+	}
 	if cost != nil {
 		usageLog.InputCost = cost.InputCost
 		usageLog.ImageInputCost = cost.ImageInputCost
@@ -578,6 +538,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.RateMultiplier = videoMultiplier
 	} else if result.ImageCount > 0 && (cost == nil || cost.BillingMode != string(BillingModeToken)) {
 		usageLog.RateMultiplier = imageMultiplier
+	} else if deepseekSettlementUsage(ctx) != nil {
+		usageLog.RateMultiplier = baseMultiplier
 	} else {
 		usageLog.RateMultiplier = multiplier
 	}
@@ -613,14 +575,13 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		billingMode := string(BillingModeToken)
 		usageLog.BillingMode = &billingMode
 	}
-	// 添加 UserAgent
-	if input.UserAgent != "" {
-		usageLog.UserAgent = &input.UserAgent
+	// 添加 UserAgent / IPAddress。取副本地址：指向 input 字段会让整个 input（含 Result
+	// 及其引用的请求体）随异步写入的 usageLog 一直存活。
+	if userAgent := input.UserAgent; userAgent != "" {
+		usageLog.UserAgent = &userAgent
 	}
-
-	// 添加 IPAddress
-	if input.IPAddress != "" {
-		usageLog.IPAddress = &input.IPAddress
+	if ipAddress := input.IPAddress; ipAddress != "" {
+		usageLog.IPAddress = &ipAddress
 	}
 
 	// 添加 SessionID（客户端显式会话标识；缺失/无效时保持 nil）
@@ -635,11 +596,19 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	if apiKey.GroupID != nil {
+		statsBase := accountBaseCost
+		freeTier := customerCostDetails != nil && (customerCostDetails.FreeFast || customerCostDetails.FreeUltrafast)
+		if freeTier {
+			statsBase = accountBaseCost * float64(1+result.HeaderTimeoutRetries)
+		}
 		applyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
 			account.ID, *apiKey.GroupID, result.UpstreamModel, result.Model,
-			accountTokens, accountBaseCost, pricingAt,
+			accountTokens, statsBase, pricingAt,
 			accountStatsLongContextPricingEnabled(longContextBillingGate) && !accountModelLongContextExempt, 1,
 		)
+		if freeTier && usageLog.AccountStatsCost == nil {
+			usageLog.AccountStatsCost = &statsBase
+		}
 	}
 	var accountQuotaBaseCost *float64
 	if cacheReadAudit != nil {
@@ -649,6 +618,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		accountQuotaBaseCost = usageLog.AccountStatsCost
 	}
 
+	captureGatewayProcurementCost(usageLog, account)
 	simpleModeKeyRateLimitOnly := simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	videoBillingDisabled := false
 	if input.VideoTaskID != "" && input.VideoBillingSnapshot != nil {
@@ -668,7 +638,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// Async usage billing runs outside the original request context, so it
 	// cannot recover ForcePlatform there. Fall back for internal/test callers.
 	quotaPlatform := input.QuotaPlatform
-	if quotaPlatform == "" {
+	if account.IsGateway() {
+		quotaPlatform = usageLog.Platform
+	} else if quotaPlatform == "" {
 		quotaPlatform = PlatformFromAPIKey(apiKey)
 	}
 
@@ -731,38 +703,6 @@ func openAILongContextBillingGate(account *Account) *bool {
 	return &enabled
 }
 
-// openAIGPT61SolSubscriptionLongContextThreshold 是订阅凭据的长上下文门槛。
-// API 价卡仍是 272,000；订阅账号在该值及以下不套用 272k 附加费，超过才算长上下文。
-const openAIGPT61SolSubscriptionLongContextThreshold = 500_000
-
-// openAIGPT61SolLongContextExempt 按实际上游凭据、最终发送模型和输入 token
-// 判断是否豁免官方模型价卡的长上下文附加费。
-//
-// 只豁免 OpenAI 订阅凭据（OAuth、Setup Token）上的 GPT-6.1 Sol，且计入长上下文
-// 判断的输入 token 不超过 500,000。超过 500,000 时不再豁免，沿用价卡倍率
-// （输入 ×2、输出 ×1.5，缓存侧与价卡一致）。API Key 不豁免，仍按价卡的
-// 272,000 阶梯。其它模型、其它平台和 upstream 透传不因这次规则被豁免。
-//
-// 该标志只关闭官方模型长上下文阶梯（DisableModelLongContextPricing），
-// 分组自定义区间价格不受影响。token 口径与 shouldApplySessionLongContextPricing
-// 相同：普通输入 + 缓存创建 + 缓存读取。
-//
-// 使用发送模型（UpstreamModel，空则回退 Model），避免客户别名、渠道计费模型
-// 或响应模型计费切换改变规则。账号统计成本与用户扣费共用这次判断。
-func openAIGPT61SolLongContextExempt(account *Account, result *OpenAIForwardResult, tokens UsageTokens) bool {
-	if result == nil || !account.IsOpenAIOAuthLike() {
-		return false
-	}
-	model := strings.TrimSpace(result.UpstreamModel)
-	if model == "" {
-		model = result.Model
-	}
-	if !openai.IsGPT61SolModelSpelling(model) {
-		return false
-	}
-	return longContextBillableInputTokens(tokens) <= openAIGPT61SolSubscriptionLongContextThreshold
-}
-
 func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 	ctx context.Context,
 	result *OpenAIForwardResult,
@@ -782,6 +722,9 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 	if result != nil && result.VideoCostOverride != nil {
 		return s.calculateOpenAIVideoCost(ctx, billingModel, apiKey, result, videoMultiplier), nil
 	}
+	if result != nil && result.WanBaseCost != nil && result.VideoCount > 0 {
+		return &CostBreakdown{TotalCost: *result.WanBaseCost, ActualCost: *result.WanBaseCost * videoMultiplier, BillingMode: string(BillingModeVideo)}, nil
+	}
 	if result != nil && result.MiniMaxH3BaseCost != nil && result.VideoCount > 0 {
 		return s.calculateOpenAIVideoCost(ctx, billingModel, apiKey, result, videoMultiplier), nil
 	}
@@ -791,6 +734,9 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 		// 倍率与 image/video 按次口径一致：使用不含高峰因子的基础倍率
 		//（用户专属 > 分组 rate_multiplier > 系统默认），与分组表单的价格预览承诺一致。
 		return s.billingService.CalculateWebSearchCost(result.WebSearchCalls, webSearchPricePerCallFromAPIKey(apiKey), webSearchMultiplier), nil
+	}
+	if tool := deepseekSettlementUsage(ctx); tool != nil {
+		return s.billingService.calculateDeepseekToolCost(ctx, s.resolver, apiKey, *tool, webSearchMultiplier)
 	}
 	if isGrokVideoUsageResult(result, billingModels) {
 		if resolved := s.resolveOpenAIChannelPricing(ctx, billingModel, apiKey); resolved == nil || resolved.Mode != BillingModeToken {
@@ -818,6 +764,12 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 		// their token path; the switch cannot replace text usage with image fees.
 		if resolved := s.resolveOpenAIChannelPricing(ctx, billingModel, apiKey); resolved == nil || resolved.Mode != BillingModeToken {
 			return s.calculateOpenAIImageCost(ctx, billingModel, apiKey, result, imageMultiplier), nil
+		}
+	}
+
+	if result != nil && result.ImageCount <= 0 {
+		if p := s.resolveOpenAIChannelPricing(ctx, billingModel, apiKey); p != nil && p.Mode == BillingModeImage {
+			return &CostBreakdown{BillingMode: string(BillingModeImage)}, nil
 		}
 	}
 
@@ -938,23 +890,18 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 	longContextBillingGate *bool,
 	modelLongContextExempt bool,
 ) (*CostBreakdown, error) {
-	if s.resolver != nil && apiKey.Group != nil {
-		gid := apiKey.Group.ID
-		return s.billingService.CalculateCostUnified(CostInput{
-			Ctx: ctx, Model: billingModel, GroupID: &gid, Group: apiKey.Group,
-			Tokens: tokens, RequestCount: 1, RateMultiplier: multiplier, PricingAt: pricingAt,
-			ServiceTier: serviceTier, ReasoningEffort: reasoningEffort, Resolver: s.resolver,
-			LongContextBillingEnabled:      longContextBillingGate,
-			DisableModelLongContextPricing: modelLongContextExempt,
-		})
+	input := CostInput{
+		Ctx: ctx, Model: billingModel, Tokens: tokens, RequestCount: 1, RateMultiplier: multiplier,
+		PricingAt: pricingAt, ServiceTier: serviceTier, LongContextBillingEnabled: longContextBillingGate,
+		DisableModelLongContextPricing: modelLongContextExempt,
 	}
-	return s.billingService.calculateCostWithServiceTierPolicy(
-		billingModel,
-		tokens,
-		multiplier,
-		serviceTier,
-		(longContextBillingGate == nil || *longContextBillingGate) && !modelLongContextExempt,
-	)
+	if s.resolver != nil && apiKey.Group != nil {
+		input.GroupID = &apiKey.Group.ID
+		input.Group = apiKey.Group
+		input.ReasoningEffort = reasoningEffort
+		input.Resolver = s.resolver
+	}
+	return s.billingService.CalculateCostUnified(input)
 }
 
 func (s *OpenAIGatewayService) calculateOpenAIImageCost(
@@ -1036,7 +983,7 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 		videoCount = 1
 	}
 	resolution := NormalizeVideoBillingResolutionOrDefault(result.VideoResolution)
-	durationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
+	durationSeconds := result.VideoBillingDuration()
 	resolved := s.resolveOpenAIChannelPricing(ctx, billingModel, apiKey)
 	if resolved != nil && resolved.Source == PricingSourceGroup && resolved.Mode == BillingModeVideo {
 		gid := apiKey.Group.ID
@@ -1052,13 +999,13 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 	}
 	groupConfig := videoPriceConfigFromAPIKey(apiKey)
 	if apiKeyHasConfiguredVideoPrice(apiKey, billingModel, resolution) {
-		return s.billingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
+		return s.billingService.calculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
 	}
 	if refreshed := s.apiKeyWithFreshGroupMediaPricing(ctx, apiKey); refreshed != apiKey {
 		apiKey = refreshed
 		groupConfig = videoPriceConfigFromAPIKey(apiKey)
 		if apiKeyHasConfiguredVideoPrice(apiKey, billingModel, resolution) {
-			return s.billingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
+			return s.billingService.calculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
 		}
 	}
 	if resolved != nil && resolved.Source == PricingSourceChannel &&
@@ -1089,7 +1036,7 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 		logger.LegacyPrintf("service.openai_gateway", "Calculate video channel cost failed: %v", err)
 	}
 
-	return s.billingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
+	return s.billingService.calculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, multiplier)
 }
 
 func (s *OpenAIGatewayService) apiKeyWithFreshGroupMediaPricing(ctx context.Context, apiKey *APIKey) *APIKey {

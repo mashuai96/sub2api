@@ -23,3 +23,6 @@ Dockerfile text eol=lf
 
 # This reviewed embedded artifact is identified by its exact SHA-256.
 backend/internal/pkg/modeltrace/data/unified_bank.json text eol=lf
+
+# Preserve reviewed upstream bytes checked by the VM2 SHA-256 manifest.
+risk/vm2/vendor/** -text

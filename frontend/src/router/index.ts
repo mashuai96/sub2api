@@ -1,3 +1,5 @@
+import { loadLocaleScopes } from '@/i18n'
+import { resolveRouteLocaleScopes } from '@/i18n/scopes'
 import { settingsLocation } from '@/utils/settingsSearch'
 /**
  * Vue Router configuration for Sub2API frontend
@@ -88,6 +90,16 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: false,
       title: 'LinuxDo OAuth Callback',
       titleKey: 'auth.linuxdoCallbackPageTitle'
+    }
+  },
+  {
+    path: '/auth/qq/callback',
+    name: 'QQOAuthCallback',
+    component: () => import('@/views/auth/QQCallbackView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'QQ OAuth Callback',
+      titleKey: 'auth.qqCallbackPageTitle'
     }
   },
   {
@@ -217,6 +229,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/connect',
+    name: 'ConnectHub',
+    component: () => import('@/views/user/ConnectHubView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Connection Hub', titleKey: 'connectHub.title' }
+  },
+  {
     path: '/keys',
     name: 'Keys',
     component: () => import('@/views/user/KeysView.vue'),
@@ -227,6 +245,18 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'keys.title',
       descriptionKey: 'keys.description'
     }
+  },
+  {
+    path: '/connect', name: 'Connect', component: () => import('@/views/user/ConnectView.vue'),
+    meta: { requiresAuth: true, title: 'Connect tools', titleKey: 'workspace.connect' }
+  },
+  {
+    path: '/playground', name: 'Playground', component: () => import('@/views/user/PlaygroundView.vue'),
+    meta: { requiresAuth: true, title: 'Playground', titleKey: 'workspace.playground' }
+  },
+  {
+    path: '/image-mcp', name: 'ImageMCP', component: () => import('@/views/user/ImageMCPView.vue'),
+    meta: { requiresAuth: true, title: 'Image MCP', titleKey: 'workspace.imageMcp' }
   },
   {
     path: '/batch-image',
@@ -252,6 +282,12 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'usage.title',
       descriptionKey: 'usage.description'
     }
+  },
+  {
+    path: '/billing',
+    name: 'Billing',
+    component: () => import('@/views/user/BillingView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Billing', titleKey: 'billing.title', descriptionKey: 'billing.description' }
   },
   {
     path: '/redeem',
@@ -324,6 +360,29 @@ const routes: RouteRecordRaw[] = [
       title: 'Available Channels',
       titleKey: 'availableChannels.title',
       descriptionKey: 'availableChannels.description'
+    }
+  },
+  {
+    path: '/settings/mcp',
+    name: 'MCP',
+    component: () => import('@/views/user/MCPView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'MCP Connection',
+      titleKey: 'mcp.title',
+      descriptionKey: 'mcp.description'
+    }
+  },
+  {
+    path: '/oauth/mcp/authorize',
+    name: 'MCPOAuthAuthorize',
+    component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Authorize MCP Application',
+      titleKey: 'mcp.consentTitle'
     }
   },
   {
@@ -611,16 +670,16 @@ const routes: RouteRecordRaw[] = [
   { path: '/admin/qqbot/runtime', redirect: '/admin/qqbot/records' },
   { path: '/admin/qqbot/checkin', redirect: { path: '/admin/qqbot/activities', query: { tab: 'checkin' } } },
   { path: '/admin/qqbot/lottery', redirect: { path: '/admin/qqbot/activities', query: { tab: 'lottery' } } },
-  { path: '/admin/channel-operations', name: 'AdminChannelOperations', component: () => import('@/views/admin/UpstreamChannelOperationsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'channelOps.title', descriptionKey: 'channelOps.description' } },
-  { path: '/admin/upstream-channels', name: 'AdminUpstreamChannels', component: () => import('@/views/admin/UpstreamChannelsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'upstreamEntities.title', descriptionKey: 'upstreamEntities.history' } },
-  { path: '/admin/profit-operations', name: 'AdminProfitOperations', component: () => import('@/views/admin/ProfitOperationsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'profitOps.title', descriptionKey: 'profitOps.description' } },
+  { path: '/admin/channel-config', name: 'AdminChannelConfig', component: () => import('@/views/admin/ChannelConfigView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'channelConfig.title' } },
+  { path: '/admin/channel-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/upstream-channels', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
+  { path: '/admin/profit-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'profit' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/smart-ops', redirect: '/admin/account-quality', meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/ai-ops', name: 'AdminAIOps', component: () => import('@/views/admin/AIOpsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'AI operations', titleKey: 'aiOps.title', descriptionKey: 'aiOps.description' } },
   { path: '/admin/controlled-experiments', name: 'AdminControlledExperiments', component: () => import('@/views/admin/ControlledExperimentsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Controlled experiments', titleKey: 'controlledExperiments.title', descriptionKey: 'controlledExperiments.description' } },
-  { path: '/admin/token-guard', name: 'AdminTokenGuard', component: () => import('@/views/admin/ops/TokenGuardView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Credential Guard', titleKey: 'tokenGuard.title', descriptionKey: 'tokenGuard.description' } },
   { path: '/admin/pelican-tests', name: 'AdminPelicanTests', component: () => import('@/views/admin/PelicanTestsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Pelican Showcase', titleKey: 'pelicanTests.title', descriptionKey: 'pelicanTests.description' } },
   { path: '/admin/token-guard-v2', name: 'AdminTokenGuardV2', component: () => import('@/views/admin/ops/TokenGuardV2View.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Credential Operations', titleKey: 'tokenGuardV2.title', descriptionKey: 'tokenGuardV2.description' } },
-  { path: '/admin/account-ops', name: 'AdminAccountOps', component: () => import('@/views/admin/AccountOpsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Account operations', titleKey: 'accountOps.title', descriptionKey: 'accountOps.description' } },
+  { path: '/admin/account-ops', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'accounts' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
   {
     path: '/admin/account-quality',
     name: 'AdminAccountQuality',
@@ -637,19 +696,6 @@ const routes: RouteRecordRaw[] = [
       title: 'Account Management',
       titleKey: 'admin.accounts.title',
       descriptionKey: 'admin.accounts.description'
-    }
-  },
-  { path: '/admin/astra-gateway', redirect: '/admin/harvest-flow' },
-  {
-    path: '/admin/harvest-flow',
-    name: 'AdminHarvestFlow',
-    component: () => import('@/views/admin/HarvestFlowView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Ticket Harvest Flow',
-      titleKey: 'admin.harvestFlow.title',
-      descriptionKey: 'admin.harvestFlow.description'
     }
   },
   {
@@ -772,11 +818,6 @@ const routes: RouteRecordRaw[] = [
     name: 'AdminIPAudit',
     component: () => import('@/features/ip-audit/IPAuditView.vue'),
     meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'ipAudit.title' }
-  },
-  {
-    path: '/admin/extraction-risk', name: 'AdminExtractionRisk',
-    component: () => import('@/views/admin/ExtractionRiskView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: '防蒸馏' }
   },
   {
     path: '/admin/prompt-audit',
@@ -954,6 +995,7 @@ const BACKEND_MODE_CALLBACK_PATHS = [
   '/auth/dingtalk/email-completion',
   '/auth/oidc/callback',
   '/auth/wechat/callback',
+  '/auth/qq/callback',
   '/auth/wechat/payment/callback',
 ]
 const BACKEND_MODE_PENDING_AUTH_PATHS = ['/register', '/email-verify']
@@ -1001,6 +1043,10 @@ router.beforeEach(async (to, _from, next) => {
     next({ path: '/admin/ip-audit', query: { ...to.query, tab: 'config' }, hash: to.hash, replace: true })
     return
   }
+
+  // Load translations before titles or component setup; console shared labels also
+  // cover public payment/model pages. Existing chunk-error handling owns failures.
+  await loadLocaleScopes(resolveRouteLocaleScopes(to.path, authStore.isAuthenticated, authStore.isAdmin || authStore.isObserver))
 
   // Set page title
   const appStore = useAppStore()
@@ -1100,6 +1146,12 @@ router.beforeEach(async (to, _from, next) => {
 
   if (to.meta.requiresAccountManagement && !authStore.canManageAccounts) {
     next('/dashboard')
+    return
+  }
+
+  // Observation-only sessions do not acquire new inference or key-management UI.
+  if (authStore.isObserver && ['/connect', '/playground', '/image-mcp'].includes(to.path)) {
+    next('/admin/accounts')
     return
   }
 

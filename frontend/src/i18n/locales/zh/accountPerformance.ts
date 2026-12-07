@@ -1,7 +1,11 @@
 export default {
+ preparing: '准备统计中', snapshotTime: '统计截至 {time}', snapshotRefreshing: '统计截至 {time} · 更新中',
  avgCache: '平均缓存',
  cacheNote: '最近{minutes}分钟有效请求缓存命中率的算术平均。每条请求：缓存读取 token ÷（未缓存输入 + 缓存读取 + 缓存写入 token）× 100，再按请求等权平均，不按 Token 加权。沿用性能列的请求开始时间和完整成功文本请求范围；无唯一完整耗时记录、失败、媒体、负数或输入总量为0的记录不计入。有效样本 {samples} 条；无样本显示未采集，真实零命中显示0.0%。颜色：≥80% 绿色、50%–80% 黄色、20%–50% 橙色、低于20% 红色；无样本或不可用为灰色。此项不参与阈值暂停；优先调度中设置缓存权重后参与评分，默认权重为0。',
- upstreamErrorRate: '上游错误率',
+ upstreamErrorRate: '上游 HTTP 错误率',
+ requestFailureRate: 'Responses 失败率 · {minutes}m',
+ requestFailureParts: '策略拒绝 / 流内失败',
+ requestFailureNote: '最近{minutes}分钟开始且已结束的 HTTP Responses / compact 请求，按请求去重。失败 {failures} / 可判定 {known}；策略拒绝 {policy}、HTTP 200 后流内失败 {stream} 均包含在失败数内。另有客户端取消 {canceled}、未完成 {incomplete}、未知或重复追踪 {unknown}，不计入分母。只覆盖已保存的连接追踪，不是全协议成功率；记录丢失或缺失不计为成功。按已记录的策略类别区分，不修改历史。此项只用于展示，不改变自动暂停阈值。',
  localSample: '本进程',
  localWindowComplete: '本进程已保留此窗口历史；通道路由覆盖仍不完整。',
  partialHistory: '历史不完整：进程启动、容量或保留时限之前的样本未知。',

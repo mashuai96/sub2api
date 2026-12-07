@@ -46,17 +46,18 @@ type ImageTaskRecord struct {
 
 // ImageTask is the API-safe task representation returned to callers.
 type ImageTask struct {
-	ID          string          `json:"id"`
-	TaskID      string          `json:"task_id"`
-	Object      string          `json:"object"`
-	Status      string          `json:"status"`
-	HTTPStatus  int             `json:"http_status,omitempty"`
-	ImageURL    string          `json:"image_url,omitempty"`
-	Result      json.RawMessage `json:"result,omitempty"`
-	Error       json.RawMessage `json:"error,omitempty"`
-	CreatedAt   int64           `json:"created_at"`
-	CompletedAt *int64          `json:"completed_at,omitempty"`
-	ExpiresAt   int64           `json:"expires_at"`
+	ID                string          `json:"id"`
+	TaskID            string          `json:"task_id"`
+	Object            string          `json:"object"`
+	Status            string          `json:"status"`
+	HTTPStatus        int             `json:"http_status,omitempty"`
+	ImageURL          string          `json:"image_url,omitempty"`
+	ImageContentPaths []string        `json:"image_content_paths,omitempty"`
+	Result            json.RawMessage `json:"result,omitempty"`
+	Error             json.RawMessage `json:"error,omitempty"`
+	CreatedAt         int64           `json:"created_at"`
+	CompletedAt       *int64          `json:"completed_at,omitempty"`
+	ExpiresAt         int64           `json:"expires_at"`
 }
 
 type ImageTaskOwner struct {
@@ -240,17 +241,18 @@ func imageTaskToPublic(task *ImageTaskRecord) *ImageTask {
 		return nil
 	}
 	return &ImageTask{
-		ID:          task.ID,
-		TaskID:      task.ID,
-		Object:      "image.generation.task",
-		Status:      task.Status,
-		HTTPStatus:  task.HTTPStatus,
-		ImageURL:    firstImageTaskURL(task.Result),
-		Result:      task.Result,
-		Error:       task.Error,
-		CreatedAt:   task.CreatedAt,
-		CompletedAt: task.CompletedAt,
-		ExpiresAt:   task.ExpiresAt,
+		ID:                task.ID,
+		TaskID:            task.ID,
+		Object:            "image.generation.task",
+		Status:            task.Status,
+		HTTPStatus:        task.HTTPStatus,
+		ImageURL:          firstImageTaskURL(task.Result),
+		ImageContentPaths: imageTaskContentPaths(task),
+		Result:            task.Result,
+		Error:             task.Error,
+		CreatedAt:         task.CreatedAt,
+		CompletedAt:       task.CompletedAt,
+		ExpiresAt:         task.ExpiresAt,
 	}
 }
 

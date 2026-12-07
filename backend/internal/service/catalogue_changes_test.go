@@ -66,3 +66,35 @@ func TestCatalogueChanges(t *testing.T) {
 		}
 	})
 }
+
+func TestCatalogueModelKindKeepsMediaPricesVisible(t *testing.T) {
+	value := 1.0
+	for _, tc := range []struct {
+		model PlazaModel
+		kind  string
+	}{
+		{PlazaModel{Name: "gpt-text-fixture", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "text"},
+		{PlazaModel{Name: "gpt-vision-text", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, ImageInputPrice: &value}}, "text"},
+		{PlazaModel{Name: "gpt-image-fixture", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "image"},
+		{PlazaModel{Name: "image-alias", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, ImageOutputPrice: &value}}, "image"},
+		{PlazaModel{Name: "custom-picture", Pricing: &ChannelModelPricing{BillingMode: BillingModeImage}}, "image"},
+		{PlazaModel{Name: "custom-movie", Pricing: &ChannelModelPricing{VideoPriceRules: []VideoPriceRule{{UnitPrice: 1}}}}, "video"},
+		{PlazaModel{Name: "gpt-audio", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "audio"},
+		{PlazaModel{Name: "whisper-1", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "audio"},
+		{PlazaModel{Name: "unknown"}, "other"},
+	} {
+		t.Run(tc.model.Name, func(t *testing.T) { require.Equal(t, tc.kind, catalogueModelKind(tc.model)) })
+	}
+	groups := []PlazaGroup{{ID: 1, Models: []PlazaModel{{Name: "gpt-text-fixture", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, InputPrice: &value}}}}}
+	before := BuildCatalogueSnapshot(groups)
+	legacy := BuildCatalogueSnapshot(groups)
+	for i := range legacy {
+		legacy[i].ModelKind = ""
+	}
+	require.Empty(t, DiffCatalogue(legacy, before), "classification metadata cannot create a price change")
+	value = 2
+	events := DiffCatalogue(before, BuildCatalogueSnapshot(groups))
+	require.Len(t, events, 1)
+	require.Equal(t, "text", events[0].ModelKind)
+	require.Equal(t, "price", events[0].Kind)
+}

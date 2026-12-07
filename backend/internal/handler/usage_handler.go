@@ -51,6 +51,7 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	opsService     *service.OpsService
 	settingService *service.SettingService
+	channelService *service.ChannelService
 	videoTasks     *service.VideoTaskService
 }
 
@@ -83,13 +84,72 @@ func NewUsageHandler(
 	apiKeyService *service.APIKeyService,
 	opsService *service.OpsService,
 	settingService *service.SettingService,
+	channelService *service.ChannelService,
 ) *UsageHandler {
 	return &UsageHandler{
 		usageService:   usageService,
 		apiKeyService:  apiKeyService,
 		opsService:     opsService,
 		settingService: settingService,
+		channelService: channelService,
 	}
+}
+
+// SettledDebits is a bounded, read-only lookup. It never initiates billing.
+func (h *UsageHandler) SettledDebits(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	var input struct {
+		IDs []int64 `json:"usage_ids"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.BadRequest(c, "Invalid usage IDs")
+		return
+	}
+	items, err := h.usageService.SettledDebits(c.Request.Context(), subject.UserID, input.IDs)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"items": items})
+}
+
+// userUsageLogs 将使用记录转换为普通用户 DTO。对于所属渠道开启了
+// "向用户显示实际响应模型"的记录，额外填充 response_model。
+// 渠道开关一次性从渠道内存缓存中批量读取，不产生额外数据库查询。
+func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog) []dto.UsageLog {
+	var exposed map[int64]bool
+	if h.channelService != nil && len(records) > 0 {
+		seen := make(map[int64]struct{}, 2)
+		ids := make([]int64, 0, 2)
+		for i := range records {
+			if records[i].ChannelID == nil {
+				continue
+			}
+			id := *records[i].ChannelID
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+		exposed = h.channelService.ResponseModelExposedChannels(c.Request.Context(), ids)
+	}
+
+	out := make([]dto.UsageLog, 0, len(records))
+	for i := range records {
+		item := h.userUsageLogDTO(c, &records[i], h.userMaySeeUpstreamResponseModel(c))
+		if records[i].ChannelID != nil && exposed[*records[i].ChannelID] {
+			item.ApplyResponseModel(&records[i])
+		}
+		out = append(out, *item)
+	}
+	return out
 }
 
 func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) (*userUsageFilters, bool) {
@@ -297,12 +357,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 		response.Paginated(c, out, result.Total, page, pageSize)
 		return
 	}
-	out := make([]dto.UsageLog, 0, len(records))
-	showResponseModel := h.userMaySeeUpstreamResponseModel(c)
-	for i := range records {
-		out = append(out, *h.userUsageLogDTO(c, &records[i], showResponseModel))
-	}
-	response.Paginated(c, out, result.Total, page, pageSize)
+	response.Paginated(c, h.userUsageLogs(c, records), result.Total, page, pageSize)
 }
 
 // ListErrors handles listing the current user's failed requests (redacted).
@@ -480,7 +535,7 @@ func (h *UsageHandler) GetByID(c *gin.Context) {
 		response.Success(c, dto.UsageLogFromServiceAdmin(record))
 		return
 	}
-	response.Success(c, h.userUsageLogDTO(c, record, h.userMaySeeUpstreamResponseModel(c)))
+	response.Success(c, &h.userUsageLogs(c, []service.UsageLog{*record})[0])
 }
 
 func (h *UsageHandler) userMaySeeUpstreamResponseModel(c *gin.Context) bool {

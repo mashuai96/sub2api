@@ -33,6 +33,18 @@ func TestRuntimeDrainBudgets(t *testing.T) {
 	}
 }
 
+func TestMS54FullReplicaCanDisableGlobalJobsWithoutHidingUI(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	t.Setenv("RUNTIME_ROLE", "full")
+	t.Setenv("RUNTIME_DISABLE_BACKGROUND_JOBS", "true")
+	t.Setenv("RUNTIME_SCHEDULER_SNAPSHOT_MODE", "reader")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, RuntimeRoleFull, cfg.Runtime.Role)
+	require.False(t, cfg.RunsBackgroundJobs())
+	require.False(t, cfg.WritesSchedulerSnapshots())
+}
+
 func TestRuntimeRoleAndDrainEnvironmentOverrides(t *testing.T) {
 	resetViperWithJWTSecret(t)
 	t.Setenv("RUNTIME_ROLE", "gateway")

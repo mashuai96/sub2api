@@ -48,6 +48,7 @@ func RegisterUserRoutes(
 			user.GET("/profile", h.User.GetProfile)
 			user.GET("/usage-view", h.User.GetUsageView)
 			user.PUT("/usage-view", h.User.SetUsageView)
+			user.GET("/auto-credit", h.User.GetMyAutoCredit)
 			if h.Admin != nil && h.Admin.Setting != nil {
 				user.GET("/key-risks", h.Admin.Setting.GetMyKeyRisks)
 				user.POST("/key-risks/:id/acknowledge", h.Admin.Setting.AcknowledgeMyKeyRisk)
@@ -56,6 +57,13 @@ func RegisterUserRoutes(
 				user.GET("/security/summary", h.Admin.PromptAudit.MyPenaltySummary)
 				user.GET("/security/events", h.Admin.PromptAudit.MyPenaltyEvents)
 				user.GET("/security/events/:id", h.Admin.PromptAudit.MyPenaltyEvent)
+			}
+			if h.MCPOAuth != nil {
+				user.GET("/mcp/config", h.MCPOAuth.ConnectionConfig)
+				user.GET("/mcp/grants", h.MCPOAuth.ListGrants)
+				user.DELETE("/mcp/grants/:id", h.MCPOAuth.RevokeGrant)
+				user.GET("/mcp/authorize", h.MCPOAuth.Preview)
+				user.POST("/mcp/authorize", h.MCPOAuth.Decide)
 			}
 			user.PUT("/password", h.User.ChangePassword)
 			user.PUT("", h.User.UpdateProfile)
@@ -112,6 +120,7 @@ func RegisterUserRoutes(
 			}, h.APIKey.List)
 			// 必须在动态 /:id 路由之前注册，避免被参数路由吞掉。
 			keys.GET("/concurrency", h.APIKey.GetConcurrencyQueue)
+			keys.POST("/playground-default", h.APIKey.PlaygroundDefault)
 			keys.GET("/:id", h.APIKey.GetByID)
 			keys.POST("", h.APIKey.Create)
 			keys.PUT("/:id", h.APIKey.Update)
@@ -136,8 +145,7 @@ func RegisterUserRoutes(
 		usage.Use(panelRateLimiter.Heavy())
 		{
 			usage.GET("", h.Usage.List)
-			usage.GET("/traffic", h.Usage.Traffic)
-			usage.GET("/traffic/keys", h.Usage.TrafficKeys)
+			usage.POST("/settled-debits", h.Usage.SettledDebits)
 			usage.GET("/errors", h.Usage.ListErrors)
 			usage.GET("/errors/:id", h.Usage.GetErrorDetail)
 			usage.GET("/:id", h.Usage.GetByID)

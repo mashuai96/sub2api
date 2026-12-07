@@ -75,12 +75,13 @@ type InflightReservation struct {
 	scopeCache InflightScopeReservationCache
 	scopes     []string
 
-	refs        atomic.Int64
-	releaseOnce sync.Once
-	stopOnce    sync.Once
-	closeOnce   sync.Once
-	stopRenew   chan struct{}
-	renewDone   chan struct{}
+	refs            atomic.Int64
+	holdUntilExpiry atomic.Bool
+	releaseOnce     sync.Once
+	stopOnce        sync.Once
+	closeOnce       sync.Once
+	stopRenew       chan struct{}
+	renewDone       chan struct{}
 }
 
 // Amount 预留金额。
@@ -121,6 +122,15 @@ func (r *InflightReservation) HandlerDone() {
 	})
 }
 
+// HoldUntilExpiry keeps existing balance/subscription/key reservations when
+// upstream metering is unknown. It does not invent a debit or extend the TTL.
+// HandlerDone still stops renewal and releases all local resources.
+func (r *InflightReservation) HoldUntilExpiry() {
+	if r != nil {
+		r.holdUntilExpiry.Store(true)
+	}
+}
+
 // Release 立即释放预留（幂等），不论引用计数。
 func (r *InflightReservation) Release() {
 	if r == nil {
@@ -129,6 +139,9 @@ func (r *InflightReservation) Release() {
 	r.stopRenewal()
 	r.releaseOnce.Do(func() {
 		r.refs.Store(0)
+		if r.holdUntilExpiry.Load() {
+			return
+		}
 		relCtx, relCancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
 		defer relCancel()
 		if r.cache != nil {
@@ -378,12 +391,15 @@ type InflightEstimateRequest struct {
 	// SearchCalls 叠加的搜索次数（按分组 search_price_per_1k 计）。
 	SearchCalls int
 	// 视频：分辨率与时长（秒）。
-	VideoResolution      string
-	VideoDurationSeconds int
-	MiniMaxH3BaseCost    *float64
+	VideoResolution           string
+	VideoDurationSeconds      int
+	UseRequestedVideoDuration bool
+	MiniMaxH3BaseCost         *float64
 	// 音频：模式（tts/stt/realtime）与计量单位（百万字符/小时/分钟）。
 	AudioMode  string
 	AudioUnits float64
+	// Standalone DeepSeek tools have fixed billing models and whole-unit estimates.
+	DeepseekTool *DeepseekToolsUsage
 }
 
 // inflightEstimateDeps 两种网关 service 共用的估算依赖。
@@ -489,7 +505,7 @@ func inflightBillingModelCandidates(ctx context.Context, deps inflightEstimateDe
 	return primary, fallbacks, upstreamInput
 }
 
-func (d inflightEstimateDeps) rates(ctx context.Context, apiKey *APIKey) (text, image float64) {
+func (d inflightEstimateDeps) baseRate(ctx context.Context, apiKey *APIKey) float64 {
 	rate := 1.0
 	if d.cfg != nil && d.cfg.Default.RateMultiplier > 0 {
 		rate = d.cfg.Default.RateMultiplier
@@ -500,7 +516,7 @@ func (d inflightEstimateDeps) rates(ctx context.Context, apiKey *APIKey) (text, 
 			rate = d.userGroupRate(ctx, apiKey.User.ID, *apiKey.GroupID, rate)
 		}
 	}
-	return computePeakAwareMultipliers(apiKey, rate, timezone.Now())
+	return rate
 }
 
 func tokenCounts(cfg config.InflightReservationConfig, bodyBytes, maxTokens int) (int, int) {
@@ -591,10 +607,18 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 		}
 	case InflightEstimateVideo:
 		if perRequestMode {
-			cost = maxPerRequestPrice(resolved) * float64(units) * math.Max(textRate, imageRate)
+			billableUnits := float64(units)
+			if req.UseRequestedVideoDuration && resolved.Mode == BillingModeVideo {
+				billableUnits *= float64(req.VideoDurationSeconds)
+			}
+			cost = maxPerRequestPrice(resolved) * billableUnits * math.Max(textRate, imageRate)
 		}
 		if d.billing != nil {
-			if b := d.billing.CalculateVideoCost(model, req.VideoResolution, units, req.VideoDurationSeconds, videoPriceConfigFromAPIKey(apiKey), math.Max(textRate, imageRate)); b != nil && b.ActualCost > cost {
+			duration := req.VideoDurationSeconds
+			if !req.UseRequestedVideoDuration {
+				duration = NormalizeVideoBillingDurationSecondsOrDefault(duration)
+			}
+			if b := d.billing.calculateVideoCost(model, req.VideoResolution, units, duration, videoPriceConfigFromAPIKey(apiKey), math.Max(textRate, imageRate)); b != nil && b.ActualCost > cost {
 				cost = b.ActualCost
 			}
 		}
@@ -644,11 +668,18 @@ func (d inflightEstimateDeps) estimate(ctx context.Context, apiKey *APIKey, req 
 	if apiKey == nil || apiKey.User == nil {
 		return 0, false
 	}
+	if req.DeepseekTool != nil {
+		cost, err := d.billing.calculateDeepseekToolCost(ctx, d.resolver, apiKey, *req.DeepseekTool, d.baseRate(ctx, apiKey))
+		if err != nil {
+			return 0, false
+		}
+		return cost.ActualCost, true
+	}
 	if req.Model == "" || (req.Kind == InflightEstimateAudio && req.AudioUnits <= 0) {
 		// 非计量请求（媒体状态查询、custom-voices 等）：无需预留，也不算「无法定价」。
 		return 0, true
 	}
-	textRate, imageRate := d.rates(ctx, apiKey)
+	textRate, imageRate := computePeakAwareMultipliers(apiKey, d.baseRate(ctx, apiKey), timezone.Now())
 	if textRate <= 0 && imageRate <= 0 {
 		// 免费分组：不计费，也无需预留。
 		return 0, true

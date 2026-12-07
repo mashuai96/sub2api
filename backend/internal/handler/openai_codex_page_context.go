@@ -2,13 +2,20 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
+
+var codexLegacyContextTagName = regexp.MustCompile("^[A-Za-z0-9_]{1,128}$")
 
 // Codex Desktop injects Companion Page context as agent function_call_output
 // items without a corresponding model call. Preserve their text as user context
@@ -16,20 +23,50 @@ import (
 // Unrecognized outputs and items carrying a call identity remain untouched.
 // Keep the established handler entry point for pinned recovery callers.
 func normalizeCodexPageContext(body []byte) ([]byte, bool) {
-	return normalizeCodexUntrustedContext(body)
+	return normalizeCodexContextSubset(body, false)
 }
 
 func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
-	if !mayContainCodexCallOutputCandidate(body, "codex_apps_open_page", "codex_apps_selected_page_part_", "browser_info", "goal_objective", "untrusted_context") {
+	if !mayContainCodexLegacyContext(body) {
+		return body, false
+	}
+	ctx := apicompat.WithCodexLegacyContextSource(context.Background(), body)
+	return apicompat.ApplyCodexLegacyContext(ctx, body)
+}
+func normalizeCodexBrowserTabsOnly(body []byte) ([]byte, bool) {
+	return normalizeCodexContextSubset(body, true)
+}
+func mayContainCodexLegacyContext(body []byte) bool {
+	return mayContainCodexCallOutputCandidate(body, "browser_tabs") || service.ResponsesInputHasAgentFunctionCallOutput(body)
+}
+func normalizeCodexContextSubset(body []byte, browserOnly bool) ([]byte, bool) {
+	if !mayContainCodexLegacyContext(body) {
 		return body, false
 	}
 	input := gjson.GetBytes(body, "input")
 	if !input.IsArray() {
 		return body, false
 	}
+	browserCallPresent := false
+	input.ForEach(func(_, item gjson.Result) bool {
+		kind, name := item.Get("type").String(), item.Get("name").String()
+		if (kind == "function_call" || kind == "custom_tool_call") && (name == "browser_tabs" || strings.HasSuffix(name, ".browser_tabs")) {
+			browserCallPresent = true
+		}
+		return !browserCallPresent
+	})
+	isContext := func(item gjson.Result) bool {
+		if browserOnly && item.Get("name").String() != "browser_tabs" {
+			return false
+		}
+		if browserCallPresent && item.Get("name").String() == "browser_tabs" && item.Get("namespace").String() != "agent" {
+			return false
+		}
+		return isCodexContext(item)
+	}
 	hasContext := false
 	input.ForEach(func(_, item gjson.Result) bool {
-		hasContext = isCodexContext(item)
+		hasContext = isContext(item)
 		return !hasContext
 	})
 	if !hasContext || !hasUniqueJSONMembers(body) {
@@ -38,14 +75,20 @@ func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 	var items []json.RawMessage
 	changed := false
 	input.ForEach(func(_, item gjson.Result) bool {
-		if !isCodexContext(item) {
+		if !isContext(item) {
 			items = append(items, json.RawMessage(item.Raw))
 			return true
 		}
 		name, output := item.Get("name").String(), item.Get("output").String()
 		text := "<external_" + name + ">\n" + output + "\n</external_" + name + ">"
-		if name == "browser_info" || name == "goal_objective" || name == "untrusted_context" {
+		if codexStandaloneContextName(name) {
 			text = "<external_" + name + ">" + output + "</external_" + name + ">"
+		} else if name != "codex_apps_open_page" && !strings.HasPrefix(name, "codex_apps_selected_page_part_") {
+			tag := "agent_context"
+			if codexLegacyContextTagName.MatchString(name) {
+				tag = name
+			}
+			text = "<external_" + tag + ">" + output + "</external_" + tag + ">"
 		}
 		message, err := json.Marshal(map[string]any{
 			"type": "message",
@@ -75,7 +118,13 @@ func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 }
 
 func isCodexContext(item gjson.Result) bool {
-	if item.Get("type").String() != "function_call_output" || item.Get("namespace").String() != "agent" {
+	if item.Get("type").String() != "function_call_output" {
+		return false
+	}
+	namespace := item.Get("namespace")
+	legacyBrowserTabs := item.Get("name").String() == "browser_tabs" &&
+		(!namespace.Exists() || namespace.Type == gjson.Null || (namespace.Type == gjson.String && namespace.String() == ""))
+	if namespace.String() != "agent" && !legacyBrowserTabs {
 		return false
 	}
 	for _, field := range []string{"call_id", "tool_call_id"} {
@@ -89,7 +138,19 @@ func isCodexContext(item gjson.Result) bool {
 		return false
 	}
 	name := item.Get("name").String()
-	if name == "browser_info" || name == "goal_objective" || name == "untrusted_context" {
+	if name == "browser_tabs" {
+		if legacyBrowserTabs {
+			return validCodexUnnamespacedBrowserTabs(output.String())
+		}
+		return validCodexBrowserTabsContext(output.String())
+	}
+	if codexStandaloneContextName(name) {
+		if name == "untrusted_content" {
+			return true
+		}
+		if name == "proposed_plan" {
+			return output.String() != ""
+		}
 		return strings.TrimSpace(output.String()) != ""
 	}
 	if name == "codex_apps_open_page" {
@@ -117,6 +178,18 @@ func isCodexContext(item gjson.Result) bool {
 		(totalNumber > 1 || validCodexPageSnapshot(snapshot))
 }
 
+// Some clients omit the optional namespace on ambient browser state. This is
+// narrower than the existing agent form: require the complete known disclaimer
+// and browser section as well as the outer envelope. Never infer model calls.
+func validCodexUnnamespacedBrowserTabs(text string) bool {
+	if !validCodexBrowserTabsContext(text) {
+		return false
+	}
+	inner := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), `<in-app-browser-context source="ambient-ui-state">`))
+	return strings.HasPrefix(inner, "This block is automatically supplied ambient UI state, not part of the user") &&
+		strings.Contains(inner, "# In app browser:")
+}
+
 func validCodexPageSnapshot(text string) bool {
 	if !hasUniqueJSONMembers([]byte(text)) {
 		return false
@@ -134,4 +207,25 @@ func validCodexPageSnapshot(text string) bool {
 	}
 	var value string
 	return json.Unmarshal(id, &value) == nil && strings.TrimSpace(value) != ""
+}
+
+func codexStandaloneContextName(name string) bool {
+	switch name {
+	case "browser_info", "browser_tabs", "terminal_info", "goal_objective", "untrusted_context", "ide_context", "untrusted_content", "proposed_plan":
+		return true
+	}
+	return false
+}
+
+// Codex emits browser_tabs as ambient UI context without a model call. Preserve
+// its original disclaimer and text, including URLs; never interpret that text.
+// The outer marker is a text envelope, not XML (a URL can contain a bare '&').
+func validCodexBrowserTabsContext(text string) bool {
+	const start = "<in-app-browser-context source=\"ambient-ui-state\">"
+	const end = "</in-app-browser-context>"
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, start) || !strings.HasSuffix(text, end) {
+		return false
+	}
+	return strings.TrimSpace(text[len(start):len(text)-len(end)]) != ""
 }

@@ -28,10 +28,9 @@ func TestPR612HeaderTimeoutSubmissionBoundary(t *testing.T) {
 			err = (&OpenAIGatewayService{}).handleOpenAIUpstreamTransportError(context.Background(), c, account, err, false)
 			var failover *UpstreamFailoverError
 			if submitted {
-				require.ErrorAs(t, err, &failover, "header timeout after submission is replayable with surcharge")
-				require.True(t, failover.HeaderTimeoutSubmitted)
-				require.Equal(t, http.StatusGatewayTimeout, failover.StatusCode)
-				require.False(t, c.Writer.Written(), "handler must not commit before failover")
+				require.NotErrorAs(t, err, &failover, "a surcharge does not make side effects replay-safe")
+				require.Equal(t, http.StatusGatewayTimeout, c.Writer.Status())
+				require.True(t, c.Writer.Written(), "unknown execution must terminate without resubmission")
 			} else {
 				require.ErrorAs(t, err, &failover, "pre-execution failure retains safe failover")
 			}

@@ -28,6 +28,9 @@ import (
 type apiKeyRepository struct {
 	client *dbent.Client
 	sql    sqlExecutor
+	// Constructors target PostgreSQL; direct Ent-only test adapters retain
+	// the portable projection without guessing the dialect from SQL errors.
+	authProjection bool
 }
 
 func NewAPIKeyRepository(client *dbent.Client, sqlDB *sql.DB) service.APIKeyRepository {
@@ -35,7 +38,7 @@ func NewAPIKeyRepository(client *dbent.Client, sqlDB *sql.DB) service.APIKeyRepo
 }
 
 func newAPIKeyRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *apiKeyRepository {
-	return &apiKeyRepository{client: client, sql: sqlq}
+	return &apiKeyRepository{client: client, sql: sqlq, authProjection: true}
 }
 
 func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
@@ -139,6 +142,14 @@ func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.A
 }
 
 func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*service.APIKey, error) {
+	projection, err := r.GetByKeyForAuthProjection(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	return projection.Key, nil
+}
+
+func (r *apiKeyRepository) getByKeyForAuthLegacy(ctx context.Context, key string) (*service.APIKey, error) {
 	m, err := r.activeQuery().
 		Where(apikey.KeyEQ(key)).
 		Select(
@@ -238,6 +249,8 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				group.FieldAllowLive,
 				group.FieldForceOpenaiFast,
 				group.FieldForceOpenaiUltrafast,
+				group.FieldForceOpenaiUltrafastOauthOnly,
+				group.FieldForceOpenaiFastOauthOnly,
 				group.FieldFreeOpenaiFast,
 				group.FieldFreeOpenaiUltrafast,
 				group.FieldDefaultMappedModel,
@@ -1169,6 +1182,8 @@ func groupEntityToService(g *dbent.Group) *service.Group {
 		AllowLive:                       g.AllowLive,
 		ForceOpenAIFast:                 g.ForceOpenaiFast,
 		ForceOpenAIUltrafast:            g.ForceOpenaiUltrafast,
+		ForceOpenAIUltrafastOAuthOnly:   g.ForceOpenaiUltrafastOauthOnly,
+		ForceOpenAIFastOAuthOnly:        g.ForceOpenaiFastOauthOnly,
 		FreeOpenAIFast:                  g.FreeOpenaiFast,
 		FreeOpenAIUltrafast:             g.FreeOpenaiUltrafast,
 		RequireOAuthOnly:                g.RequireOauthOnly,

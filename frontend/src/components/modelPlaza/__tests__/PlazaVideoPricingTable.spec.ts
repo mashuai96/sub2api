@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/locales/zh/video'
 import PlazaModelPricingTable from '../PlazaModelPricingTable.vue'
@@ -8,7 +9,7 @@ import type { PlazaModel } from '@/api/modelPlaza'
 import type { VideoPriceRule } from '@/types'
 import { videoModelGuide } from '../videoModelGuide'
 
-const global = () => ({ plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] })
+const global = () => ({ plugins: [createPinia(), createI18n({ legacy: false, locale: 'zh', messages: { zh } })] })
 function model(rules: VideoPriceRule[]): PlazaModel {
   return { name: 'video-test', platform: 'openai', official_pricing: null,
     pricing: { billing_mode: 'video', input_price: null, output_price: null, cache_write_price: null, cache_read_price: null,

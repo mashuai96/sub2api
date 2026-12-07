@@ -12,9 +12,8 @@ import audit from './audit'
 import promptAudit from './promptAudit'
 import safetyPromptAudit from './safetyPromptAudit'
 import plugins from './plugins'
-import harvestFlow from './harvestFlow'
 
-export default {
+const messages = {
   ...moderationUsers,
   ...groupCacheTest,
   ...requestCapture,
@@ -29,5 +28,7 @@ export default {
   ...promptAudit,
   ...safetyPromptAudit,
   ...plugins,
-  ...harvestFlow,
 }
+
+import siteTheme from '@/components/admin/theme/siteTheme.zh'
+export default {...messages,settings:{...messages.settings,siteTheme}}

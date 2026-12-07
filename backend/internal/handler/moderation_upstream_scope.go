@@ -75,7 +75,8 @@ func bindUpstreamAuditGate(c *gin.Context, state *upstreamAuditState) {
 func checkSelectedUpstreamAudit(c *gin.Context, ctx context.Context, account *service.Account) *securityaudit.Decision {
 	if value, ok := c.Get(upstreamAuditStateKey); ok {
 		if state, ok := value.(*upstreamAuditState); ok {
-			return state.check(ctx, account)
+			decision := state.check(ctx, account)
+			return decision
 		}
 	}
 	return nil
@@ -92,6 +93,7 @@ func (s *upstreamAuditState) check(ctx context.Context, account *service.Account
 	}
 	req := s.request.Clone()
 	req.UpstreamAccount, req.UpstreamConfig, req.SkipPrompt = account, s.config, true
+	req.SkipLegacy = false
 	// Keep the original request frozen; derive audit text only for transport
 	// envelopes not understood by the legacy prompt extractor. Prompt audit
 	// still receives the untouched ingress request at its existing stage.
@@ -129,6 +131,9 @@ func (s *upstreamAuditState) check(ctx context.Context, account *service.Account
 	if !applies {
 		return nil
 	} // Never mark an unselected attempt as audited.
+	if account != nil && s.legacy.IsAccountExcluded(ctx, account.ID) {
+		return nil
+	}
 	if s.completed != nil {
 		return s.completed
 	}

@@ -66,7 +66,7 @@ func TestCacheReadAccountCostExemptAndFreeFast(t *testing.T) {
 			require.Equal(t, original.AccountStatsCost, exempt.AccountStatsCost)
 			require.Equal(t, originalCommand.AccountQuotaCost, exemptCommand.AccountQuotaCost)
 
-			priority, _ := recordCacheAccountCostFixture(t, PlatformOpenAI, pricing, "subtract", false, false, true)
+			priority, _ := recordCacheAccountCostFixture(t, PlatformOpenAI, pricing, "subtract", false, false, false)
 			fast, fastCommand := recordCacheAccountCostFixture(t, PlatformOpenAI, pricing, "subtract", true, false, true)
 			priorityCost := priority.TotalCost
 			if priority.AccountStatsCost != nil {

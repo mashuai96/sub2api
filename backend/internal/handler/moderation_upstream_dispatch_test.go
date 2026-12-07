@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
+	"github.com/Wei-Shaw/sub2api/internal/securityaudit"
 	middleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -22,6 +23,22 @@ import (
 )
 
 type moderationLoopbackUpstream struct{ *nativeImageRouteUpstream }
+
+func TestModerationUpstreamDisabledDoesNotRetainBody(t *testing.T) {
+	settings := &contentModerationHandlerSettingRepo{values: map[string]string{}}
+	legacy := service.NewContentModerationService(settings, &contentModerationHandlerTestRepo{}, nil, nil, nil, nil, nil, nil)
+	coordinator := securityaudit.NewCoordinator(securityaudit.NewLegacyModerationAdapter(legacy), nil)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	prepareUpstreamAudit(c, nil, coordinator, legacy, nil, middleware.AuthSubject{}, "openai_responses", "fixture", []byte(`{"input":"synthetic"}`), "ingress")
+	value, ok := c.Get(upstreamAuditStateKey)
+	require.True(t, ok)
+	state := value.(*upstreamAuditState)
+	require.Nil(t, state.config)
+	require.NoError(t, state.configErr)
+	require.Empty(t, state.request.Body)
+	require.Nil(t, state.check(context.Background(), &service.Account{ID: 1}))
+}
 
 func (u moderationLoopbackUpstream) DoWithTLS(r *http.Request, p string, id int64, n int, _ *tlsfingerprint.Profile) (*http.Response, error) {
 	return u.Do(r, p, id, n)

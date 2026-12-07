@@ -77,10 +77,17 @@ func sameAccountRetryDelayFor(failoverErr *service.UpstreamFailoverError, retryC
 }
 
 func sameAccountRetryAllowed(failoverErr *service.UpstreamFailoverError, retryCount, retryLimit int) bool {
-	if failoverErr == nil || !failoverErr.RetryableOnSameAccount {
+	if failoverErr == nil || failoverErr.RecoveryReplayDenied || !failoverErr.RetryableOnSameAccount {
 		return false
 	}
 	if !sameAccountRetryDeadlineAllows(failoverErr) {
+		return false
+	}
+	if failoverErr.Recovery != nil && retryLimit <= 0 {
+		return false
+	}
+	if failoverErr.Reason == "acx_request_memory_capacity" &&
+		!time.Now().Add(sameAccountRetryDelayFor(failoverErr, retryCount+1)).Before(failoverErr.SameAccountRetryDeadline) {
 		return false
 	}
 	// Error-specific caps (Grok capacity/stream-idle) remain hard limits even
@@ -204,13 +211,16 @@ func (s *FailoverState) HandleFailoverError(
 		return FailoverCanceled
 	}
 	s.LastFailoverErr = failoverErr
-	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
+	if failoverErr == nil || (!failoverErr.ShouldRetryNextAccount() && !sameAccountRetryAllowed(failoverErr, s.SameAccountRetryCount[accountID], retryLimit)) {
 		return FailoverExhausted
 	}
 
 	// 同账号重试不算切换账号，粘性会话仅在实际切换时强制缓存计费。
 	retryCount := s.SameAccountRetryCount[accountID]
 	sameAccountRetry := sameAccountRetryAllowed(failoverErr, retryCount, retryLimit)
+	if !sameAccountRetry && failoverErr.SameAccountRetryOnly() {
+		return FailoverExhausted
+	}
 	if needForceCacheBilling(s.hasBoundSession, failoverErr, sameAccountRetry) {
 		s.ForceCacheBilling = true
 	}

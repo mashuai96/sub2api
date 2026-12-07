@@ -10,7 +10,7 @@ type AdminHandlers struct {
 	VideoAdaptation        *admin.VideoAdaptationHandler
 	RequestCapture         *admin.RequestCaptureHandler
 	AccountOps             *admin.AccountOpsHandler
-	AccountTokenGuard      *admin.AccountTokenGuardHandler
+	OpenAIRelogin          *admin.OpenAIReloginHandler
 	AccountTokenGuardV2    *admin.AccountTokenGuardV2Handler
 	Dashboard              *admin.DashboardHandler
 	User                   *admin.UserHandler
@@ -59,8 +59,10 @@ type Handlers struct {
 	Lottery          *LotteryHandler
 	Auth             *AuthHandler
 	User             *UserHandler
+	MCPOAuth         *MCPOAuthHandler
 	APIKey           *APIKeyHandler
 	Usage            *UsageHandler
+	UsageRecords     *UsageRecordsHandler
 	Redeem           *RedeemHandler
 	Subscription     *SubscriptionHandler
 	Announcement     *AnnouncementHandler

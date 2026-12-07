@@ -424,6 +424,15 @@ func (s *defaultOpenAIAccountScheduler) Select(
 	ctx context.Context,
 	req OpenAIAccountScheduleRequest,
 ) (selection *AccountSelectionResult, decision OpenAIAccountScheduleDecision, err error) {
+	if s.service != nil {
+		if err := s.service.checkPrimaryOnlyPreviousResponseOwner(ctx, req.GroupID, req.PreviousResponseID); err != nil {
+			return nil, decision, err
+		}
+	}
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && strings.TrimSpace(req.PreviousResponseID) != "" {
+		req.PreviousResponseCanMove = false
+		req.StickyWeighted = false
+	}
 	recovery := openAIAgentRecoveryFromContext(ctx)
 	// Preserve the public refusal and admission policy, while allowing operators
 	// to identify the exact owner check without capturing conversation state.
@@ -560,7 +569,7 @@ func (s *defaultOpenAIAccountScheduler) Select(
 	if err := s.checkOpenAIAgentRecoveryCooldown(ctx, req, recovery); err != nil {
 		return nil, decision, err
 	}
-	if req.StrictSessionAffinity {
+	if req.StrictSessionAffinity && openAISameAccountRetryFromContext(ctx).accountID <= 0 {
 		return s.selectStrictSessionAccount(ctx, req)
 	}
 
@@ -574,6 +583,59 @@ func (s *defaultOpenAIAccountScheduler) Select(
 			return nil, decision, prepareErr
 		}
 		req = prepared
+	}
+
+	if retry := openAISameAccountRetryFromContext(ctx); retry.accountID > 0 {
+		unavailable := fmt.Errorf("%w: same-account retry owner unavailable", ErrNoAvailableAccounts)
+		if !OpenAISameAccountRetryAdmissible(ctx, retry.accountID) ||
+			(recovery.ownerBindingRequired() && recovery.owner.accountID != retry.accountID) ||
+			(pointerOwner > 0 && pointerOwner != retry.accountID) ||
+			(req.GuardianParentAccountID > 0 && req.GuardianParentAccountID != retry.accountID) {
+			return nil, decision, unavailable
+		}
+		if previous := strings.TrimSpace(req.PreviousResponseID); previous != "" {
+			owner, readErr := s.service.getOpenAIWSStateStore().GetResponseAccount(ctx, derefGroupID(req.GroupID), previous)
+			if readErr != nil || owner != retry.accountID {
+				return nil, decision, unavailable
+			}
+		}
+		// Retry affinity is an owner constraint, independent of weighted sticky,
+		// priority rebalancing and capacity escape. Reuse all normal admission
+		// checks and the bounded owner WaitPlan; never fall through to the pool.
+		if req.StrictSessionAffinity {
+			snapshot := openAIStickyBindingSnapshotFromContext(ctx, req.GroupID, req.SessionHash)
+			if snapshot == nil || !snapshot.known || snapshot.accountID != retry.accountID || req.StickyAccountID != retry.accountID {
+				return nil, decision, strictSessionUnavailable("retry owner no longer holds the session")
+			}
+			selection, decision, err = s.selectStrictSessionAccount(ctx, req)
+		} else {
+			req.StickyAccountID = retry.accountID
+			req.StickyWeighted = false
+			req.PreserveStickyBinding = true
+			req.DisableStickyEscape = true
+			req.StrictSessionAffinity = true
+			selection, _, err = s.selectBySessionHash(ctx, req)
+		}
+		if err != nil {
+			return nil, decision, err
+		}
+		if selection == nil || selection.Account == nil {
+			return nil, decision, unavailable
+		}
+		if selection.WaitPlan != nil && !retry.deadline.IsZero() {
+			remaining := time.Until(retry.deadline)
+			if remaining <= 0 {
+				return nil, decision, unavailable
+			}
+			if selection.WaitPlan.Timeout <= 0 || remaining < selection.WaitPlan.Timeout {
+				selection.WaitPlan.Timeout = remaining
+			}
+		}
+		decision.Layer = openAIAccountScheduleLayerSessionSticky
+		decision.StickySessionHit = true
+		decision.SelectedAccountID = selection.Account.ID
+		decision.SelectedAccountType = selection.Account.Type
+		return selection, decision, nil
 	}
 
 	previousResponseID := strings.TrimSpace(req.PreviousResponseID)
@@ -684,7 +746,7 @@ func (s *defaultOpenAIAccountScheduler) Select(
 			hasGroupMetadata := len(selection.Account.GroupIDs) > 0 || len(selection.Account.AccountGroups) > 0
 			groupCompatible := !hasGroupMetadata || openAIStickyAccountMatchesGroup(selection.Account, req.GroupID)
 			if hasGroupMetadata && s.service != nil {
-				groupCompatible = s.service.openAIAccountMatchesSchedulingGroup(selection.Account, req.GroupID)
+				groupCompatible = s.service.openAIAccountMatchesRequestGroup(ctx, selection.Account, req.GroupID)
 			}
 			if !groupCompatible ||
 				!compatible || !s.isAccountTransportCompatible(selection.Account, req.RequiredTransport, req.RequestedModel) {
@@ -726,6 +788,9 @@ func (s *defaultOpenAIAccountScheduler) Select(
 
 	if previousResponseID != "" && req.priorityLatencyPool != nil {
 		return nil, decision, priorityLatencyAdmissionError(false)
+	}
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && previousResponseID != "" {
+		return nil, decision, denyOpenAITurn("group_membership_changed")
 	}
 
 	if req.GuardianParentAccountID > 0 {
@@ -796,7 +861,7 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 	req OpenAIAccountScheduleRequest,
 ) (*AccountSelectionResult, bool, error) {
 	sessionHash := strings.TrimSpace(req.SessionHash)
-	if sessionHash == "" || s == nil || s.service == nil || (s.service.cache == nil && req.StickyAccountID <= 0) {
+	if (sessionHash == "" && openAISameAccountRetryFromContext(ctx).accountID <= 0) || s == nil || s.service == nil || (s.service.cache == nil && req.StickyAccountID <= 0) {
 		return nil, false, nil
 	}
 
@@ -840,7 +905,7 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 		return nil, false, nil
 	}
 	account = s.service.recheckSelectedOpenAIAccountFromDB(ctx, account, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.RequiredCapability)
-	if account == nil || (!s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID) && !extractionPinAllowsGroup(ctx, account, req.GroupID)) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatible(account, req.RequiredTransport, req.RequestedModel) {
+	if account == nil || !accountAllowedByAPIKeyGroup(ctx, account) || (!s.service.openAIAccountMatchesRequestGroup(ctx, account, req.GroupID) && !extractionPinAllowsGroup(ctx, account, req.GroupID)) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatible(account, req.RequiredTransport, req.RequestedModel) {
 		clearBinding()
 		return nil, false, nil
 	}
@@ -1753,7 +1818,7 @@ func (s *defaultOpenAIAccountScheduler) tryFallbackToWeightedSticky(
 			}
 			continue
 		}
-		if !s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID) {
+		if !s.service.openAIAccountMatchesRequestGroup(ctx, account, req.GroupID) {
 			if accountID == req.StickyAccountID && strings.TrimSpace(req.SessionHash) != "" {
 				_ = s.service.deleteStickySessionAccountID(ctx, req.GroupID, req.SessionHash)
 			}
@@ -1879,6 +1944,7 @@ func (s openAISelectionFilterStats) summary(extra string) string {
 // Reuse the normal request eligibility pass before deciding whether the entire
 // latency pool is stopped. No sticky/protocol preference may hide a healthy peer.
 func (s *defaultOpenAIAccountScheduler) loadOpenAIEligibleAccounts(ctx context.Context, req OpenAIAccountScheduleRequest) (context.Context, []*Account, map[int64]*AccountLoadInfo, openAISelectionFilterStats, error) {
+	ctx = requesttiming.WithIOPhase(ctx, "selection")
 	accounts, err := s.service.listSchedulableAccountsForRequest(ctx, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.ExcludedIDs)
 	if err != nil {
 		return ctx, nil, nil, openAISelectionFilterStats{}, err
@@ -1921,6 +1987,13 @@ func (s *defaultOpenAIAccountScheduler) loadOpenAIEligibleAccounts(ctx context.C
 	}
 
 	filterStats := openAISelectionFilterStats{pool: len(accounts)}
+	candidateCtx := ctx
+	if priorityHardStopApplies(s.service.prioritySchedulingRuntimeConfig(), req) {
+		candidateCtx, err = s.service.candidateSnapshotContext(ctx, accounts)
+		if err != nil {
+			return ctx, nil, nil, filterStats, err
+		}
+	}
 	filtered := make([]*Account, 0, len(accounts))
 	loadReq := make([]AccountWithConcurrency, 0, len(accounts))
 	rpmEligible := 0
@@ -1977,8 +2050,8 @@ func (s *defaultOpenAIAccountScheduler) loadOpenAIEligibleAccounts(ctx context.C
 		if priorityHardStopApplies(s.service.prioritySchedulingRuntimeConfig(), req) {
 			// Use the existing scheduling authority here; selected-account primary
 			// rechecks remain after acquisition, avoiding a full-pool SQL fanout.
-			account = s.service.resolveFreshSchedulableOpenAIAccount(ctx, account, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.RequiredCapability)
-			if account == nil || !s.service.openAIAccountMatchesSchedulingGroup(account, req.GroupID) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatible(account, req.RequiredTransport, req.RequestedModel) {
+			account = s.service.resolveFreshSchedulableOpenAIAccount(candidateCtx, account, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.RequiredCapability)
+			if account == nil || !s.service.openAIAccountMatchesRequestGroup(ctx, account, req.GroupID) || !s.isAccountRequestCompatible(ctx, account, req) || !s.isAccountTransportCompatible(account, req.RequiredTransport, req.RequestedModel) {
 				filterStats.exclude("fresh_ineligible")
 				continue
 			}
@@ -2357,6 +2430,9 @@ func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatibleReason(ctx con
 	if account == nil {
 		return false, "account_nil"
 	}
+	if !accountAllowedByAPIKeyGroup(ctx, account) {
+		return false, "group_membership_changed"
+	}
 	if s != nil && s.service != nil && !s.service.openAI409AccountRouteSupported(ctx, account, req.RequestedModel) {
 		return false, "readable_rebuild_route_unsupported"
 	}
@@ -2732,7 +2808,49 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForCapability(
 	if len(platformOverride) > 0 {
 		platform = platformOverride[0]
 	}
-	return s.selectAccountWithScheduler(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, "", requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+	selectAccount := func(ctx context.Context) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
+		selection, decision, err := s.selectAccountWithScheduler(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, "", requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+		if err == nil && selection != nil && selection.Account != nil && selection.Account.gatewayProtocolSource != nil {
+			view, readErr := s.openAIGatewaySelectionView(ctx, selection.Account)
+			if readErr != nil {
+				if selection.ReleaseFunc != nil {
+					selection.ReleaseFunc()
+				}
+				return nil, decision, readErr
+			}
+			selection.Account = view.gatewayProtocolSource
+		}
+		return selection, decision, err
+	}
+	selection, decision, err := selectAccount(ctx)
+	ref, hasRefs := ctx.Value(deepseekReferencesKey{}).(deepseekReferences)
+	if err != nil || !hasRefs || ref.binding.accountID != 0 || selection == nil || selection.Account == nil {
+		return selection, decision, err
+	}
+	account := selection.Account
+	if !account.IsOpenAIApiKey() || !isDeepseekOfficialHost(account.GetOpenAIBaseURL()) {
+		return selection, decision, nil
+	}
+	// Mixed OpenAI pools must still support ordinary OpenAI file IDs. Only
+	// repin once the actual candidate is a DeepSeek mapping and ownership is
+	// established. The final wire check handles unknown and foreign IDs.
+	owner, lookupErr := lookupDeepseekFileBinding(ctx, s.cache, ref.userID, ref.ids)
+	if lookupErr != nil || owner.accountID == account.ID {
+		return selection, decision, nil
+	}
+	if selection.ReleaseFunc != nil {
+		selection.ReleaseFunc()
+	}
+	ref.binding = owner
+	ctx = context.WithValue(ctx, deepseekReferencesKey{}, ref)
+	pinned, decision, err := selectAccount(withDeepseekFileAccount(ctx, owner.accountID))
+	if err == nil && pinned != nil && pinned.Account != nil && !isDeepseekOfficialHost(pinned.Account.GetOpenAIBaseURL()) {
+		if pinned.ReleaseFunc != nil {
+			pinned.ReleaseFunc()
+		}
+		return nil, decision, ErrNoAvailableAccounts
+	}
+	return pinned, decision, err
 }
 
 func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
@@ -2891,9 +3009,12 @@ func (s *OpenAIGatewayService) selectLegacyAccountByPreviousResponse(
 		ExcludedIDs:             excludedIDs,
 		RequirePrivacySet:       s.openAIGroupRequiresPrivacySet(ctx, groupID),
 	})
-	if !s.openAIAccountMatchesSchedulingGroup(account, groupID) || !compatible || !scheduler.isAccountTransportCompatible(account, requiredTransport, requestedModel) {
+	if !s.openAIAccountMatchesRequestGroup(ctx, account, groupID) || !compatible || !scheduler.isAccountTransportCompatible(account, requiredTransport, requestedModel) {
 		if selection.ReleaseFunc != nil {
 			selection.ReleaseFunc()
+		}
+		if _, restricted := primaryOnlyGroupFromContext(ctx); restricted {
+			return nil, false, denyOpenAITurn("group_membership_changed")
 		}
 		return nil, false, nil
 	}
@@ -2918,6 +3039,13 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	previousResponseCanMove bool,
 	useUpstreamTokenCost bool,
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
+	ctx = requesttiming.WithIOPhase(ctx, "selection")
+	if err := s.checkPrimaryOnlyPreviousResponseOwner(ctx, groupID, previousResponseID); err != nil {
+		return nil, OpenAIAccountScheduleDecision{}, err
+	}
+	if _, restricted := primaryOnlyGroupFromContext(ctx); restricted && strings.TrimSpace(previousResponseID) != "" {
+		previousResponseCanMove = false
+	}
 	ctx = withOpenAIProxyQuarantineTransport(ctx, requiredTransport)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
 	ctx = s.withOpenAIGroupPrivacyRequirement(ctx, groupID)
@@ -2932,6 +3060,18 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	}
 	platform = NormalizeOpenAICompatiblePlatform(platform)
 	decision := OpenAIAccountScheduleDecision{}
+	if owner, _ := ctx.Value(deepseekFileAccountKey{}).(int64); owner > 0 {
+		if (platform != PlatformDeepseek && platform != PlatformOpenAI) || s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
+			return nil, decision, ErrNoAvailableAccounts
+		}
+		return s.selectPinnedOpenAIAccount(ctx, OpenAIAccountScheduleRequest{
+			GroupID: groupID, Platform: platform, RequestedModel: requestedModel, ExcludedIDs: excludedIDs,
+			SessionHash: "deepseek-file:" + strconv.FormatInt(owner, 10), StickyAccountID: owner,
+			RequiredTransport: requiredTransport, RequiredCapability: requiredCapability, RequiredImageCapability: requiredImageCapability,
+			RequireCompact: requireCompact, RequirePrivacySet: s.openAIGroupRequiresPrivacySet(ctx, groupID),
+			UseUpstreamTokenCost: useUpstreamTokenCost,
+		})
+	}
 	preserveGuardianParentBinding := preserveOpenAIGuardianParentBinding(ctx, sessionHash)
 	guardianParentAccountID := int64(0)
 	if strings.TrimSpace(previousResponseID) == "" {
@@ -2955,7 +3095,7 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	}); handled {
 		return result, pinDecision, pinErr
 	}
-	scheduler := s.getOpenAIAccountScheduler(ctx, platform == PlatformQwen || s.strictOpenAISessionAffinity(groupID, platform, requiredImageCapability) || openAIAgentRecoveryBound(ctx) || (platform == PlatformOpenAI && requiredImageCapability == "" && useUpstreamTokenCost && priorityApplies(priority, OpenAIAccountScheduleRequest{GroupID: groupID, RequestedModel: requestedModel, HistoryModel: observation.model})))
+	scheduler := s.getOpenAIAccountScheduler(ctx, openAISameAccountRetryFromContext(ctx).accountID > 0 || platform == PlatformQwen || s.strictOpenAISessionAffinity(groupID, platform, requiredImageCapability) || openAIAgentRecoveryBound(ctx) || (platform == PlatformOpenAI && requiredImageCapability == "" && useUpstreamTokenCost && priorityApplies(priority, OpenAIAccountScheduleRequest{GroupID: groupID, RequestedModel: requestedModel, HistoryModel: observation.model})))
 	if scheduler == nil {
 		decision.Layer = openAIAccountScheduleLayerLoadBalance
 		if selection, hit, err := s.selectLegacyAccountByPreviousResponse(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform); err != nil {
@@ -3193,11 +3333,26 @@ func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Accou
 }
 
 func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Account, model string, success bool, firstTokenMs *int, observedErr ...error) bool {
-	if account == nil {
+	if !success && len(observedErr) > 0 && IsOpenAIClassifiedTerminalError(observedErr[0]) {
+		return false
+	}
+	if account == nil || (!success && len(observedErr) > 0 && errors.Is(observedErr[0], errInvalidGatewayRequest)) {
+		return false
+	}
+	// A canonical context rejection belongs to the request. Do not penalize the
+	// account or report a successful recovery for this failed request.
+	if !success && len(observedErr) > 0 && errors.Is(observedErr[0], errGatewayContextRejection) {
 		return false
 	}
 	if !success && len(observedErr) > 0 && (isGrokRequestScopedFailure(observedErr[0]) || IsUpstreamModerationDenied(observedErr[0])) {
 		return false
+	}
+	if !success && len(observedErr) > 0 {
+		var failure *UpstreamFailoverError
+		if errors.Is(observedErr[0], ErrOpenAIWSModelUnavailable) ||
+			(errors.As(observedErr[0], &failure) && failure.Reason == OpenAIWSModelUnavailableReason) {
+			return false
+		}
 	}
 	// A failed managed proxy acquisition says nothing about account health.
 	// Keep the existing error response and diagnostics, but do not turn a local
@@ -3232,7 +3387,7 @@ func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Accoun
 // ObserveOpenAIAccountHealthFailure records failures that cannot reach the
 // scheduler-result path, for example after semantic response bytes were sent.
 func (s *OpenAIGatewayService) ObserveOpenAIAccountHealthFailure(ctx context.Context, account *Account, observedErr error) bool {
-	if s == nil || s.rateLimitService == nil || account == nil || observedErr == nil || isGrokRequestScopedFailure(observedErr) || IsUpstreamModerationDenied(observedErr) {
+	if s == nil || s.rateLimitService == nil || account == nil || observedErr == nil || errors.Is(observedErr, ErrOpenAIWSModelUnavailable) || isGrokRequestScopedFailure(observedErr) || IsUpstreamModerationDenied(observedErr) {
 		return false
 	}
 	return s.rateLimitService.ObserveOpenAIAPIKeyHealthFailure(ctx, account, observedErr)

@@ -23,6 +23,7 @@ import (
 )
 
 type Account struct {
+	InitialProxyIDs          []int64                       `json:"-"` // Server-owned, create-only pool selection.
 	InitialAPIKeyDisposition *OAuthAPIKeyDispositionConfig `json:"-"`
 	AuthConnectionID         string
 	AuthConnectionRevision   int64
@@ -80,6 +81,14 @@ type Account struct {
 	AccountGroups []AccountGroup
 	GroupIDs      []int64
 	Groups        []*Group
+
+	// Request-local transport binding only; never persisted or exported. Final
+	// admission compares the neutral gateway identity before rebuilding a view.
+	gatewayProtocolSource  *Account
+	gatewayProtocolModel   string
+	gatewayBindingModel    string
+	gatewayMessagesView    *Account
+	gatewaySelectionTarget string
 
 	// model_mapping 热路径缓存（非持久化字段）
 	modelMappingCache               map[string]string
@@ -279,7 +288,15 @@ func accountLoadPreferenceRate(account *Account, loadRate int) int {
 }
 
 func (a *Account) IsSchedulable() bool {
-	if !a.IsActive() || !a.Schedulable || a.PerformancePaused {
+	if a.ValidateInitialProxy() != nil {
+		return false
+	}
+	// Fail closed until the four gateway protocols and their final admission
+	// checks are implemented together. Manual switches cannot bypass this gate.
+	if a.IsGateway() || a.Platform == PlatformGateway {
+		return false
+	}
+	if !a.IsActive() || !a.Schedulable || a.PerformancePaused || HasUpstreamCostGuardHold(a.Extra) {
 		return false
 	}
 	now := time.Now()
@@ -1127,8 +1144,8 @@ func resolveRequestedModelInMapping(mapping map[string]string, requestedModel st
 // IsModelSupported 检查模型是否在 model_mapping 中（支持通配符）
 // 如果未配置 mapping，返回 true（允许所有模型）。
 //
-// 例外：OpenAI OAuth 账号（Codex 上游）的空映射会排除明确属于其他厂商
-// 家族的模型（deepseek-*/glm-* 等）——转发阶段 normalizeOpenAIModelForUpstream
+// 例外：OpenAI OAuth 账号（Codex 上游）的空映射与透传模式都会排除明确属于
+// 其他厂商家族的模型（claude-*/deepseek-*/glm-* 等）——转发阶段 normalizeOpenAIModelForUpstream
 // 会把未知模型原样透传，Codex 上游对这类模型必然返回不可重试的 400，导致
 // 请求卡死在该账号上、无法 failover 到真正支持该模型的 API Key 账号（#3662）。
 // 未知/自定义别名仍保持允许（兼容渠道级映射），见 isOpenAIOAuthServableModel。
@@ -1177,6 +1194,12 @@ func (a *Account) isModelMappingSupported(requestedModel string) bool {
 	// credentials 里常残留旧的非空 model_mapping，若不在此放行，透传账号会被
 	// model_mapping 白名单错误排除出候选集，导致 no available accounts / 404（issue #4936）。
 	if a.IsOpenAIPassthroughEnabled() {
+		// OAuth 与 Setup Token 透传的出口恒为 chatgpt.com/backend-api/codex（见
+		// buildUpstreamRequestOpenAIPassthrough），异族厂商模型在那里必然是不可重试的 400，
+		// 因此透传也要在调度阶段跳过它们；API Key 透传的上游由 base_url 决定，不受此限。
+		if a.IsOpenAIOAuthLike() && !isOpenAIOAuthServableModel(requestedModel) {
+			return false
+		}
 		if !a.IsOpenAIPassthroughModelFilterEnabled() {
 			return true
 		}
@@ -2154,6 +2177,10 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	if a == nil {
 		return false
 	}
+	if capability == OpenAIEndpointCapabilityVideos && a.Platform == PlatformQwen {
+		mode := a.GetCredential("qwen_video_protocol")
+		return a.Type == AccountTypeAPIKey && (mode == "dashscope" || mode == "openai" || mode == "fixed_duration") && a.GetCredential("base_url") != ""
+	}
 	if capability == OpenAIEndpointCapabilityMiniMaxH3 {
 		return a.Platform == PlatformMiniMax && a.Type == AccountTypeAPIKey && !a.IsCodingPlan() &&
 			strings.TrimSpace(a.GetCredential("base_url")) != ""
@@ -2161,9 +2188,9 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	if capability == OpenAIEndpointCapabilityVideoGeneration {
 		return a.SupportsVideoGeneration()
 	}
-	if capability == OpenAIEndpointCapabilitySeedance {
+	if capability == OpenAIEndpointCapabilitySeedance || capability == OpenAIEndpointCapabilityVideos {
 		configured, _ := a.openAIEndpointCapabilitySet()
-		return configured["seedance"] && a.Platform == PlatformOpenAI && a.Type == AccountTypeAPIKey &&
+		return configured[string(capability)] && a.Platform == PlatformOpenAI && a.Type == AccountTypeAPIKey &&
 			strings.TrimSpace(a.GetCredential("base_url")) != ""
 	}
 	if capability == "" {
@@ -2215,6 +2242,10 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 			return false
 		}
 		capability = OpenAIEndpointCapabilityChatCompletions
+	case OpenAIEndpointCapabilityDeepseekTools:
+		// 支持状态由 accounts.extra 的探测标记 / 强制覆盖决定，未探测时按
+		// base_url host 兜底（官方支持、第三方默认不支持）。
+		return a.supportsDeepseekTools()
 	case OpenAIEndpointCapabilityAlphaSearch:
 		// alpha/search 的转发按账号类型分流：OAuth/PAT 走
 		// chatgpt.com/backend-api/codex/alpha/search，API key 走
@@ -2491,6 +2522,9 @@ func (a *Account) IsExcelBPSIgnoreEncryptedContentEnabled() bool {
 }
 
 func (a *Account) IsExcelBPSMihomoEnabled() bool {
+	if a.RequireInitialProxy() {
+		return false
+	}
 	if !a.IsExcelBPSEnabled() {
 		return false
 	}
@@ -2834,6 +2868,20 @@ func (a *Account) IsAnthropicAPIKeyPassthroughEnabled() bool {
 		return false
 	}
 	enabled, ok := a.Extra["anthropic_passthrough"].(bool)
+	return ok && enabled
+}
+
+const cacheTTLBillingFromRequestExtraKey = "cache_ttl_billing_from_request"
+
+// IsCacheTTLBillingFromRequestEnabled 返回 Anthropic API Key 账号是否按客户端请求的缓存 TTL 计费。
+// 字段：accounts.extra.cache_ttl_billing_from_request。
+// 用于二级中转：上游强制改写缓存 TTL 并按其它档位结算时，缓存写入改按客户端请求里的
+// cache_control.ttl 归类；客户端未显式请求 1h 时一律按 5m 计费。
+func (a *Account) IsCacheTTLBillingFromRequestEnabled() bool {
+	if a == nil || a.Platform != PlatformAnthropic || a.Type != AccountTypeAPIKey || a.Extra == nil {
+		return false
+	}
+	enabled, ok := a.Extra[cacheTTLBillingFromRequestExtraKey].(bool)
 	return ok && enabled
 }
 

@@ -961,17 +961,17 @@ func (m *PluginManager) RoundTripOpenAIOAuth(ctx context.Context, request *http.
 	}
 	requesttiming.SetRoute(ctx, diagnosticRoute)
 	if route.runtime == nil {
-		return nil, true, fmt.Errorf("OpenAI OAuth 插件不可用: %s", route.unavailable)
+		return nil, true, &openAIHTTPNotDispatchedError{cause: fmt.Errorf("OpenAI OAuth 插件不可用: %s", route.unavailable)}
 	}
 	if route.runtime.client.Exited() {
 		runtimeErr := errors.New("OpenAI OAuth 插件进程已退出")
 		if stateErr := m.markRuntimeUnavailable(route, runtimeErr.Error()); stateErr != nil {
-			return nil, true, errors.Join(runtimeErr, stateErr)
+			return nil, true, &openAIHTTPNotDispatchedError{cause: errors.Join(runtimeErr, stateErr)}
 		}
-		return nil, true, runtimeErr
+		return nil, true, &openAIHTTPNotDispatchedError{cause: runtimeErr}
 	}
 	if !route.runtime.beginRequest() {
-		return nil, true, errors.New("OpenAI OAuth 插件正在停止")
+		return nil, true, &openAIHTTPNotDispatchedError{cause: errors.New("OpenAI OAuth 插件正在停止")}
 	}
 	response, err := route.runtime.roundTrip(ctx, request, proxyURL, account)
 	if err != nil {

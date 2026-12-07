@@ -8,7 +8,7 @@ const { chromium } = require(require.resolve('playwright', {
   paths: [process.env.PLAYWRIGHT_MODULE_PATH, root, path.join(root, 'frontend')].filter(Boolean),
 }));
 
-const dist = path.join(root, 'backend/internal/web/dist');
+const dist = path.resolve(root, process.env.USAGE_UI_DIST || 'backend/internal/web/dist');
 const output = path.resolve(root, process.env.USAGE_UI_OUTPUT_DIR || '.build/usage-ui');
 assert(fs.existsSync(path.join(dist, 'index.html')), 'Build the frontend before running UI verification.');
 fs.mkdirSync(output, { recursive: true });
@@ -28,6 +28,10 @@ const baseRow = {
   content_timing: { sse_event_first_ms: 2940, semantic_first_ms: 10060 },
   queue_wait_ms: 2060,
   queue_timing: { status: 'measured', server_first_token_ms: 2940, server_duration_ms: 10240 },
+  cache_read_billing: { version: 1, event_id: 'synthetic-private-audit',
+    policy: { enabled: true, mode: 'subtract', subtract_min_percent: 1, subtract_max_percent: 2 },
+    selected_value: 1, original: { input_tokens: 94, cache_read_tokens: 906 },
+    billed: { input_tokens: 104, cache_read_tokens: 896 } },
 };
 const rows = [baseRow,
   { ...baseRow, id: 2, request_id: 'synthetic-usage-2', first_token_ms: 4270, duration_ms: 13630 },
@@ -124,6 +128,21 @@ const server = http.createServer((request, response) => {
         assert(fit, 'latency text must fit its grid');
         assert.deepEqual(errors, []);
         await page.screenshot({ path: path.join(output, `${role}-${width}.png`) });
+        await page.getByRole('button', { name: 'Token 明细', exact: true }).first().click();
+        const tokens = width < 768 ? page.locator('.modal-body') : page.getByRole('tooltip');
+        await tokens.waitFor();
+        const tokenText = await tokens.innerText();
+        assert.match(tokenText, /104|896/);
+        if (role === 'user') {
+          assert.match(tokenText, /缓存率/);
+          assert.doesNotMatch(tokenText, /缓存计费分类|计费缓存|上游原始|本次计费|随机减值|本次取值|上游真实/);
+          assert.doesNotMatch(await cache.getAttribute('title'), /上游真实|本次计费/);
+        } else assert.match(tokenText, /缓存计费分类/);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: path.join(output, `${role}-${width}-tokens.png`) });
+        if (width < 768) await page.keyboard.press('Escape');
+        else await page.mouse.move(1, 1);
+        await tokens.waitFor({ state: 'hidden' });
         await cells.first().click();
         const dialog = page.locator('.modal-body');
         await dialog.waitFor();
@@ -141,7 +160,7 @@ const server = http.createServer((request, response) => {
         assert.deepEqual(errors, []);
         await page.screenshot({ path: path.join(output, `${role}-${width}-timing.png`) });
         await page.keyboard.press('Escape');
-        results.push({ legacyFirstMs: 876, modalFits: modalFit, role, width, textFits: fit, columnsSeparate: true, pageErrors: errors, blockedExternalOrigins: remote });
+        results.push({ legacyFirstMs: 876, modalFits: modalFit, role, width, textFits: fit, columnsSeparate: true, cacheBillingAuditAdminOnly: true, pageErrors: errors, blockedExternalOrigins: remote });
         await context.close();
       }
     }

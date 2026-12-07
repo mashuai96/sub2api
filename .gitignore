@@ -136,6 +136,8 @@ deploy/docker-compose.override.yml
 vite.config.js
 user-traffic-pending/
 docs/*
+!docs/ops-alert-error-report.md
+!docs/claude-text-tool-guard.md
 !docs/account-platform-edit.md
 !docs/openai-totp-factor-recovery.md
 !docs/ai-ops-codex.md
@@ -145,7 +147,7 @@ docs/*
 !docs/encrypted-agent-owner-policy.md
 !docs/stream-timing.md
 !docs/openai-sse-delivery.md
-!docs/user-traffic.md
+!docs/usage-records-api.md
 !docs/typesafe-content-audit.md
 !docs/multi-host-session-owner.md
 !docs/security-penalties.md
@@ -162,9 +164,11 @@ docs/*
 !docs/openai-2fa-dual-oauth.md
 !docs/openai-siwc.md
 !docs/admin-api-keys.md
+!docs/mcp.md
 !docs/PAYMENT.md
 !docs/PAYMENT_CN.md
 !docs/easypay-confirmation-recovery.md
+!docs/vip-credit-lock-recovery.md
 !docs/BEPUSDT_PAYMENT.md
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md
 !docs/ASYNC_IMAGE_TASKS.md
@@ -255,6 +259,15 @@ tools/local-worker/
 !scripts/verify-video-local-recovery.cjs
 !scripts/verify-video-operations-ui.cjs
 !scripts/video-release-sandbox.cjs
+!scripts/layered-risk-lab.py
+!scripts/layered-risk-corpus-lab.py
+!scripts/layered-risk-session-lab.py
+!scripts/verify-layered-risk-ui.cjs
+!scripts/vendor-vm2-risk.mjs
+!scripts/vm2-risk-lab.py
+!scripts/verify-vm2-risk-ui.cjs
+!docs/LAYERED_RISK.md
+!docs/VM2_RISK.md
 !docs/VIDEO_PROVIDER_TEMPLATES.md
 !docs/SUB_MS_BUILD.md
 !docs/RELEASE_MS44_20261118.md
@@ -271,3 +284,12 @@ tools/local-worker/
 
 !docs/free-ultrafast-billing.md
 !/.github/scripts/free-ultrafast-browser.mjs
+# Local cache for the separately pinned vm2 bridge dependencies.
+.build-vm2-npm-cache/
+
+# Pinned original source and tests are part of the reproducible risk engine.
+!risk/vm2/vendor/
+!risk/vm2/vendor/**
+
+!docs/smart-ops-retirement.md
+!docs/upstream-rejection-matcher.md

@@ -24,7 +24,22 @@ export interface UpstreamHTTPErrorEvidence {
  observed_since: string
  window_complete: boolean
 }
+export interface AccountRequestOutcomes {
+ source: 'persisted_responses_traces'
+ total: number
+ known: number
+ failures: number
+ policy_rejections: number
+ stream_failures: number
+ canceled: number
+ incomplete: number
+ unknown: number
+ percent: number | null
+}
 export interface AccountPerformance {
+ request_outcomes?: AccountRequestOutcomes
+ statistics_status?: 'ready' | 'stale' | 'pending' | 'unavailable'
+ statistics_updated_at?: string
  upstream_error?: UpstreamHTTPErrorEvidence
  account_id: number
  avg_cache_percent?: number | null

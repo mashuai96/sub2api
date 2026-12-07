@@ -39,6 +39,9 @@ func (s *OpenAIGatewayService) UnifiedAstraTicketsEnabled(ctx context.Context) b
 }
 
 func astraTicketAccountEligible(ctx context.Context, a *Account) bool {
+	if a.RequireInitialProxy() {
+		return false
+	}
 	if a != nil && (a.AuthConnectionID != "" || a.HasManagedOpenAIConnections()) {
 		return false
 	}
@@ -106,6 +109,9 @@ func (s *OpenAIGatewayService) PrepareStoredAstraSources(ctx context.Context) er
 // the harvest lock and request budget; failure may fall back to self collection.
 func (s *OpenAIGatewayService) tryBorrowStoredAstraTicket(ctx context.Context, account *Account, model string, timeout time.Duration, reserve func() bool) (bool, codexHarvestProbeResult) {
 	var result codexHarvestProbeResult
+	if account.RequireInitialProxy() {
+		return true, codexHarvestProbeResult{Err: ErrOAuthInitialProxyRouteConflict, Kind: "proxy_policy_conflict", Terminal: true}
+	}
 	if !s.UnifiedAstraTicketsEnabled(ctx) || model != OpenAICodexStateProbeDefaultModel ||
 		!slices.Contains(s.cfg.AstraRouting(ctx).CookiePool.TargetAccountIDs, account.ID) {
 		return false, result
@@ -127,7 +133,7 @@ func (s *OpenAIGatewayService) tryBorrowStoredAstraTicket(ctx context.Context, a
 	if !astraTicketAccountEligible(ctx, account) || s.codexTicketChatHeld(account.ID) {
 		return true, result
 	}
-	proxy, release, err := s.pinStoredCodexTicketEgress(ctx, seed, "")
+	proxy, release, err := s.pinStoredCodexTicketEgress(ctx, account, seed, "")
 	if err != nil || proxy == "" {
 		release()
 		result.Kind = "network_error"
@@ -151,7 +157,7 @@ func (s *OpenAIGatewayService) tryBorrowStoredAstraTicket(ctx context.Context, a
 	ctx = context.WithValue(ctx, codex780SeedContextKey{}, codex780Seed{state: seed.State, cookies: seed.HarvestCookies})
 	ctx = context.WithValue(ctx, codexMintEdgeContextKey{}, seed.EdgeIP)
 	result = s.executeCodexHarvestProbe(ctx, account, token, model, proxy, timeout, admitted, session)
-	recordCodexHarvestProbe(account, model, result.Kind, seed.HarvestNodeName, safeCodexHarvestError(result.Err), result.Status, len(result.State), result.Shape.Blocks, 780, 33, result.ProbeVerified)
+
 	if result.Kind != "success" {
 		return true, result
 	}
@@ -280,7 +286,7 @@ func (s *OpenAIGatewayService) ApplyStoredAstraTarget(ctx context.Context, h htt
 	if h.Get("ChatGPT-Account-ID") != account.GetCredential("chatgpt_account_id") || h.Get("Authorization") == "" {
 		return "", func() {}, errors.New("configuration_changed")
 	}
-	proxy, release, err := s.pinStoredCodexTicketEgress(ctx, ticket, "")
+	proxy, release, err := s.pinStoredCodexTicketEgress(ctx, account, ticket, "")
 	if err != nil {
 		return "", func() {}, err
 	}

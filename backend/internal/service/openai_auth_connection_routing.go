@@ -77,12 +77,14 @@ func connectionCapabilityForRequest(c *gin.Context) string {
 	}
 }
 
-func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin.Context, account, selected *Account, model string) (*Account, error) {
+func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin.Context, account, selected *Account, model string, policy ...*bool) (*Account, error) {
 	if c != nil {
 		c.Set("openai_auth_connection_id", "")
 	}
 	managed := account.HasManagedOpenAIConnections()
-	if account != nil && account.Platform == PlatformOpenAI && s.excelOAuthReauth != nil {
+	if len(policy) > 0 && policy[0] != nil {
+		managed = *policy[0]
+	} else if account != nil && account.Platform == PlatformOpenAI && s.excelOAuthReauth != nil {
 		if repo, ok := s.excelOAuthReauth.repo.(OpenAIAuthConnectionRepository); ok {
 			current, err := repo.AuthConnectionsManaged(ctx, account.ID)
 			if err != nil {
@@ -93,6 +95,9 @@ func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin
 	}
 	if !managed {
 		return account, nil
+	}
+	if account.RequireInitialProxy() {
+		return nil, ErrOAuthInitialProxyRouteConflict
 	}
 
 	if account.IsCredentialShadow() {
@@ -273,6 +278,9 @@ func (s *OpenAIOAuthReauthService) recordConnectionUsage(ctx context.Context, ac
 }
 
 func (s *OpenAIOAuthReauthService) ValidateAuthConnectionSend(ctx context.Context, a *Account) error {
+	if a.RequireInitialProxy() && (a.AuthConnectionID != "" || a.HasManagedOpenAIConnections()) {
+		return ErrOAuthInitialProxyRouteConflict
+	}
 	if a == nil || a.AuthConnectionID == "" {
 		return nil
 	}
@@ -299,6 +307,9 @@ func (s *OpenAIOAuthReauthService) validateAuthConnectionPolicy(ctx context.Cont
 	managed, err := repo.AuthConnectionsManaged(ctx, a.ID)
 	if err != nil {
 		return err
+	}
+	if a.RequireInitialProxy() && (managed || a.AuthConnectionID != "") {
+		return ErrOAuthInitialProxyRouteConflict
 	}
 	if managed && a.AuthConnectionID == "" {
 		return infraerrors.Conflict("OPENAI_CONNECTION_SELECTION_CHANGED", "Account authorization selection changed; retry with the current connection")

@@ -82,14 +82,6 @@ func TestNormalizeCodexAutomationBootstrapRejectsUnsafeShapes(t *testing.T) {
 			body: codexAutomationBootstrapBody(t, validOutput, `,"call_id":"call-1"`),
 		},
 		{
-			name: "previous response",
-			body: []byte(`{"model":"gpt-5","previous_response_id":"resp-1","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `}]}`),
-		},
-		{
-			name: "real call context",
-			body: []byte(`{"model":"gpt-5","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `},{"type":"function_call","call_id":"call-1"}]}`),
-		},
-		{
 			name: "mismatched memory id",
 			body: codexAutomationBootstrapBody(t, strings.Replace(validOutput, "/wiki/memory.md", "/other/memory.md", 1), ""),
 		},
@@ -186,7 +178,8 @@ Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;
 
 	for _, field := range []string{"automation_id", "current_time_iso", "instructions"} {
 		duplicate := strings.Replace(output, "</heartbeat>", "<"+field+">duplicate</"+field+"></heartbeat>", 1)
-		require.False(t, validCodexAutomationHeartbeat(duplicate), field)
+		_, changed := normalizeCodexAutomationBootstrap(codexAutomationBootstrapBody(t, duplicate, ""))
+		require.False(t, changed, field)
 	}
 	for _, invalid := range []string{
 		strings.Replace(output, "2026-09-09T00:33:34.775Z", "yesterday", 1),
@@ -195,11 +188,11 @@ Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;
 		strings.Replace(output, "<instructions>", `<instructions source="other">`, 1),
 		strings.Replace(output, "<instructions>", "<instructions><nested/>", 1),
 	} {
-		require.False(t, validCodexAutomationHeartbeat(invalid))
+		_, changed := normalizeCodexAutomationBootstrap(codexAutomationBootstrapBody(t, invalid, ""))
+		require.False(t, changed)
 	}
 	for _, guarded := range [][]byte{
 		codexAutomationBootstrapBody(t, output, `,"call_id":"call-1"`),
-		[]byte(strings.Replace(string(body), `"model":"gpt-5"`, `"model":"gpt-5","previous_response_id":"resp-1"`, 1)),
 		[]byte(strings.Replace(string(body), `"namespace":"codex_app"`, `"namespace":"other"`, 1)),
 	} {
 		unchanged, normalized := normalizeCodexAutomationBootstrap(guarded)

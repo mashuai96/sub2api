@@ -10,8 +10,10 @@ import (
 // Observe only complete data events, independently of semantic TTFT and of
 // heartbeat flushes. Buffered complete events retain their actual flush time.
 type openAISSEDeliveryObservation struct {
-	eventData bool
-	complete  bool
+	eventData        bool
+	complete         bool
+	pendingTerminal  string
+	bufferedTerminal string
 }
 
 func (o *openAISSEDeliveryObservation) data(payload []byte, eventType string) {
@@ -23,11 +25,19 @@ func (o *openAISSEDeliveryObservation) data(payload []byte, eventType string) {
 		return
 	}
 	o.eventData = true
+	switch eventType {
+	case "response.completed", "response.done", "response.failed", "response.incomplete":
+		o.pendingTerminal = eventType
+	}
 }
 
 func (o *openAISSEDeliveryObservation) boundary() {
 	o.complete = o.complete || o.eventData
 	o.eventData = false
+	if o.pendingTerminal != "" {
+		o.bufferedTerminal = o.pendingTerminal
+		o.pendingTerminal = ""
+	}
 }
 
 func (o *openAISSEDeliveryObservation) flushed(ctx context.Context) {
@@ -35,10 +45,15 @@ func (o *openAISSEDeliveryObservation) flushed(ctx context.Context) {
 		requesttiming.SSEEventFlushed(ctx)
 		o.complete = false
 	}
+	if o.bufferedTerminal != "" {
+		requesttiming.TerminalFlushed(ctx, o.bufferedTerminal)
+		o.bufferedTerminal = ""
+	}
 }
 
 // discard abandons the current incomplete or suppressed event without losing
 // a previously buffered complete event that has yet to be flushed.
 func (o *openAISSEDeliveryObservation) discard() {
 	o.eventData = false
+	o.pendingTerminal = ""
 }

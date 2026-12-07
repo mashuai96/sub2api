@@ -27,6 +27,20 @@ func isOpenAIDeterministicClientError(statusCode int) bool {
 	return statusCode == http.StatusBadRequest
 }
 
+// Only an explicit structured model error justifies preserving a 404. Proxy
+// pages, message keywords and an echoed model name are not sufficient evidence.
+func isOpenAIStructuredModelNotFoundError(statusCode int, body []byte) bool {
+	return statusCode == http.StatusNotFound && gjson.ValidBytes(body) &&
+		gjson.GetBytes(body, "error").IsObject() &&
+		gjson.GetBytes(body, "error.code").Type == gjson.String &&
+		gjson.GetBytes(body, "error.code").String() == "model_not_found"
+}
+
+// IsOpenAIStructuredModelNotFoundError also guards the exhausted-failover path.
+func IsOpenAIStructuredModelNotFoundError(statusCode int, body []byte) bool {
+	return isOpenAIStructuredModelNotFoundError(statusCode, body)
+}
+
 // writeOpenAIUpstreamClientError 以 OpenAI 错误体形状回写确定性客户端错误。
 //
 // 保留上游的 type/code/param：客户端靠 param 定位是哪个字段非法（上游会给出形如

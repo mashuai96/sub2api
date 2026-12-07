@@ -36,6 +36,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.UsageViewDefault != after.UsageViewDefault {
 		changed = append(changed, "usage_view_default")
 	}
+	if before.ErrorRequestsBalanceMode != after.ErrorRequestsBalanceMode {
+		changed = append(changed, service.SettingKeyErrorRequestsBalanceMode)
+	}
 	if !reflect.DeepEqual(before.SmartOpsHiddenMenuItems, after.SmartOpsHiddenMenuItems) {
 		changed = append(changed, "smart_ops_hidden_menu_items")
 	}
@@ -118,6 +121,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if req.SMTPPassword != "" {
 		changed = append(changed, "smtp_password")
 	}
+	if before.EmailProvider != after.EmailProvider {
+		changed = append(changed, "email_provider")
+	}
+	if req.ResendAPIKey != "" {
+		changed = append(changed, "resend_api_key")
+	}
 	if before.SMTPFrom != after.SMTPFrom {
 		changed = append(changed, "smtp_from_email")
 	}
@@ -126,6 +135,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.SMTPUseTLS != after.SMTPUseTLS {
 		changed = append(changed, "smtp_use_tls")
+	}
+	if before.ResendAPIKeyConfigured != after.ResendAPIKeyConfigured || req.ResendAPIKeyChanged {
+		changed = append(changed, "resend_api_key")
 	}
 	if before.TurnstileEnabled != after.TurnstileEnabled {
 		changed = append(changed, "turnstile_enabled")
@@ -189,6 +201,18 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.LinuxDoConnectRedirectURL != after.LinuxDoConnectRedirectURL {
 		changed = append(changed, "linuxdo_connect_redirect_url")
+	}
+	if before.QQConnectEnabled != after.QQConnectEnabled {
+		changed = append(changed, "qq_connect_enabled")
+	}
+	if before.QQConnectAppID != after.QQConnectAppID {
+		changed = append(changed, "qq_connect_app_id")
+	}
+	if before.QQConnectRedirectURL != after.QQConnectRedirectURL {
+		changed = append(changed, "qq_connect_redirect_url")
+	}
+	if before.QQConnectAppKey != after.QQConnectAppKey {
+		changed = append(changed, "qq_connect_app_key")
 	}
 	if before.DingTalkConnectEnabled != after.DingTalkConnectEnabled {
 		changed = append(changed, "dingtalk_connect_enabled")
@@ -655,6 +679,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.ModelPlazaRequireAuth != after.ModelPlazaRequireAuth {
 		changed = append(changed, "model_plaza_require_auth")
+	}
+	if !reflect.DeepEqual(before.ModelPlazaCurrency, after.ModelPlazaCurrency) {
+		changed = append(changed, "model_plaza_currency")
+	}
+	if before.ModelPlazaUSDToCNYRate != after.ModelPlazaUSDToCNYRate {
+		changed = append(changed, "model_plaza_usd_to_cny_rate")
 	}
 	if before.ModelPlazaDescription != after.ModelPlazaDescription {
 		changed = append(changed, "model_plaza_description")

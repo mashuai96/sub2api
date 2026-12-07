@@ -22,15 +22,19 @@ const openAIHTTPBudgetGinKey = "openai_http_phase_budget"
 // This state belongs to the inbound request, not to a selected account. All
 // Forward calls on the same Gin context therefore consume the same deadlines.
 type openAIHTTPBudget struct {
-	mu             sync.Mutex
-	started        time.Time
-	preOutputLimit time.Duration
-	uploadDeadline time.Time
-	progress       chan struct{}
-	progressOnce   sync.Once
+	mu              sync.Mutex
+	started         time.Time
+	preOutputLimit  time.Duration
+	uploadDeadline  time.Time
+	startupDeadline time.Time
+	wireDeadline    time.Time // fixed first-dispatch deadline; residual hints only shorten the local guard
+	callerDeadline  time.Time
+	media           bool
+	progress        chan struct{}
+	progressOnce    sync.Once
 }
 
-func (s *OpenAIGatewayService) withOpenAIHTTPBudget(ctx context.Context, c *gin.Context) context.Context {
+func (s *OpenAIGatewayService) withOpenAIHTTPBudget(ctx context.Context, c *gin.Context, bodies ...[]byte) context.Context {
 	if budget, ok := ctx.Value(openAIHTTPBudgetKey{}).(*openAIHTTPBudget); ok && budget != nil {
 		return ctx
 	}
@@ -42,12 +46,36 @@ func (s *OpenAIGatewayService) withOpenAIHTTPBudget(ctx context.Context, c *gin.
 	}
 	if budget == nil {
 		budget = &openAIHTTPBudget{started: time.Now(), progress: make(chan struct{})}
+		budget.media = OpenAIImagesEndpointFromContext(ctx) || OpenAIImageGenerationIntentFromContext(ctx) || isOpenAIImagesSelfBuiltRequest(ctx) || HTTPUpstreamResponseHeaderTimeoutFromContext(ctx) > 0
+		if !budget.media && len(bodies) > 0 {
+			// Passive image_gen namespace declarations are not image-generation work.
+			budget.media = IsExplicitImageGenerationIntent(openAIResponsesEndpoint, "", bodies[0])
+		}
+		if !budget.media {
+			budget.startupDeadline = budget.started.Add(openAIStartupRecoveryLimit)
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			budget.callerDeadline = deadline
+			if !budget.media && deadline.Before(budget.startupDeadline) {
+				budget.startupDeadline = deadline
+			}
+		}
 		if s != nil && s.cfg != nil {
 			budget.preOutputLimit = time.Duration(s.cfg.Gateway.OpenAIPreOutputBudgetSeconds) * time.Second
+			if seconds := s.cfg.Gateway.OpenAIResponseHeaderTimeout; seconds > 0 && !budget.media {
+				deadline := budget.started.Add(time.Duration(seconds) * time.Second)
+				if deadline.Before(budget.startupDeadline) {
+					budget.startupDeadline = deadline
+				}
+			}
 		}
 		if c != nil {
+			if c.Request != nil && !budget.media {
+				budget.startupDeadline = incomingACXDeadline(c.Request.Header, budget.startupDeadline)
+			}
 			c.Set(openAIHTTPBudgetGinKey, budget)
 		}
+		budget.wireDeadline = budget.startupDeadline
 	}
 	return context.WithValue(ctx, openAIHTTPBudgetKey{}, budget)
 }
@@ -107,8 +135,12 @@ func guardOpenAIResponseHeaderTimeout(req *http.Request, account *Account) (*htt
 		return req, func(_ *http.Response, err error) error { return err }
 	}
 	var submitted atomic.Bool
+	var connecting atomic.Bool
 	trace := &httptrace.ClientTrace{
-		WroteHeaders: func() { submitted.Store(true) },
+		GetConn:          func(string) { connecting.Store(true) },
+		GotConn:          func(httptrace.GotConnInfo) { submitted.Store(true) },
+		WroteHeaderField: func(string, []string) { submitted.Store(true) },
+		WroteHeaders:     func() { submitted.Store(true) },
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
 			if info.Err == nil {
 				submitted.Store(true)
@@ -126,18 +158,38 @@ func guardOpenAIResponseHeaderTimeout(req *http.Request, account *Account) (*htt
 			(submitted.Load() || strings.Contains(err.Error(), "timeout awaiting response headers")) {
 			return &openAIHTTPPhaseTimeout{phase: "response_header_timeout", cause: err}
 		}
+		if submitted.Load() || !connecting.Load() {
+			var dns *net.DNSError
+			if !submitted.Load() && errors.As(err, &dns) {
+				return err
+			}
+			if IsOpenAITurnAdmissionError(err) || IsOpenAIRPMError(err) {
+				return err
+			}
+			var local *openAIHTTPNotDispatchedError
+			if errors.As(err, &local) || errors.Is(err, ErrCodexTicketResponseRejected) {
+				return err
+			}
+			var plugin *PluginTransportError
+			if errors.As(err, &plugin) && !plugin.RequestSent {
+				return err
+			}
+			return &openAIHTTPExecutionUnknown{cause: err}
+		}
 		return err
 	}
 }
 
 type openAIHTTPPhaseGuard struct {
-	ctx        context.Context
-	cancel     context.CancelCauseFunc
-	uploaded   chan struct{}
-	stop       chan struct{}
-	done       chan struct{}
-	uploadOnce sync.Once
-	stopOnce   sync.Once
+	ctx         context.Context
+	cancel      context.CancelCauseFunc
+	uploaded    chan struct{}
+	headers     chan struct{}
+	stop        chan struct{}
+	done        chan struct{}
+	uploadOnce  sync.Once
+	headersOnce sync.Once
+	stopOnce    sync.Once
 }
 
 // The guard is installed after upstream cancellation detachment, immediately
@@ -145,7 +197,7 @@ type openAIHTTPPhaseGuard struct {
 func (s *OpenAIGatewayService) guardOpenAIHTTPRequest(req *http.Request, account *Account) (*http.Request, *openAIHTTPPhaseGuard) {
 	budget, _ := req.Context().Value(openAIHTTPBudgetKey{}).(*openAIHTTPBudget)
 	if budget == nil || account == nil || account.Platform != PlatformOpenAI || isControlledExperiment(req.Context()) {
-		return req, nil
+		return applyOpenAIRecoveryHeaders(req, account, time.Time{}), nil
 	}
 	uploadLimit := s.openAIUploadTimeout(account)
 	budget.mu.Lock()
@@ -156,7 +208,14 @@ func (s *OpenAIGatewayService) guardOpenAIHTTPRequest(req *http.Request, account
 		}
 	}
 	uploadDeadline := budget.uploadDeadline
+	startupDeadline := budget.startupDeadline
+	wireDeadline := budget.wireDeadline
 	budget.mu.Unlock()
+	var origins []string
+	if s != nil && s.cfg != nil {
+		origins = s.cfg.Gateway.ACXRecoveryOrigins
+	}
+	req = applyOpenAIRecoveryHeaders(req, account, wireDeadline, origins...)
 	if uploadLimit <= 0 {
 		uploadDeadline = time.Time{}
 	}
@@ -168,11 +227,18 @@ func (s *OpenAIGatewayService) guardOpenAIHTTPRequest(req *http.Request, account
 			totalDeadline = budget.started.Add(budget.preOutputLimit)
 		}
 	}
-	if uploadDeadline.IsZero() && totalDeadline.IsZero() {
+	if uploadDeadline.IsZero() && totalDeadline.IsZero() && startupDeadline.IsZero() && budget.callerDeadline.IsZero() {
 		return req, nil
 	}
-	ctx, cancel := context.WithCancelCause(req.Context())
-	g := &openAIHTTPPhaseGuard{ctx: ctx, cancel: cancel, uploaded: make(chan struct{}), stop: make(chan struct{}), done: make(chan struct{})}
+	base := req.Context()
+	deadlineCancel := func() {}
+	if !budget.callerDeadline.IsZero() {
+		// Client disconnect detachment must not erase an explicit caller deadline.
+		base, deadlineCancel = context.WithDeadline(base, budget.callerDeadline)
+	}
+	ctx, cancelCause := context.WithCancelCause(base)
+	cancel := func(err error) { cancelCause(err); deadlineCancel() }
+	g := &openAIHTTPPhaseGuard{ctx: ctx, cancel: cancel, uploaded: make(chan struct{}), headers: make(chan struct{}), stop: make(chan struct{}), done: make(chan struct{})}
 	// Reject an already expired budget before another upstream submission.
 	if (!uploadDeadline.IsZero() && !time.Now().Before(uploadDeadline)) || (!totalDeadline.IsZero() && !time.Now().Before(totalDeadline)) {
 		phase := "pre_output_budget"
@@ -181,18 +247,21 @@ func (s *OpenAIGatewayService) guardOpenAIHTTPRequest(req *http.Request, account
 		}
 		cancel(&openAIHTTPPhaseTimeout{phase: phase})
 	}
+	if !startupDeadline.IsZero() && !time.Now().Before(startupDeadline) {
+		cancel(&openAIHTTPPhaseTimeout{phase: "recovery_deadline_exhausted"})
+	}
 	trace := &httptrace.ClientTrace{WroteRequest: func(info httptrace.WroteRequestInfo) {
 		if info.Err == nil {
 			g.uploadComplete()
 		}
 	}}
-	go g.watch(uploadDeadline, totalDeadline, budget.progress)
+	go g.watch(uploadDeadline, totalDeadline, startupDeadline, budget.progress)
 	return req.Clone(httptrace.WithClientTrace(ctx, trace)), g
 }
 
 func (g *openAIHTTPPhaseGuard) uploadComplete() { g.uploadOnce.Do(func() { close(g.uploaded) }) }
 
-func (g *openAIHTTPPhaseGuard) watch(uploadDeadline, totalDeadline time.Time, progress <-chan struct{}) {
+func (g *openAIHTTPPhaseGuard) watch(uploadDeadline, totalDeadline, startupDeadline time.Time, progress <-chan struct{}) {
 	defer close(g.done)
 	newTimer := func(deadline time.Time) (*time.Timer, <-chan time.Time) {
 		if deadline.IsZero() {
@@ -203,6 +272,10 @@ func (g *openAIHTTPPhaseGuard) watch(uploadDeadline, totalDeadline time.Time, pr
 	}
 	uploadTimer, uploadCh := newTimer(uploadDeadline)
 	totalTimer, totalCh := newTimer(totalDeadline)
+	startupTimer, startupCh := newTimer(startupDeadline)
+	if startupTimer != nil {
+		defer startupTimer.Stop()
+	}
 	if uploadTimer != nil {
 		defer uploadTimer.Stop()
 	}
@@ -210,11 +283,26 @@ func (g *openAIHTTPPhaseGuard) watch(uploadDeadline, totalDeadline time.Time, pr
 		defer totalTimer.Stop()
 	}
 	uploaded := g.uploaded
-	for uploadCh != nil || totalCh != nil {
+	headers := g.headers
+	for uploadCh != nil || totalCh != nil || startupCh != nil {
 		select {
 		case <-g.stop:
 			return
 		case <-g.ctx.Done():
+			return
+		case <-headers:
+			if startupTimer != nil {
+				startupTimer.Stop()
+			}
+			startupCh, headers = nil, nil
+		case <-startupCh:
+			select {
+			case <-g.headers:
+				startupCh, headers = nil, nil
+				continue
+			default:
+			}
+			g.cancel(&openAIHTTPPhaseTimeout{phase: "recovery_deadline_exhausted"})
 			return
 		case <-uploaded:
 			if uploadTimer != nil {
@@ -225,6 +313,10 @@ func (g *openAIHTTPPhaseGuard) watch(uploadDeadline, totalDeadline time.Time, pr
 			if totalTimer != nil {
 				totalTimer.Stop()
 			}
+			if startupTimer != nil {
+				startupTimer.Stop()
+			}
+			startupCh, headers = nil, nil
 			totalCh, progress = nil, nil
 		case <-uploadCh:
 			select {
@@ -261,6 +353,7 @@ func (g *openAIHTTPPhaseGuard) finish(resp *http.Response, err error) (*http.Res
 	}
 	if resp != nil {
 		g.uploadComplete()
+		g.headersOnce.Do(func() { close(g.headers) })
 	} // Early response headers also end upload waiting.
 	var phaseErr *openAIHTTPPhaseTimeout
 	if errors.As(context.Cause(g.ctx), &phaseErr) {
@@ -299,10 +392,8 @@ func openAIHTTPPhaseError(resp *http.Response) error {
 	return nil
 }
 
-// Upload/pre-output deadlines never authorize replay. A response-header timeout
-// after the request was written is replayable only because the caller explicitly
-// bills a 1:1 retry surcharge for the first attempt's possible upstream cost.
-// If the response is already committed, even that path stays terminal.
+// A timeout after submission cannot prove execution stopped. Paying a potential
+// surcharge does not make replay of tools or other side effects idempotent.
 func handleOpenAIHTTPPhaseError(c *gin.Context, account *Account, err error) error {
 	var phaseErr *openAIHTTPPhaseTimeout
 	if !errors.As(err, &phaseErr) {
@@ -315,26 +406,6 @@ func handleOpenAIHTTPPhaseError(c *gin.Context, account *Account, err error) err
 		return err
 	}
 	StopOpenAICompactSSEKeepaliveCommitted(c)
-	if phaseErr.phase == "response_header_timeout" && !IsResponseCommitted(c) {
-		written := c.Writer.Written()
-		if written {
-			MarkOpsStreamFailure(c, phaseErr.phase, phaseErr.phase, phaseErr.Error(), http.StatusGatewayTimeout)
-		}
-		// Replay is deliberately allowed here: the caller has chosen to pay the
-		// first attempt's possible upstream cost and charge it back 1:1.
-		const replayMessage = "OpenAI upstream response header timeout; retrying another account (first attempt may be billed)"
-		return &UpstreamFailoverError{
-			StatusCode:               http.StatusGatewayTimeout,
-			ResponseBody:             []byte(replayMessage),
-			Stage:                    GatewayFailureStageInference,
-			Scope:                    GatewayFailureScopeRequest,
-			NextAccountAction:        NextAccountRetry,
-			ClientStatusCode:         http.StatusGatewayTimeout,
-			ClientMessage:            replayMessage,
-			HeaderTimeoutSubmitted:   true,
-			SafeToFailoverAfterWrite: written,
-		}
-	}
 	if c.Writer.Written() {
 		MarkOpsStreamFailure(c, phaseErr.phase, phaseErr.phase, phaseErr.Error(), http.StatusGatewayTimeout)
 	}
@@ -344,7 +415,7 @@ func handleOpenAIHTTPPhaseError(c *gin.Context, account *Account, err error) err
 				writeOpenAICompactSSEFailureMessage(c, http.StatusGatewayTimeout, phaseErr.phase, phaseErr.Error())
 			}
 		} else {
-			c.JSON(http.StatusGatewayTimeout, gin.H{"error": gin.H{"type": phaseErr.phase, "message": phaseErr.Error()}})
+			c.JSON(http.StatusGatewayTimeout, gin.H{"error": gin.H{"type": phaseErr.phase, "code": phaseErr.phase, "message": phaseErr.Error()}})
 		}
 		MarkResponseCommitted(c)
 	}

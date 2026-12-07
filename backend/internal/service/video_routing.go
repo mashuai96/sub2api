@@ -52,6 +52,10 @@ func (s *VideoTaskService) PreviewAdaptation(ctx context.Context, sourceID strin
 // preparation is used by admission, conversion preview and the task service.
 func (s *VideoTaskService) prepareVideoRequest(ctx context.Context, account *Account, req VideoRequest) (*Account, VideoRequest, VideoCapability, error) {
 	var cap VideoCapability
+	// Mapping resolution caches on Account. Keep it request-local even when no
+	// adaptation profile is configured; scheduler snapshots are shared readers.
+	requestAccount := *account
+	account = &requestAccount
 	if account.GetCredential("video_adaptation_source_id") != "" {
 		var err error
 		account, err = s.adaptations.ApplyVideoAdaptation(ctx, account)

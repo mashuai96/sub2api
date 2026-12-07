@@ -149,6 +149,15 @@ func (e *openAIWSIngressTurnError) Unwrap() error {
 	return e.cause
 }
 
+// OpenAIWSIngressStage identifies the failed relay boundary without exposing
+// the wrapper type or discarding the original transport cause.
+func (e *openAIWSIngressTurnError) OpenAIWSIngressStage() string {
+	if e == nil {
+		return ""
+	}
+	return e.stage
+}
+
 func wrapOpenAIWSIngressTurnError(stage string, cause error, wroteDownstream bool) error {
 	if cause == nil {
 		return nil
@@ -243,6 +252,7 @@ func (e *OpenAIWSClientCloseError) Reason() string {
 
 // OpenAIWSIngressHooks 定义入站 WS 每个 turn 的生命周期回调。
 type OpenAIWSIngressHooks struct {
+	BridgeHistory *ResponsesWSBridgeHistory
 	// ClientLifecycleContext is the request context before an ingress lease
 	// adds its independent cancellation signal. Downstream writes bind to it
 	// so shutdown and disconnect cancellation remain direct during lease loss.

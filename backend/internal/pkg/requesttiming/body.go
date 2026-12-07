@@ -58,8 +58,19 @@ func (c *Collector) Written(start time.Time, n int, err error, flush bool) {
 	}
 	if err != nil {
 		c.data.DownstreamError = true
+		kind := "downstream_write_error"
+		if flush {
+			kind = "downstream_flush_error"
+		}
+		c.event(kind, end)
+		if c.data.Delivery == nil {
+			c.data.Delivery = &DeliveryEvidence{}
+		}
+		if c.data.Delivery.ErrorKind == "" {
+			c.data.Delivery.ErrorKind = errorKind(err)
+		}
 	}
-	if flush {
+	if flush && err == nil {
 		c.event("first_flush", end)
 	}
 }
@@ -129,6 +140,8 @@ func TerminalFlushed(ctx context.Context, terminal string) {
 	if c.finished || c.data.DownstreamError {
 		return
 	}
-	c.data.TerminalFlushed = terminal
+	if c.data.TerminalFlushed == "" {
+		c.data.TerminalFlushed = terminal
+	}
 	c.event("terminal_output_flush", c.now())
 }

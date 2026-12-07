@@ -30,7 +30,14 @@ func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, fi
 		for i := range users {
 			userIDs = append(userIDs, users[i].ID)
 		}
-		lastUsedByUserID, latestErr := s.userRepo.GetLatestUsedAtByUserIDs(ctx, userIDs)
+		// Display metadata must not consume the request's entire lifetime and
+		// cancel the remaining balance/group queries under heavy history load.
+		lastUsedCtx, cancelLastUsed := context.WithTimeout(ctx, 2*time.Second)
+		lastUsedByUserID, latestErr := s.userRepo.GetLatestUsedAtByUserIDs(lastUsedCtx, userIDs)
+		if latestErr == nil {
+			latestErr = lastUsedCtx.Err()
+		}
+		cancelLastUsed()
 		if latestErr != nil {
 			logger.LegacyPrintf("service.admin", "failed to load user last_used_at in batch: err=%v", latestErr)
 		} else {
@@ -61,13 +68,18 @@ func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, fi
 			s.loadUserGroupRatesOneByOne(ctx, users)
 		}
 	}
-	s.populateUserRPM(ctx, users)
+	if !filters.SkipLiveUsage {
+		s.populateUserRPM(ctx, users)
+	}
 	return users, result.Total, nil
 }
 
 // populateUserRPM reads the existing limiter counters without querying usage logs
 // or changing admission behavior. Zero limits are still counted.
 func (s *adminServiceImpl) populateUserRPM(ctx context.Context, users []User) {
+	for i := range users {
+		users[i].CurrentRPM = nil
+	}
 	reader, ok := s.userRPMCache.(interface {
 		GetUserRPMBatch(context.Context, []int64) (map[int64]int, error)
 	})
@@ -76,7 +88,6 @@ func (s *adminServiceImpl) populateUserRPM(ctx context.Context, users []User) {
 	}
 	ids := make([]int64, 0, len(users))
 	for i := range users {
-		users[i].CurrentRPM = nil
 		ids = append(ids, users[i].ID)
 	}
 	if len(ids) == 0 {
@@ -85,7 +96,7 @@ func (s *adminServiceImpl) populateUserRPM(ctx context.Context, users []User) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	counts, err := reader.GetUserRPMBatch(ctx, ids)
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
 		// Metrics failure must not prevent user management.
 		return
 	}
@@ -195,7 +206,22 @@ func (s *adminServiceImpl) CreateUser(ctx context.Context, input *CreateUserInpu
 			input.ActorAdminID, user.ID)
 	}
 	s.assignDefaultSubscriptions(ctx, user.ID)
+	s.assignDefaultPlatformQuotas(ctx, user)
 	return user, nil
+}
+
+func (s *adminServiceImpl) assignDefaultPlatformQuotas(ctx context.Context, user *User) {
+	if user == nil || user.Role != RoleUser || s.settingService == nil || s.userPlatformQuotaRepo == nil {
+		return
+	}
+	quotas, err := s.settingService.GetDefaultPlatformQuotas(ctx)
+	if err != nil {
+		logger.LegacyPrintf("service.admin", "failed to load default platform quotas: user_id=%d err=%v", user.ID, err)
+		return
+	}
+	if err := snapshotUserPlatformQuotaDefaults(ctx, s.userPlatformQuotaRepo, user.ID, quotas); err != nil {
+		logger.LegacyPrintf("service.admin", "failed to snapshot default platform quotas: user_id=%d err=%v (fail-open)", user.ID, err)
+	}
 }
 
 // ensureNotLastAdmin 降级管理员前确认系统中仍存在其他管理员，防止零 admin 锁死。
@@ -1066,7 +1092,7 @@ func (s *adminServiceImpl) BindUserAuthIdentity(ctx context.Context, userID int6
 	providerKey := strings.TrimSpace(input.ProviderKey)
 	providerSubject := strings.TrimSpace(input.ProviderSubject)
 	if providerType == "" {
-		return nil, infraerrors.BadRequest("INVALID_INPUT", "provider_type must be one of email, linuxdo, oidc, wechat, or dingtalk")
+		return nil, infraerrors.BadRequest("INVALID_INPUT", "provider_type must be one of email, linuxdo, oidc, wechat, dingtalk, or qq")
 	}
 	if providerKey == "" || providerSubject == "" {
 		return nil, infraerrors.BadRequest("INVALID_INPUT", "provider_type, provider_key, and provider_subject are required")
@@ -1321,6 +1347,8 @@ func normalizeAdminAuthIdentityProviderType(input string) string {
 		return "oidc"
 	case "wechat":
 		return "wechat"
+	case "qq":
+		return "qq"
 	case "dingtalk":
 		return "dingtalk"
 	default:
@@ -1468,4 +1496,16 @@ func (s *adminServiceImpl) ExpireRedeemCode(ctx context.Context, id int64) (*Red
 		return nil, err
 	}
 	return code, nil
+}
+
+// GetUserRPMBatchForDisplay reads limiter counters for the bounded background
+// display sampler. It never increments counters or performs admission checks.
+func (s *adminServiceImpl) GetUserRPMBatchForDisplay(ctx context.Context, ids []int64) (map[int64]int, error) {
+	reader, ok := s.userRPMCache.(interface {
+		GetUserRPMBatch(context.Context, []int64) (map[int64]int, error)
+	})
+	if !ok {
+		return nil, errors.New("user RPM display reader unavailable")
+	}
+	return reader.GetUserRPMBatch(ctx, ids)
 }

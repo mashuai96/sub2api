@@ -12,6 +12,9 @@ import (
 // invalid, even when the relay reports HTTP 403. Keep this narrow so genuine
 // account and workspace denials retain their existing handling.
 func isOpenAIRequestScoped403(account *Account, statusCode int, body []byte) bool {
+	if account != nil && account.IsOpenAICompatible() && isOpenAIUpstreamRiskRejection(statusCode, body) {
+		return true
+	}
 	if account == nil || account.Platform != PlatformOpenAI || statusCode != http.StatusForbidden {
 		return false
 	}

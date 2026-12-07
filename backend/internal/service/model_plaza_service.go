@@ -153,6 +153,23 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 	}
 	// modelIdx[groupID][platform+modelName] = index into byGroup[groupID].Models
 	modelIdx := make(map[int64]map[modelKey]int, len(groups))
+	// One fresh account snapshot also filters priced channel entries. Do not
+	// reinterpret a failed read or a closed empty account set as an open catalog.
+	accountPolicies := make(map[int64][]Account)
+	if s.gatewayService != nil && s.gatewayService.accountRepo != nil {
+		reader, ok := s.gatewayService.accountRepo.(interface {
+			ListSchedulableModelCatalogByGroupIDs(context.Context, []int64) (map[int64][]Account, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("batched account model catalog is unavailable")
+		}
+		var err error
+		accountPolicies, err = reader.ListSchedulableModelCatalogByGroupIDs(ctx, order)
+		if err != nil {
+			return nil, fmt.Errorf("list account model catalog: %w", err)
+		}
+	}
+
 	for i := range channels {
 		ch := &channels[i]
 		if ch.Status != StatusActive {
@@ -188,6 +205,9 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 				} else if m.Platform != pg.Platform {
 					continue
 				}
+				if accounts, checked := accountPolicies[gid]; checked && !plazaChannelModelAllowed(accounts, groupEnt[gid], ch, m) {
+					continue
+				}
 				key := modelKey{platform: m.Platform, name: m.Name}
 				if at, seen := idx[key]; seen {
 					// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
@@ -216,10 +236,7 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		if idx == nil {
 			idx = make(map[modelKey]int)
 		}
-		accountModels, err := s.accountModels(ctx, g)
-		if err != nil {
-			return nil, fmt.Errorf("list account models for group %d: %w", gid, err)
-		}
+		accountModels := plazaAccountModels(g, accountPolicies[gid])
 		for _, m := range accountModels {
 			key := modelKey{platform: m.Platform, name: m.Name}
 			if _, seen := idx[key]; seen {
@@ -263,14 +280,7 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 
 // accountModels 使用网关的账号枚举和平台目录，不向上游发起模型发现请求。
 // 无可调度账号的平台不生成目录；现有渠道条目仍独立展示。
-func (s *ModelPlazaService) accountModels(ctx context.Context, g *Group) ([]SupportedModel, error) {
-	if s.gatewayService == nil || s.gatewayService.accountRepo == nil {
-		return nil, nil
-	}
-	accounts, err := s.gatewayService.accountRepo.ListSchedulableByGroupID(ctx, g.ID)
-	if err != nil {
-		return nil, err
-	}
+func plazaAccountModels(g *Group, accounts []Account) []SupportedModel {
 	platforms := make(map[string]struct{})
 	for i := range accounts {
 		platform := accounts[i].Platform
@@ -284,7 +294,7 @@ func (s *ModelPlazaService) accountModels(ctx context.Context, g *Group) ([]Supp
 	}
 	var out []SupportedModel
 	for platform := range platforms {
-		ids := s.gatewayService.GetAvailableModels(ctx, &g.ID, platform)
+		ids := availableModelsFromAccounts(accounts, &g.ID, platform)
 		// 复用 /v1/models 对未映射账号的平台目录；CN 供应商仅枚举账号映射。
 		if ids == nil && !IsMultiProtocolAPIKeyProvider(platform) {
 			ids = DefaultModelIDsForPlatform(platform)
@@ -311,7 +321,7 @@ func (s *ModelPlazaService) accountModels(ctx context.Context, g *Group) ([]Supp
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // fillDisplayPricing 把模型的展示定价换成实收口径：
@@ -355,6 +365,7 @@ func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaMode
 func plazaPricingFromSchedule(raw *ChannelModelPricing, sched *ContextPricingSchedule) *ChannelModelPricing {
 	out := &ChannelModelPricing{BillingMode: BillingModeToken}
 	if raw != nil {
+		out.ImageMinimumCharge = raw.ImageMinimumCharge
 		out.ImageInputPrice = raw.ImageInputPrice
 		out.ImageOutputPrice = raw.ImageOutputPrice
 		out.PerRequestPrice = raw.PerRequestPrice
@@ -449,8 +460,13 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 	if cached, ok := memo[modelName]; ok {
 		return cached
 	}
+	// 广场兼容别名使用对应官方模型的参考价；客户价仍由原模型的分组/渠道配置决定。
+	officialModel := modelName
+	if strings.EqualFold(strings.TrimSpace(modelName), "deepseek-pro") {
+		officialModel = "deepseek-v4-pro"
+	}
 	var result *PlazaOfficialPricing
-	if mp, err := s.billingService.GetModelPricing(modelName); err == nil && mp != nil {
+	if mp, err := s.billingService.GetModelPricing(officialModel); err == nil && mp != nil {
 		result = &PlazaOfficialPricing{
 			InputPrice:      nonZeroPtr(mp.InputPricePerToken),
 			OutputPrice:     nonZeroPtr(mp.OutputPricePerToken),
@@ -463,7 +479,7 @@ func (s *ModelPlazaService) lookupOfficialPricing(ctx context.Context, modelName
 		}
 		result.CacheWrite12hPrice = mp.CacheCreation12hPricePerToken
 		if s.resolver != nil {
-			sched, schedErr := s.billingService.ResolveContextPricingSchedule(ctx, s.resolver, ContextPricingScheduleInput{Model: modelName})
+			sched, schedErr := s.billingService.ResolveContextPricingSchedule(ctx, s.resolver, ContextPricingScheduleInput{Model: officialModel})
 			if schedErr == nil && sched != nil && len(sched.Tiers) > 1 {
 				result.Intervals = plazaIntervalsFromTiers(sched.Tiers)
 			}

@@ -154,7 +154,8 @@ const aiOpsAccountsSQL = `SELECT a.id,a.ai_ops_revision,a.concurrency,a.load_fac
  AND (a.rate_limit_reset_at IS NULL OR a.rate_limit_reset_at<=NOW())
  AND (a.overload_until IS NULL OR a.overload_until<=NOW())
  AND (a.temp_unschedulable_until IS NULL OR a.temp_unschedulable_until<=NOW())),
- (COALESCE(a.extra,'{}') ? 'auto_config_concurrency'
+ (EXISTS(SELECT 1 FROM channel_manager_controls cm WHERE cm.account_id=a.id)
+ OR COALESCE(a.extra,'{}') ? 'auto_config_concurrency'
  OR COALESCE(a.extra,'{}') ? 'quality_model_isolation' OR COALESCE(a.extra,'{}') ? 'openai_two_fa_admission'
  OR a.parent_account_id IS NOT NULL
  OR EXISTS(SELECT 1 FROM scheduled_test_plans q WHERE q.account_id=a.id AND q.pelican_config->'quality' IS NOT NULL)

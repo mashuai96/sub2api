@@ -10,8 +10,8 @@ import Cell from '../AccountPerformanceCell.vue'
 import en from '@/i18n/locales/en'
 const render = (metrics = {}) => mount(Cell, {props:{metrics},global:{plugins:[createI18n({legacy:false,locale:'en',messages:{en}})]}})
 describe('Account performance rolling window',()=>{
- it('renders exactly five metric lines and missing samples as uncollected',()=>{
-  const w=render();expect(w.findAll('[data-metric]')).toHaveLength(5)
+ it('renders seven metric lines and missing samples as uncollected',()=>{
+  const w=render();expect(w.findAll('[data-metric]')).toHaveLength(7)
   expect(w.findAll('[data-metric]').every(r=>r.text().includes('Not collected'))).toBe(true)
   expect(w.text()).toContain('Degradation rate · 60m')
   expect(w.attributes('title')).toContain('Rolling 60 minutes')
@@ -112,5 +112,50 @@ describe('average request cache rate', () => {
   expect(useNewFeatureNoticeStore(reloaded).isDismissed(41, A)).toBe(true)
   expect(useNewFeatureNoticeStore(reloaded).isDismissed(41, B)).toBe(true)
   third.unmount(); future.unmount(); localStorage.clear()
+ })
+})
+
+describe('cached performance snapshots', () => {
+ it('keeps local upstream evidence visible while database statistics warm up', async () => {
+  const metrics = { statistics_status: 'pending', upstream_error: { source: 'process_local_http_responses', total: 10, failures: 1, percent: 10 } }
+  const w = render(metrics)
+  expect(w.get('[data-metric="tps"]').text()).toContain('Preparing statistics')
+  expect(w.get('[data-metric="upstream"]').text()).toContain('10.0%')
+  await w.setProps({ metrics: { ...metrics, statistics_status: 'unavailable' } })
+  expect(w.get('[data-metric="tps"]').text()).toContain('Unavailable')
+  expect(w.get('[data-metric="upstream"]').text()).toContain('10.0%')
+  w.unmount()
+ })
+ it('labels stale snapshots without inventing new samples or timestamps', () => {
+  const w = render({ statistics_status: 'stale', statistics_updated_at: '2026-11-19T07:00:00Z', avg_tps: 20, quality_samples: 0, degradation_percent: null })
+  expect(w.get('[data-metric="tps"]').text()).toContain('20.0 t/s')
+  expect(w.get('[data-metric="degradation"]').text()).toContain('Not collected')
+  expect(w.get('[data-testid="performance-snapshot"]').text()).toContain('Refreshing')
+  expect(w.get('[data-testid="performance-snapshot"]').attributes('title')).toBe('2026-11-19T07:00:00Z')
+  w.unmount()
+ })
+})
+
+
+describe('persisted Responses outcomes', () => {
+ const evidence = { source:'persisted_responses_traces', total:15, known:10, failures:3, policy_rejections:1, stream_failures:2, canceled:2, incomplete:1, unknown:2, percent:30 }
+ it('shows failed HTTP 200 streams even when the HTTP error metric is zero', async () => {
+  const w=render({request_outcomes:evidence, upstream_error:{source:'process_local_http_responses',total:20,failures:0,percent:0}})
+  expect(w.get('[data-metric="upstream"]').text()).toContain('0.0%')
+  expect(w.get('[data-metric="outcomes"]').text()).toContain('30.0% (3/10)')
+  expect(w.get('[data-metric="outcomeParts"]').text()).toContain('1 / 2')
+  await w.get('[data-testid="request-outcomes-help"]').trigger('click')
+  expect(document.body.textContent).toContain('missing records are not successes')
+  expect(document.body.textContent).toContain('automatic pause thresholds are unchanged')
+  w.unmount()
+ })
+ it.each([{}, {request_outcomes:{...evidence,known:0,total:5,failures:0,policy_rejections:0,stream_failures:0}}, {request_outcomes:{...evidence,failures:11}}, {request_outcomes:{...evidence,total:14}}, {request_outcomes:{...evidence,known:NaN}}])('keeps absent empty and contradictory evidence unknown',m=>{
+  const w=render(m);expect(w.get('[data-metric="outcomes"]').text()).toContain('Not collected');w.unmount()
+ })
+ it('handles old-slot responses and cached warmup without inventing a measured zero',async()=>{
+  const w=render({statistics_status:'pending',request_outcomes:evidence})
+  expect(w.get('[data-metric="outcomes"]').text()).toContain('Preparing statistics')
+  await w.setProps({metrics:{statistics_status:'ready'}})
+  expect(w.get('[data-metric="outcomes"]').text()).toContain('Not collected');w.unmount()
  })
 })

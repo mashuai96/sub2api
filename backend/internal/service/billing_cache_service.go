@@ -144,6 +144,11 @@ func NewBillingCacheService(
 	cfg *config.Config,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) *BillingCacheService {
+	// Configure before workers or request handlers can access the cache. The
+	// epoch is a deployment boundary, never a runtime toggle on a shared cache.
+	if configurable, ok := cache.(interface{ SetInflightAggregationEpoch(string) }); ok {
+		configurable.SetInflightAggregationEpoch(cfg.Billing.InflightReservation.AggregationEpoch)
+	}
 	svc := &BillingCacheService{
 		cache:                 cache,
 		userRepo:              userRepo,
@@ -758,6 +763,7 @@ func (s *BillingCacheService) IncrementUserPlatformQuotaUsage(userID int64, plat
 // 订阅模式：检查缓存用量未超过限额（Group限额从参数传入）
 // platform 为请求的目标平台（如 "anthropic"），传空串 "" 时跳过 user × platform quota 检查。
 func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string) error {
+	ctx = requesttiming.WithIOPhase(ctx, "billing")
 	defer requesttiming.Observe(ctx, "billing_check")()
 	// 简易模式默认跳过所有计费检查. An explicit key-window opt-in keeps
 	// balance/subscription/platform checks bypassed while enforcing the three

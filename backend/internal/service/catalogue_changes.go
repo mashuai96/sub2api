@@ -20,6 +20,7 @@ type CatalogueItem struct {
 	GroupName string                    `json:"group_name"`
 	Model     string                    `json:"model"`
 	Platform  string                    `json:"platform"`
+	ModelKind string                    `json:"model_kind,omitempty"`
 	Prices    map[string]CataloguePrice `json:"prices"`
 }
 
@@ -41,6 +42,7 @@ type CatalogueChange struct {
 	GroupName string                 `json:"group_name"`
 	Model     string                 `json:"model"`
 	Platform  string                 `json:"platform"`
+	ModelKind string                 `json:"model_kind,omitempty"`
 	Kind      string                 `json:"kind"`
 	Private   bool                   `json:"-"`
 	Changes   []CataloguePriceChange `json:"changes"`
@@ -113,7 +115,7 @@ func (s *CatalogueChangesService) MarkRead(ctx context.Context, access Catalogue
 func BuildCatalogueSnapshot(groups []PlazaGroup) []CatalogueSnapshotItem {
 	out := make([]CatalogueSnapshotItem, 0)
 	for _, g := range groups {
-		group := CatalogueItem{GroupID: g.ID, GroupName: g.Name, Platform: g.Platform, Prices: map[string]CataloguePrice{}}
+		group := CatalogueItem{GroupID: g.ID, GroupName: g.Name, Platform: g.Platform, ModelKind: "group", Prices: map[string]CataloguePrice{}}
 		group.Prices["rate"] = CataloguePrice{Field: "group_rate", Unit: "multiplier", Value: g.RateMultiplier}
 		if g.ImageRateIndependent {
 			group.Prices["image_rate"] = CataloguePrice{Field: "image_rate", Unit: "multiplier", Value: g.ImageRateMultiplier}
@@ -126,13 +128,33 @@ func BuildCatalogueSnapshot(groups []PlazaGroup) []CatalogueSnapshotItem {
 		}
 		out = append(out, CatalogueSnapshotItem{CatalogueItem: group, Private: g.IsExclusive})
 		for _, m := range g.Models {
-			item := CatalogueItem{GroupID: g.ID, GroupName: g.Name, Model: m.Name, Platform: m.Platform, Prices: cataloguePrices(m)}
+			item := CatalogueItem{GroupID: g.ID, GroupName: g.Name, Model: m.Name, Platform: m.Platform, ModelKind: catalogueModelKind(m), Prices: cataloguePrices(m)}
 			out = append(out, CatalogueSnapshotItem{CatalogueItem: item, Private: g.IsExclusive})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return catalogueKey(out[i]) < catalogueKey(out[j]) })
 	return out
 }
+
+// Classification is display metadata only; it never changes pricing or billing.
+func catalogueModelKind(m PlazaModel) string {
+	p := m.Pricing
+	if p != nil && (len(p.VideoPriceRules) > 0 || p.BillingMode == "video") {
+		return "video"
+	}
+	if isOpenAIImageModel(m.Name) || isImageGenerationModel(m.Name) || (p != nil && (p.BillingMode == BillingModeImage || p.ImageOutputPrice != nil)) {
+		return "image"
+	}
+	name := strings.ToLower(m.Name)
+	if strings.Contains(name, "audio") || strings.Contains(name, "realtime") || strings.HasPrefix(name, "whisper") || strings.HasPrefix(name, "tts-") {
+		return "audio"
+	}
+	if p != nil && p.BillingMode == BillingModeToken {
+		return "text"
+	}
+	return "other"
+}
+
 func cataloguePrices(m PlazaModel) map[string]CataloguePrice {
 	result := map[string]CataloguePrice{}
 	p := m.Pricing
@@ -244,7 +266,7 @@ func DiffCatalogue(before, after []CatalogueSnapshotItem) []CatalogueChange {
 		if kind == "price" && reflect.DeepEqual(a.Prices, b.Prices) {
 			continue
 		}
-		event := CatalogueChange{GroupID: item.GroupID, GroupName: item.GroupName, Model: item.Model, Platform: item.Platform, Kind: kind, Private: a.Private || b.Private, Changes: []CataloguePriceChange{}}
+		event := CatalogueChange{GroupID: item.GroupID, GroupName: item.GroupName, Model: item.Model, Platform: item.Platform, ModelKind: item.ModelKind, Kind: kind, Private: a.Private || b.Private, Changes: []CataloguePriceChange{}}
 		priceKeys := map[string]bool{}
 		for k := range a.Prices {
 			priceKeys[k] = true

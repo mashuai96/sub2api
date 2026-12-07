@@ -94,6 +94,13 @@ func (l *Lifecycle) Wait(ctx context.Context) error {
 	}
 }
 
+// ActiveRequests reports handlers, including hijacked streams, not idle sockets.
+func (l *Lifecycle) ActiveRequests() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.active
+}
+
 func (l *Lifecycle) isDraining() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

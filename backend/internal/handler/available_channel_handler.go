@@ -70,6 +70,7 @@ type userAvailableGroup struct {
 // userSupportedModelPricing 用户可见的定价字段白名单。
 type userSupportedModelPricing struct {
 	VideoPriceRules            []service.VideoPriceRule `json:"video_price_rules,omitempty"`
+	ImageMinimumCharge         *float64                 `json:"image_minimum_charge,omitempty"`
 	BillingMode                string                   `json:"billing_mode"`
 	InputPrice                 *float64                 `json:"input_price"`
 	OutputPrice                *float64                 `json:"output_price"`
@@ -350,6 +351,7 @@ func toUserPricing(p *service.ChannelModelPricing) *userSupportedModelPricing {
 	}
 	return &userSupportedModelPricing{
 		VideoPriceRules:            service.CloneVideoPriceRules(p.VideoPriceRules),
+		ImageMinimumCharge:         p.ImageMinimumCharge,
 		BillingMode:                billingMode,
 		InputPrice:                 p.InputPrice,
 		OutputPrice:                p.OutputPrice,

@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :show="show" :title="t('usage.errors.detail.title')" width="wide" @close="emit('update:show', false)">
+  <BaseDialog :show="show" :title="t('usage.errors.detail.title')" placement="right" width="normal" @close="emit('update:show', false)">
     <!-- Loading -->
     <div v-if="loading" class="flex justify-center py-10">
       <svg class="h-7 w-7 animate-spin text-primary-500" fill="none" viewBox="0 0 24 24">
@@ -11,11 +11,13 @@
     <!-- Error state -->
     <div v-else-if="loadError" class="py-8 text-center text-sm text-red-500">
       {{ t('usage.errors.detail.loadFailed') }}
+      <button v-if="errorId != null" type="button" class="btn btn-secondary mt-3" @click="fetchDetail(errorId)">{{ t('usage.troubleshooting.retry') }}</button>
     </div>
 
     <!-- Detail content -->
     <div v-else-if="detail" class="space-y-4 text-sm">
-      <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+      <UsageTroubleshooting :key="detail.id" :detail="detail" />
+      <div class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 [&>div]:min-w-0 [&_p]:break-words">
         <!-- Time -->
         <div>
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.time') }}</span>
@@ -35,7 +37,7 @@
         <div>
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t(detail.category === 'transport_error' ? 'usage.errors.detail.clientHttpStatus' : 'usage.errors.status') }}</span>
           <p class="mt-0.5">
-            <span class="badge" :class="statusClass(detail.status_code)">{{ detail.status_code || '-' }}</span>
+            <span class="badge" :class="statusClass(detail.status_code)">{{ formatErrorStatusLabel(detail.status_code, t) }}</span>
           </p>
           <p v-if="detail.category === 'transport_error' && detail.status_code >= 200 && detail.status_code < 300" class="mt-1 text-xs text-amber-700 dark:text-amber-300">
             {{ t('usage.errors.detail.streamFailedAfterHeaders') }}
@@ -45,6 +47,10 @@
         <div>
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.category') }}</span>
           <p class="mt-0.5 text-gray-900 dark:text-dark-100">{{ t('usage.errors.categories.' + detail.category) }}</p>
+        </div>
+        <div>
+          <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('admin.usage.group') }}</span>
+          <p class="mt-0.5 text-gray-900 dark:text-dark-100">{{ detail.group_name || '-' }}</p>
         </div>
         <!-- Platform -->
         <div>
@@ -59,9 +65,9 @@
       </div>
 
       <!-- Message -->
-      <div v-if="detail.message">
+      <div v-if="detail.message || detail.status_code === 499">
         <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.message') }}</span>
-        <p class="mt-0.5 text-gray-900 dark:text-dark-100 break-all">{{ userErrorMessage(detail, t) }}</p>
+        <p class="mt-0.5 text-gray-900 dark:text-dark-100 break-all">{{ formatErrorMessageForStatus(detail.status_code, userErrorMessage(detail, t), t) }}</p>
       </div>
 
       <!-- Error Body -->
@@ -69,7 +75,9 @@
         <span class="font-medium text-gray-500 dark:text-dark-400">{{ t(detail.category === 'transport_error' ? 'usage.errors.detail.gatewayErrorBody' : 'usage.errors.detail.responseBody') }}</span>
         <pre class="mt-1 overflow-auto max-h-[40vh] whitespace-pre-wrap break-all rounded-lg bg-gray-50 dark:bg-dark-900 border border-gray-200 dark:border-dark-700 p-3 text-xs text-gray-800 dark:text-dark-200">{{ detail.error_body }}</pre>
       </div>
+      <p class="rounded-lg bg-gray-50 p-3 dark:bg-dark-800">{{ w('先核对发生时间、模型和 Key。执行状态不明确时，不要为确认结果重复提交。','Check the time, model and key. Do not resubmit an uncertain request just to verify its outcome.') }}</p>
     </div>
+    <template #footer><button class="btn btn-secondary" :disabled="!detail" @click="copySummary">{{ w('复制脱敏摘要','Copy redacted summary') }}</button></template>
   </BaseDialog>
 </template>
 
@@ -80,7 +88,11 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import { getMyErrorDetail } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
 import type { UserErrorRequestDetail } from '@/types'
+import UsageTroubleshooting from './UsageTroubleshooting.vue'
+import { formatErrorStatusLabel, formatErrorMessageForStatus } from '@/utils/errorBadges'
 import { userErrorMessage } from '@/utils/userErrorMessage'
+import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
+import { useClipboard } from '@/composables/useClipboard'
 
 const props = defineProps<{
   show: boolean
@@ -92,6 +104,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { w } = useWorkspaceLabels()
+const { copyToClipboard } = useClipboard()
+function copySummary(){const d=detail.value;if(d)void copyToClipboard(['Error ID: '+d.id,'Time: '+d.created_at,'Model: '+d.model,'HTTP: '+d.status_code,'Category: '+d.category].join('\n'))}
 
 const loading = ref(false)
 const loadError = ref(false)
@@ -108,7 +123,8 @@ watch(
       detail.value = null
       loadError.value = false
     }
-  }
+  },
+  { immediate: true }
 )
 
 async function fetchDetail(id: number) {

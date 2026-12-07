@@ -1,11 +1,10 @@
 package service
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,6 +28,8 @@ type openAIWSAgentSourceKey struct{}
 // The scope uses immutable client input before account projection. The original
 // identity callbacks, fresh authorization and per-turn admission keep their order.
 func (s *OpenAIGatewayService) WithOpenAIWSAgentRecovery(ctx context.Context, c *gin.Context, body []byte, session, model string) context.Context {
+	ctx, release := WithOpenAIRequestAnalysis(ctx)
+	defer release()
 	ctx = s.WithOpenAIAgentMessageRecovery(ctx, c, body, session, model)
 	return context.WithValue(ctx, openAIWSAgentRecoveryRetryKey{}, &atomic.Bool{})
 }
@@ -65,6 +66,11 @@ type openAIWSAgentRecovery struct {
 	completedAccount                 int64
 	completedModel                   string
 	completedBridge                  openAIWSBridgeResponseAnchor
+	acceptedHistoryTools             map[string]openAIWSAcceptedToolHistory
+	pendingHistoryTools              map[string]openAIWSAcceptedToolHistory
+	historicalToolIDs                map[[32]byte]struct{}
+	historicalToolIDsExhausted       bool
+	completedTurnTools               map[string]openAIWSDeliveredTool
 	deliveredTools                   map[string]openAIWSDeliveredTool
 	pendingTools                     map[string]openAIWSDeliveredTool
 	localHistory                     openAIWSLocalHistory
@@ -255,22 +261,20 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	analysisCtx, releaseAnalysis := WithOpenAIRequestAnalysis(r.ctx)
+	defer releaseAnalysis()
 	if r.finish != nil {
 		r.finish(false)
 		r.finish = nil
 	}
 	r.itemDone = nil
 	r.pendingTools = nil
+	r.pendingHistoryTools = nil
 	if req.GetBody != nil {
 		// HTTP builders can still normalize the prepared body. Validate the
 		// built request's bytes, rather than replacing them with the earlier
 		// bridge payload and accidentally granting a transformed opaque item.
-		reader, err := req.GetBody()
-		if err != nil {
-			return openAIWSWireRefusal(r.ctx, "ws_body_unreadable", source, payload)
-		}
-		actual, err := io.ReadAll(reader)
-		_ = reader.Close()
+		actual, err := readOpenAIReplayBody(analysisCtx, req)
 		if err != nil {
 			return openAIWSWireRefusal(r.ctx, "ws_body_unreadable", source, payload)
 		}
@@ -284,12 +288,12 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	} else if initial := openAIAgentRecoveryFromContext(r.ctx); initial != nil {
 		model = initial.model
 	}
-	ctx := r.service.WithOpenAIAgentMessageRecovery(r.ctx, r.c, source, r.session, model)
+	ctx := r.service.WithOpenAIAgentMessageRecovery(analysisCtx, r.c, source, r.session, model)
 	if r.protected != nil {
 		if r.protected.nativeAccountID != account.ID {
 			return openAIAgentRecoveryRefusal(ctx, "route_identity")
 		}
-		if openAIAgentRecoveryInputDigest(source) != r.protectedSource || openAI409ControlsDigest(source) != r.protectedControls {
+		if cachedOpenAIInputDigest(ctx, source) != r.protectedSource || openAI409ControlsDigest(source) != r.protectedControls {
 			return openAIAgentRecoveryRefusal(ctx, "input_integrity")
 		}
 		// Keep fresh authoritative lookup/fences; the trusted input remains
@@ -308,7 +312,7 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 		fresh.conflict = fresh.conflict || r.protected.conflict
 	}
 	if r.readable != nil {
-		if openAIAgentRecoveryInputDigest(source) != r.readableSource || openAI409ControlsDigest(source) != r.readableControls {
+		if cachedOpenAIInputDigest(ctx, source) != r.readableSource || openAI409ControlsDigest(source) != r.readableControls {
 			return openAIWSWireRefusal(ctx, "ws_readable_source", source, payload)
 		}
 		ctx = context.WithValue(ctx, openAIAgentRecoveryContextKey{}, r.readable)
@@ -320,7 +324,8 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 				return err
 			}
 			snapshot := *r.readable
-			snapshot.apiInputDigest, snapshot.apiControlsDigest = openAIAgentRecoveryInputDigest(projected), openAI409ControlsDigest(projected)
+			snapshot.apiInputDigest, snapshot.apiControlsDigest = cachedOpenAIInputDigest(ctx, projected), openAI409ControlsDigest(projected)
+			snapshot.apiFingerprints = openAI409FingerprintControls(projected)
 			ctx = context.WithValue(ctx, openAIAgentRecoveryContextKey{}, &snapshot)
 		}
 	}
@@ -353,13 +358,20 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	previous := gjson.GetBytes(source, "previous_response_id").String()
 	projected := false
 	if proof, ok := req.Context().Value(openAIWSPlaintextProjectionKey{}).(*openAIWSPlaintextProjection); ok {
-		if proof == nil || mode != "http_bridge" || !account.IsOpenAIApiKey() || proof.accountID != account.ID ||
+		if proof == nil || mode != "http_bridge" || !openAIWSPlaintextBridgeAccount(account) || proof.accountID != account.ID ||
 			proof.anchor.response == "" || proof.anchor != r.completedBridge || proof.anchor != openAIWSBridgeAnchor(r.request, account, previous) ||
 			r.request.owner != nil || len(r.request.items) != 0 || r.request.preservesHistory() ||
 			proof.previous != previous || r.request.previousResponseID != previous ||
 			gjson.GetBytes(source, "store").Type != gjson.False || gjson.GetBytes(payload, "previous_response_id").Exists() ||
-			proof.sourceInput != openAIAgentRecoveryInputDigest(source) || proof.sourceControls != openAI409ControlsDigest(source) || proof.input != openAIAgentRecoveryInputDigest(payload) ||
+			proof.sourceInput != cachedOpenAIInputDigest(ctx, source) || proof.sourceControls != openAI409ControlsDigest(source) || proof.input != cachedOpenAIInputDigest(ctx, payload) ||
 			proof.controls != openAI409ControlsDigest(payload) {
+			return openAIWSWireRefusal(ctx, "ws_projection_integrity", source, payload)
+		}
+		if account.IsOpenAIOAuth() && (r.request.disallowLearning || r.request.userID <= 0 || r.request.keyID <= 0 ||
+			!oauthBridgeDeliveredResults(source, r.request.model, previous, r.completedTurnTools) ||
+			openAIWSHasOpaqueField(gjson.GetBytes(proof.history, "input"), 0) ||
+			cachedOpenAIInputDigest(ctx, proof.history) != proof.input ||
+			openAI409ControlsDigest(proof.history) != proof.controls) {
 			return openAIWSWireRefusal(ctx, "ws_projection_integrity", source, payload)
 		}
 		// Recheck the original pointer on the actual selected account before
@@ -375,13 +387,22 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 			if kind != "function_call" && kind != "custom_tool_call" && kind != "tool_search_call" {
 				continue
 			}
+			if r.historicalToolIDsExhausted {
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_identity_limit")
+			}
 			fingerprint, valid := openAIToolFingerprint(item)
 			observed, found := r.deliveredTools[r.request.model+"\x00"+item.Get("call_id").String()]
-			if !valid || !found || observed.conflicted || observed.fingerprint != fingerprint || observed.accountID != account.ID || observed.config != openAIAgentRecoveryConfig(account, r.request.model) {
-				return openAIRecoveryDiagnosticError("owner_conflict", "tool_provenance_unknown", r.request)
+			if !found && acceptsPriorToolPair(r.acceptedHistoryTools, account, r.request.model, item, proof.history) {
+				continue
+			}
+			if !found {
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_missing")
+			}
+			if !valid || observed.conflicted || observed.fingerprint != fingerprint || observed.accountID != account.ID || observed.config != openAIAgentRecoveryConfig(account, r.request.model) {
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_mismatch")
 			}
 		}
-		handoff := &openAIWSDiscoveryHandoff{scope: *r.request, input: openAIAgentRecoveryInputDigest(proof.history), controls: openAI409ControlsDigest(proof.history), proofs: make(map[string]openAIToolProofSnapshot)}
+		handoff := &openAIWSDiscoveryHandoff{scope: *r.request, input: cachedOpenAIInputDigest(ctx, proof.history), controls: openAI409ControlsDigest(proof.history), proofs: make(map[string]openAIToolProofSnapshot)}
 		for _, item := range gjson.GetBytes(proof.history, "input").Array() {
 			if item.Get("type").String() != "tool_search_call" {
 				continue
@@ -424,14 +445,15 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	copyReq.URL = &copyURL
 	// The actual request may have already been consumed by a caller. Only the
 	// immutable final payload is used for the compatibility check.
-	copyReq.GetBody = func() (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader(payload)), nil
-	}
+	bindOpenAIReplayBody(copyReq, payload)
 	finish, err := r.service.prepareOpenAIAgentRecoveryAttempt(ctx, account, copyReq)
 	if err != nil {
 		return err
 	}
 	r.finish = finish
+	if mode == "http_bridge" {
+		r.pendingHistoryTools = acceptedOpenAIWSToolHistory(source, account, r.request.model)
+	}
 	r.stageLocalHistory(source)
 	if r.request.owner != nil || len(r.request.items) > 0 || r.request.omittedHistory ||
 		(r.service.settingService != nil && r.service.settingService.IsOpenAI409OmitEncryptedHistoryEnabled(ctx)) {
@@ -538,6 +560,30 @@ func (r *openAIWSAgentRecovery) write(payload []byte, write func() error) error 
 		}
 		r.finish(completed)
 		if completed {
+			if r.pendingHistoryTools != nil {
+				// Context can be replaced by an independent task, but an old
+				// call ID must never become a fresh delivery on this manager.
+				// Keep only bounded identity hashes, separate from both the
+				// current accepted pairs and actual delivery evidence.
+				if r.historicalToolIDs == nil {
+					r.historicalToolIDs = make(map[[32]byte]struct{})
+				}
+				for key := range r.pendingHistoryTools {
+					id := sha256.Sum256([]byte(key))
+					if _, exists := r.historicalToolIDs[id]; exists {
+						continue
+					}
+					if len(r.historicalToolIDs) >= 1024 {
+						// Never evict collision evidence to grant a new proof.
+						// Ordinary independent tasks remain available.
+						r.historicalToolIDsExhausted = true
+						break
+					}
+					r.historicalToolIDs[id] = struct{}{}
+				}
+				r.acceptedHistoryTools = r.pendingHistoryTools
+			}
+			r.completedTurnTools = r.pendingTools
 			r.completedResponse, r.completedAccount, r.completedModel = responseID, request.delivery.binding.accountID, request.model
 			r.completedBridge = openAIWSBridgeResponseAnchor{response: responseID, model: request.model, session: request.session,
 				account: request.delivery.binding.accountID, key: request.keyID, user: request.userID, group: request.groupID, config: request.delivery.binding.config}
@@ -545,6 +591,7 @@ func (r *openAIWSAgentRecovery) write(payload []byte, write func() error) error 
 				r.deliveredTools = make(map[string]openAIWSDeliveredTool)
 			}
 			for key, observed := range r.pendingTools {
+
 				// Reuse the delivery's terminal verdict for this manager-local
 				// proof. Shared persisted proofs additionally require encrypted
 				// anchors, which an ordinary plaintext call does not have.
@@ -576,7 +623,9 @@ func (r *openAIWSAgentRecovery) write(payload []byte, write func() error) error 
 				// pendingTools coalesces item.done and terminal observations
 				// within one generation. An existing delivered identity is a
 				// later generation reusing the call ID, even if bytes match.
-				observed.conflicted = observed.conflicted || old.conflicted || exists
+				// Historical identities also survive replaced accepted context.
+				_, reusedHistoricalID := r.historicalToolIDs[sha256.Sum256([]byte(key))]
+				observed.conflicted = observed.conflicted || old.conflicted || exists || reusedHistoricalID || r.historicalToolIDsExhausted
 				r.deliveredTools[key] = observed
 			}
 			for _, key := range request.keys {
@@ -712,6 +761,8 @@ func openAIWSPlainItem(raw []byte) bool {
 	case "tool_search_output":
 		_, ok := openAIDiscoveryFingerprint(item, true)
 		return ok
+	case "additional_tools":
+		return openAIWSPortableAdditionalTools(item)
 	case "function_call_output", "custom_tool_call_output":
 		return item.Get("call_id").Type == gjson.String && item.Get("call_id").String() != "" && openAIReadableShadowTextOnly(item.Get("output"))
 	default:
@@ -744,9 +795,10 @@ func (r *openAIWSAgentRecovery) stageLocalHistory(source []byte) {
 		return
 	}
 	items, inputFailure := openAIWSReadableHistoryItems(source)
+	// A fresh supported frame must not inherit an older parser failure.
+	r.localHistory.inputFailure = inputFailure
 	ok := inputFailure == ""
 	if !ok || gjson.GetBytes(source, "conversation").Exists() {
-		r.localHistory.inputFailure = inputFailure
 		r.localHistory.diagnostic = "source_unsupported"
 		if gjson.GetBytes(source, "conversation").Exists() {
 			r.localHistory.diagnostic = "conversation_reference"
@@ -1213,6 +1265,12 @@ func openAIWSHistoryItemFailure(item gjson.Result) string {
 		return "web_search_history"
 	case "image_generation_call":
 		return "image_history"
+	case "compaction_trigger":
+		// This is an active remote-compaction control, not an inert marker.
+		return "compaction_control_history"
+	case "additional_tools":
+		// Declarations affect callable tools; preserving text alone is insufficient.
+		return "tool_declarations_history"
 	default:
 		return "unknown_item"
 	}
@@ -1224,6 +1282,9 @@ func openAIWSHistoryItemFailure(item gjson.Result) string {
 // carried only as user-supplied data. Callers invoke this exclusively before
 // dispatch and run the normal current-turn authorization/moderation again.
 func (s *OpenAIGatewayService) restartOpenAIWSClientReadableHistory(ctx context.Context, c *gin.Context, body []byte, session, model string, cause error) (context.Context, []byte, bool) {
+	if s.openAILegacyCompatibility() {
+		return ctx, body, false
+	}
 	if s == nil || s.cfg == nil || s.settingService == nil || ctx.Err() != nil {
 		return ctx, body, false
 	}
@@ -1286,5 +1347,116 @@ func (s *OpenAIGatewayService) restartOpenAIWSClientReadableHistory(ctx context.
 	r.omittedSource = nil
 	r.inputDigest = openAIAgentRecoveryInputDigest(clean)
 	r.replayControlsDigest = openAI409ControlsDigest(clean)
+	r.controlFingerprints = openAI409FingerprintControls(clean)
 	return next, clean, true
+}
+
+// Paired client history accepted by a completed generation is context, not
+// proof that this connection executed the old tool. It never enters shared
+// provenance and only permits the same unchanged pair on this bridge/account.
+type openAIWSAcceptedToolHistory struct {
+	fingerprint string
+	result      [32]byte
+	account     int64
+	config      [32]byte
+}
+
+func openAIWSToolResultDigest(item gjson.Result) [32]byte {
+	return openAIAgentRecoveryInputDigest([]byte(`{"input":[` + item.Raw + `]}`))
+}
+
+func acceptedOpenAIWSToolHistory(source []byte, account *Account, model string) map[string]openAIWSAcceptedToolHistory {
+	if !openAIWSPlaintextBridgeAccount(account) || int64(len(source)) > openAIWSClientReadLimitBytesDefault ||
+		gjson.GetBytes(source, "previous_response_id").String() != "" || gjson.GetBytes(source, "conversation").Exists() ||
+		len(openAIAgentRecoveryItemDigests(source)) != 0 || !openAIEncryptedJSONUnambiguous(source) {
+		return nil
+	}
+	// Large frames can carry images or long messages unrelated to tool history.
+	// Bound the tool data we normalize and fingerprint, after validating the
+	// entire original frame (including ambiguous keys and encrypted items).
+	if len(source) > 8<<20 {
+		const prefix = `{"input":[`
+		tools := []byte(prefix)
+		fits := true
+		gjson.GetBytes(source, "input").ForEach(func(_, item gjson.Result) bool {
+			switch item.Get("type").String() {
+			case "function_call", "custom_tool_call", "tool_search_call", "function_call_output", "custom_tool_call_output", "tool_search_output":
+				if len(tools)+len(item.Raw)+3 > 8<<20 {
+					fits = false
+					return false
+				}
+				if len(tools) > len(prefix) {
+					tools = append(tools, ',')
+				}
+				tools = append(tools, item.Raw...)
+			}
+			return true
+		})
+		if !fits {
+			return nil
+		}
+		source = append(tools, ']', '}')
+	}
+	if _, reason := inspectOpenAIWSCompletedTools(source); reason != "" {
+		return nil
+	}
+	normalized, _, err := sanitizeOpenAIResponsesInputItemIDs(source)
+	if err != nil {
+		return nil
+	}
+	results := map[string]gjson.Result{}
+	for _, item := range gjson.GetBytes(normalized, "input").Array() {
+		if kind := item.Get("type").String(); kind == "function_call_output" || kind == "custom_tool_call_output" {
+			results[item.Get("call_id").String()] = item
+		}
+	}
+	accepted := map[string]openAIWSAcceptedToolHistory{}
+	for _, item := range gjson.GetBytes(normalized, "input").Array() {
+		kind := item.Get("type").String()
+		if kind != "function_call" && kind != "custom_tool_call" {
+			continue
+		}
+		fingerprint, valid := openAIToolFingerprint(item)
+		id := item.Get("call_id").String()
+		result, found := results[id]
+		if !valid || !found || result.Get("type").String() != kind+"_output" || len(accepted) >= 1024 {
+			return nil
+		}
+		accepted[model+"\x00"+id] = openAIWSAcceptedToolHistory{fingerprint: fingerprint, result: openAIWSToolResultDigest(result), account: account.ID, config: openAIAgentRecoveryConfig(account, model)}
+	}
+	return accepted
+}
+
+func acceptsPriorToolPair(acceptedTools map[string]openAIWSAcceptedToolHistory, account *Account, model string, call gjson.Result, history []byte) bool {
+	accepted, ok := acceptedTools[model+"\x00"+call.Get("call_id").String()]
+	fingerprint, valid := openAIToolFingerprint(call)
+	if !ok || !valid || accepted.account != account.ID || accepted.config != openAIAgentRecoveryConfig(account, model) || accepted.fingerprint != fingerprint {
+		return false
+	}
+	for _, item := range gjson.GetBytes(history, "input").Array() {
+		if item.Get("type").String() == call.Get("type").String()+"_output" && item.Get("call_id").String() == call.Get("call_id").String() {
+			return accepted.result == openAIWSToolResultDigest(item)
+		}
+	}
+	return false
+}
+
+// An OAuth HTTP bridge may consume results of the immediately preceding
+// delivered response. Reconnects and independent tasks have a different anchor.
+func oauthBridgeDeliveredResults(source []byte, model, previous string, delivered map[string]openAIWSDeliveredTool) bool {
+	input := gjson.GetBytes(source, "input")
+	if !input.IsArray() || previous == "" {
+		return false
+	}
+	count := 0
+	ok := true
+	input.ForEach(func(_, item gjson.Result) bool {
+		count++
+		kind := item.Get("type").String()
+		record, found := delivered[model+"\x00"+item.Get("call_id").String()]
+		ok = (kind == "function_call_output" || kind == "custom_tool_call_output") &&
+			found && !record.conflicted
+		return ok
+	})
+	return count > 0 && ok
 }

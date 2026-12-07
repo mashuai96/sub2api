@@ -34,7 +34,7 @@ func (s *SQLStore) SaveConfig(ctx context.Context, c Config) error {
 	return err
 }
 func (s *SQLStore) Status(ctx context.Context, id int64, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE content_moderation_logs SET evidence_status=$2 WHERE id=$1 AND action='cyber_policy' AND evidence_status='pending'`, id, status)
+	_, err := s.db.ExecContext(ctx, `UPDATE content_moderation_logs SET evidence_status=$2 WHERE id=$1 AND action IN ('cyber_policy','layered_policy') AND evidence_status='pending'`, id, status)
 	return err
 }
 func (s *SQLStore) Save(ctx context.Context, id int64, p Prepared, days int) error {
@@ -44,7 +44,7 @@ func (s *SQLStore) Save(ctx context.Context, id int64, p Prepared, days int) err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var status string
-	err = tx.QueryRowContext(ctx, `SELECT evidence_status FROM content_moderation_logs WHERE id=$1 AND action='cyber_policy' FOR UPDATE`, id).Scan(&status)
+	err = tx.QueryRowContext(ctx, `SELECT evidence_status FROM content_moderation_logs WHERE id=$1 AND action IN ('cyber_policy','layered_policy') FOR UPDATE`, id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -59,7 +59,7 @@ func (s *SQLStore) Save(ctx context.Context, id int64, p Prepared, days int) err
 	_, err = tx.ExecContext(ctx, `INSERT INTO cyber_policy_evidence(log_id,user_id,ciphertext,redaction_version,truncated,original_bytes,created_at,expires_at)
  SELECT l.id,l.user_id,$2,$3,$4,$5,l.created_at,l.created_at+($6 * INTERVAL '1 day') FROM content_moderation_logs l
  LEFT JOIN users u ON u.id=l.user_id
- WHERE l.id=$1 AND l.action='cyber_policy' AND (l.user_id IS NULL OR u.deleted_at IS NULL)
+ WHERE l.id=$1 AND l.action IN ('cyber_policy','layered_policy') AND (l.user_id IS NULL OR u.deleted_at IS NULL)
  ON CONFLICT(log_id) DO NOTHING`, id, p.Ciphertext, p.RedactionVersion, p.Truncated, p.OriginalBytes, days)
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func (s *SQLStore) Get(ctx context.Context, id int64) (Record, error) {
  WHEN l.evidence_status='' THEN 'historical_unavailable' ELSE l.evidence_status END,
  CASE WHEN e.expires_at>NOW() AND e.created_at>NOW()-($2 * INTERVAL '1 day') AND u.deleted_at IS NULL THEN e.ciphertext END,e.expires_at
  FROM content_moderation_logs l LEFT JOIN cyber_policy_evidence e ON e.log_id=l.id LEFT JOIN users u ON u.id=l.user_id
- WHERE l.id=$1 AND l.action='cyber_policy'`, id, s.retention(ctx)).Scan(&r.LogID, &r.UserID, &r.RequestID, &r.Endpoint, &r.Model, &r.OccurredAt, &r.Status, &ciphertext, &expires)
+ WHERE l.id=$1 AND l.action IN ('cyber_policy','layered_policy')`, id, s.retention(ctx)).Scan(&r.LogID, &r.UserID, &r.RequestID, &r.Endpoint, &r.Model, &r.OccurredAt, &r.Status, &ciphertext, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -113,7 +113,7 @@ func (s *SQLStore) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `UPDATE content_moderation_logs SET evidence_status='deleted' WHERE id=$1 AND action='cyber_policy'`, id)
+	result, err := tx.ExecContext(ctx, `UPDATE content_moderation_logs SET evidence_status='deleted' WHERE id=$1 AND action IN ('cyber_policy','layered_policy')`, id)
 	if err != nil {
 		return err
 	}

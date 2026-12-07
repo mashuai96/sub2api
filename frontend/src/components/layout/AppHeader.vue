@@ -1,5 +1,5 @@
 <template>
-  <header class="app-header glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
+  <header class="app-header glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50" :class="{'workspace-topbar':workspace}">
     <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="flex min-w-0 items-center gap-2 sm:gap-4">
@@ -11,7 +11,9 @@
           <Icon name="menu" size="md" />
         </button>
 
-        <div class="hidden min-w-0 lg:block">
+        <div v-if="workspace" class="breadcrumb"><span>{{ w('工作空间','Workspace') }}</span><b>/</b><strong>{{ workspaceTitle }}</strong></div>
+        <div v-else class="hidden min-w-0 lg:block">
+          <div v-if="management" class="management-breadcrumb">{{ authStore.isObserver ? w('只读工作台', 'Read-only console') : w('管理控制台', 'Management console') }}<span>/</span>{{ pageTitle }}</div>
           <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white">
             {{ pageTitle }}
           </h1>
@@ -49,6 +51,8 @@
           <Icon name="grid" size="sm" />
           <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
         </router-link>
+
+        <div class="hidden sm:block"><ThemePicker /></div>
 
         <!-- Language Switcher -->
         <HelpLinks v-if="modelPlazaEnabled" embedded />
@@ -112,7 +116,7 @@
             class="flex items-center gap-2 rounded-[12px] p-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
             :aria-label="t('common.userMenu')"
           >
-            <div class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm">
+            <div :class="workspace ? 'avatar' : 'flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm'">
               <img
                 v-if="avatarUrl"
                 :src="avatarUrl"
@@ -121,7 +125,7 @@
               >
               <span v-else>{{ userInitials }}</span>
             </div>
-            <div class="hidden text-left md:block">
+            <div class="header-user-details hidden text-left md:block">
               <div class="text-sm font-medium text-gray-900 dark:text-white">
                 {{ displayName }}
               </div>
@@ -273,6 +277,7 @@
 <script setup lang="ts">
 import HelpLinks from '@/components/modelPlaza/HelpLinks.vue'
 import CatalogueChanges from '@/components/modelPlaza/CatalogueChanges.vue'
+import ThemePicker from './ThemePicker.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -290,6 +295,11 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { getCustomMenuLabel } from '@/utils/customMenu'
+import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
+
+defineProps<{ workspace?: boolean; management?: boolean }>()
+const { w }=useWorkspaceLabels()
+const workspaceTitle=computed(()=>route.path==='/dashboard'?w('概览','Overview'):route.path==='/usage'?w('账单与用量','Billing and usage'):pageTitle.value)
 
 const router = useRouter()
 const route = useRoute()

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -28,11 +29,13 @@ func RequestTiming(recorders ...ConnectionTraceRecorder) gin.HandlerFunc {
 			return
 		}
 		collector := requesttiming.New(time.Now(), c.Request.ContentLength)
+		stopCancellation := collector.WatchCancellation(c.Request.Context())
 		c.Request = c.Request.WithContext(requesttiming.With(c.Request.Context(), collector))
 		c.Request.Body = collector.WrapBody(c.Request.Body)
 		writer := &timingWriter{ResponseWriter: c.Writer, collector: collector}
 		c.Writer = writer
 		defer func() {
+			stopCancellation()
 			// Copy bounded metadata even before authentication. Never retain headers,
 			// bodies, credential values or gin.Context in the async writer.
 			if len(recorders) > 0 && recorders[0] != nil {
@@ -117,12 +120,18 @@ type timingWriter struct {
 func (w *timingWriter) Write(p []byte) (int, error) {
 	start := time.Now()
 	n, err := w.ResponseWriter.Write(p)
+	if err == nil && n < len(p) {
+		err = io.ErrShortWrite
+	}
 	w.collector.Written(start, n, err, false)
 	return n, err
 }
 func (w *timingWriter) WriteString(s string) (int, error) {
 	start := time.Now()
 	n, err := w.ResponseWriter.WriteString(s)
+	if err == nil && n < len(s) {
+		err = io.ErrShortWrite
+	}
 	w.collector.Written(start, n, err, false)
 	return n, err
 }
@@ -130,7 +139,7 @@ func (w *timingWriter) Flush() { _ = w.FlushError() }
 func (w *timingWriter) FlushError() error {
 	start := time.Now()
 	err := service.FlushGatewayResponse(w.ResponseWriter)
-	w.collector.Written(start, 0, err, err == nil)
+	w.collector.Written(start, 0, err, true)
 	return err
 }
 func (w *timingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

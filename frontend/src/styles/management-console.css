@@ -1,0 +1,51 @@
+/* Shared visual language; management navigation, table behaviour and permissions stay native. */
+.management-console,.management-dialog{--mg-bg:#f6f7fb;--mg-panel:#fff;--mg-text:#172139;--mg-body:#47546b;--mg-muted:#637189;--mg-line:#e7ebf2;--mg-soft:#f8f9fc;--mg-blue:#4264e9;--mg-blue-soft:#eef2ff;--mg-nav:252px;color:var(--mg-text)}
+.dark .management-console,.dark .management-dialog{--mg-bg:#10141d;--mg-panel:#181e2a;--mg-text:#e8edf8;--mg-body:#b5bfd1;--mg-muted:#91a0b6;--mg-line:#2c3546;--mg-soft:#1e2533;--mg-blue:#90a8ff;--mg-blue-soft:#243255;color-scheme:dark}
+.management-console{background:var(--mg-bg)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.management-console.management-collapsed{--mg-nav:72px}
+.management-console .management-app{margin-left:var(--mg-nav);min-width:0;transition:margin-left .2s ease}
+.management-console .sidebar{width:var(--mg-nav);background:var(--mg-panel);border-right:1px solid var(--mg-line);box-shadow:none}
+.management-console .sidebar-header{min-height:100px;border-bottom:0;padding-top:20px;padding-bottom:15px}
+.management-console .sidebar-brand-title{font-weight:700;letter-spacing:-.5px;color:var(--mg-text)}
+.management-console .sidebar-logo{border-radius:50%}
+.management-console .management-sidebar-caption{display:block;margin-top:5px;font-size:12px;letter-spacing:.08em;color:var(--mg-muted)}
+.management-console .sidebar-nav{padding:12px 12px 20px;scrollbar-width:thin;scrollbar-color:var(--mg-line) transparent}
+.management-console .sidebar-section-title{color:var(--mg-muted);font-size:12px;font-weight:600;letter-spacing:.06em;margin-top:15px;margin-bottom:9px}
+.management-console .sidebar-link{border-radius:8px;min-height:39px;color:var(--mg-body);font-size:15px;transition:background .15s,color .15s;gap:12px}
+.management-console .sidebar-link:hover{background:var(--mg-soft);color:var(--mg-text)}
+.management-console .sidebar-link-active{background:var(--mg-blue-soft);color:var(--mg-blue);box-shadow:none;font-weight:600}
+.management-console .sidebar-link-active::before{display:none}
+.management-console .sidebar [aria-haspopup=dialog]{border-color:var(--mg-line);background:var(--mg-soft);border-radius:8px;font-size:14px}
+.management-console .sidebar>div:last-child{border-color:var(--mg-line)}
+.management-console .app-header{height:76px;background:var(--mg-panel);border-color:var(--mg-line);box-shadow:none;backdrop-filter:none}
+.management-console .app-header>div{height:75px;padding-left:30px;padding-right:30px}
+.management-console .app-header h1{font-size:16px;font-weight:650;line-height:1.5;color:var(--mg-text)}
+.management-console .app-header h1+p{display:none}
+.management-console .management-breadcrumb{display:flex;align-items:center;gap:9px;margin-bottom:3px;font-size:12px;font-weight:400;color:var(--mg-muted)}
+.management-console .management-breadcrumb span{color:var(--mg-line)}
+.management-console main{padding:28px 30px 32px;max-width:none;width:100%;margin:0}
+.management-console main>.table-page-layout:not(.mobile-mode){height:calc(100dvh - 136px);min-height:320px}
+.management-console .card{border:1px solid var(--mg-line);border-radius:12px;background:var(--mg-panel);box-shadow:0 2px 5px #17213903}
+.management-console .card-header,.management-console .card-footer{border-color:var(--mg-line)}
+.management-console .stat-card{box-shadow:none}
+.management-console :is(.input,.select){border-radius:8px;border-color:var(--mg-line);background:var(--mg-panel)}
+.management-console :is(.input,.select):focus{border-color:var(--mg-blue);box-shadow:0 0 0 3px #4264e916}
+.management-console .btn,.management-dialog .btn{border-radius:8px;font-size:15px;font-weight:500;box-shadow:none}
+.management-console .btn-primary,.management-dialog .btn-primary{background:#4264e9;border-color:#4264e9;color:#fff}
+.management-console .btn-primary:hover:not(:disabled),.management-dialog .btn-primary:hover:not(:disabled){background:#3658dc;border-color:#3658dc}
+.management-console .btn-secondary,.management-dialog .btn-secondary{background:var(--mg-panel);border-color:var(--mg-line);color:var(--mg-body)}
+.management-console :is(.btn-secondary,.btn-ghost):hover:not(:disabled){background:var(--mg-soft);color:var(--mg-text)}
+.management-console table{font-size:15px}
+.management-console thead{background:var(--mg-soft)}
+.management-console th{color:var(--mg-muted);font-size:13px;font-weight:600}
+.management-console td,.management-console th{border-color:var(--mg-line)}
+.management-console .workspace-content{background:transparent!important;min-width:0}
+.management-console .workspace-content>div,.management-console .workspace-content>section{min-width:0}
+.management-dialog .modal-content{background:var(--mg-panel);color:var(--mg-text);border:1px solid var(--mg-line);border-radius:14px;box-shadow:0 24px 80px #17213926}
+.management-dialog :is(.modal-header,.modal-footer){border-color:var(--mg-line)}
+.management-dialog .modal-title{font-size:17px;letter-spacing:-.2px;color:var(--mg-text)}
+.management-dialog :is(.input,.select){border-radius:8px;border-color:var(--mg-line);background:var(--mg-panel)}
+@media(max-width:1280px){.management-console .app-header>div{padding-left:22px;padding-right:22px}.management-console .header-user-details{display:none}.management-console .app-header>div>div:last-child{gap:5px}}
+@media(max-width:1023px){.management-console .management-app{margin-left:0}.management-console main{padding:22px}.management-console .app-header{height:68px}.management-console .app-header>div{height:67px}}
+@media(max-width:640px){.management-console .app-header>div{padding-left:8px;padding-right:8px;gap:3px}.management-console .app-header>div>div:last-child{gap:1px}.management-console main{padding:18px 14px 28px}.management-console .workspace-content .ws-heading h1{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.management-console .management-app,.management-console .sidebar-link{transition:none}}

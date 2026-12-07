@@ -1,5 +1,784 @@
 # sub_ms Behavior and Verification
 
+## Local only: customer workspace, 2026-12-04
+
+Visual follow-up: customer sidebar sections, all six primary links, original
+icons, balance area, header and connection center now follow the approved HTML.
+Additional account routes are available from the personal-workspace button.
+Sidebar geometry was compared against the original at 1440x1050; API state and
+unknown completion rates stay factual. Follow-up regression: 55 passed; build,
+typecheck and lint passed. Latest browser evidence and limits are documented in
+../ops/reports/subms-workspace-upgrade-20261204/html-alignment/REPORT.md.
+
+Implemented the approved six-page design in the Vue application: overview,
+connection center, model cards/comparison, usage details, Responses playground
+and image MCP. Full pricing, charts and existing account functions remain
+accessible. New styles apply to the customer console; administrator and observer
+navigation retain their original scope.
+
+Image MCP at POST /api/mcp/image dispatches fixed routes through the existing
+gateway, preserving API-key authentication, permissions, billing and ownership.
+No second wallet or task store, automatic replay or client key persistence was
+added. Image catalog and async storage retain their existing configuration gates.
+
+Final focused frontend regression: 95 passed. Initial full frontend: 7,208
+passed, 5 failed, 53 skipped across 683 files, with four failed files. All affected
+areas were fixed and passed the focused rerun; the full suite was not rerun.
+Image MCP race tests, relevant backend tests, type checking and build passed.
+Browser fixtures passed 36 responsive layouts and seven interaction groups with
+zero external requests. Final mobile chart refinement was rebuilt and verified.
+
+UNPUBLISHED. Baseline: complete published 2.27.0-riyue-ms.63; application version
+was not advanced. No server, database, WAF, route or live inference was changed.
+Built frontend preview: http://127.0.0.1:18914/dashboard, with isolated fixtures.
+Build: .build/workspace-ui-20261204/dist. Evidence and source delta:
+../ops/reports/subms-workspace-upgrade-20261204/REPORT.md.
+
+## New165/9010 upstream 2.27.0 ms.63, 2026-12-04 11:48 Beijing
+
+Official stable v2.27.0 / e51db71ff7dceea1b343ad39bf48e84c0fb1ce95 merged onto
+complete published ms.62. Final revision a34ec94310347dbeaf92a43272bbab315f29e2ee.
+Preserve strict browser ingress, genuine call identity, cache/image settlement,
+execution-unknown replay vetoes, v1 startup budget, long-media exceptions and
+custom usage/video views. New generic reset retry cannot override those vetoes.
+52,643 backend, 7,274 race, 486 PG/Redis, 327 real-Redis recovery and 7,195 frontend
+tests passed; skipped tests are reported separately. Built UI and actual-image
+new/old compatibility, wallet/cache, deadlines and 8-second drain passed.
+Add only 404_ai_ops_emergency.sql; 514 old migration checksums remain, now 515.
+New emergency policy remains empty. 9010 reader/background-disabled role, local
+DB/Redis TLS, data, pool and 90/120-second drain preserved. Only 9010 app replaced;
+9009 remains the traffic destination. No WAF change or paid production inference.
+An external Baota .well-known configuration update after deployment was isolated
+and retained; business routes were unchanged. Existing go-redis maintenance
+notification warning is recorded, not claimed fixed. 346 files safely synced.
+Task scratch/build caches cleaned; source, program, compressed tests, images and
+verified backups retained. See ../ops/reports/subms-upgrade-9010-20261204/REPORT.md.
+
+## New165/9009 upstream 2.26.1 ms.62, 2026-12-02 08:50 Beijing
+
+Official stable v2.26.1 (33ccaf48cba0105de45db42999ed644d2959bd01) merged onto
+complete published ms.61. Final revision 2d3bce8c1abb2a72c76077d49f53d9902bf30d24.
+Preserve published customizations, strict browser_tabs normalization, image-cache
+unknown-intersection settlement, v1 deadline/retry vetoes and long-media budgets.
+Native standalone context retains upstream identity. Browser normalization follows
+original ingress/session capture; handler handshake regression preserves its veto.
+297 files synced; pristine BlacklistDialog replaced by upstream IPRuleDialog.
+52,198 unique backend tests covered by the initial full run plus final two-file
+regression and three serial health-package repetitions; preserve the initial timing
+failure and exact evidence. Final 5,284 focused/5,284 race, 449 PG/Redis, vet,
+7,160 unchanged-frontend tests, built UI and real-image billing/rollback/media pass.
+514 migrations unchanged; 9009 writer, DB/Redis TLS, 128/8 pool, data and 90/120
+second drain retained. Only image and exact 29008 ACX origin allowlist changed.
+9010/ms.61 remains untouched; no traffic/WAF/route switch. Old peers do not enforce
+new DeepSeek quotas or whitelist_rules. ACX29008 still.62, so v1 is Sub-local only.
+Own scratch/compiler files/native copy and unused builder caches cleaned; complete
+source/binary, compressed logs, current/rollback images and verified backups kept.
+See ../ops/reports/subms-upgrade2261-9009-20261202/REPORT.md.
+
+
+## New165/9010 integrated ms.61, 2026-12-02 00:16 Beijing
+
+Published 2.26.0-riyue-ms.61 from complete ms.60; revision
+8a1c9bf7275d8077cf0913a9b1f38a73fb53bbfa. Strict ambient browser_tabs accepts
+absent/null/empty namespace without weakening genuine tool call ownership.
+Unknown image/cache intersection stays explicit; valid aggregate billing works
+without inventing image-cache counters or changing prices. Recovery v1 only
+constrains existing retries and targets an exact ACX origin. Uncertain submitted
+POSTs stop; preserve precise HTTP/2/ticket/local rejection diagnoses. Long image
+requests retain existing budgets, with no new text 60-second deadline. Add
+write/flush/ingress-cancel evidence and separate tool/reasoning/text timing.
+50,869 backend, 3,300 focused, 3,300 race, 433 PG/Redis, vet and actual-image
+wallet/media/long-stream/rollback checks passed. All 295 frontend assets retained;
+514 migration checksums unchanged. 9010 reader, local DB/Redis TLS and data remain.
+Only image, 90-second app drain, zero delay and exact 29008 allowlist changed;
+container stop 120 seconds retained. No route switch or paid production test.
+29008 is still ACX .62: only Sub's local deadline is active pending peer upgrade.
+53 source files synced; task scratch/cache cleaned with useful source, binary,
+compressed evidence and rollback kept. See
+../ops/reports/subms-ms61-integrated-9010-20261201/REPORT.md.
+
+
+## New165/9009 ms.60, 2026-12-01 21:18 Beijing
+
+Published 2.26.0-riyue-ms.60 from the complete ms.59, retaining the ms.57 peer lineage.
+Revision 0df03ac7198b3c7a26986ab5b8708e2f80cfc24f. Exact upstream cooldown codes
+retain 400, bounded Retry-After and no automatic replay or whole-channel penalty.
+New policy_cooldown logs distinguish existing restrictions from fresh cyber hits.
+Account UI labels today's errors and process-local HTTP errors separately, adds
+deduplicated persisted Responses final outcomes including HTTP-200 stream failures.
+Cancellation/incomplete/unknown observations stay separate; v2 display cache keeps
+mixed-slot compatibility and existing monitor pause thresholds remain unchanged.
+9009 application drain explicitly 90 seconds within the existing 120-second stop
+budget; log active handlers and completion. 50,841 backend, 7,105 frontend, 433
+PG/Redis, 309 race tests and actual-image 8-second stream drain/rollback passed.
+514 migrations unchanged; 9010/ms.59, traffic routes, WAF and other apps retained.
+27 files synced; source/binary/rollback/evidence retained, task scratch/cache cleaned.
+Four frontend compiler scratch files (126,153 bytes) remain after automatic policy
+blocked deletion. Independent scheduled backup has pre-existing failures; no backup
+configuration changed and full rollback backup hashes reverified. Details:
+../ops/reports/subms-ms60-9009-20261201/REPORT.md.
+
+## New165/9010 ms.59, 2026-12-01 18:25 Beijing
+
+Published 2.26.0-riyue-ms.59 from complete ms.58, reconciling the ms.57 peer.
+Revision b7039a5e2bc4ccb5d651422b5b373ea17819c458.
+Recognize verified agent.browser_tabs ambient UI context and allow verified
+automation/heartbeat envelopes alongside unambiguous historical tool records.
+Preserve unknown/genuine missing tool identity and response-owner rejection.
+Expose structured upstream_bad_request and continuation_context_unavailable as
+400/409 instead of generic 500, without replay or account-health penalties.
+Parse explicitly reported cached image-input tokens; preserve existing prices,
+Fast and cache-subtraction rules, and never infer missing image-cache counts.
+Bounded diagnostics prefer late invalid items and include numeric usage and
+request attribution for billing failures. No raw prompt or credential logging.
+50,827 backend tests and 1,069 focused tests passed; old/new real-image replay,
+error, exact image-cache settlement and old-version compatibility passed.
+Only 9010 replaced; 514 migration checksums, mounts, TLS and reader roles retained.
+Old process exited normally but exhausted its existing 5-second drain budget.
+9009, routes, WAF and other services retained. No paid inference or Git commit.
+Detailed audit and limitations: ../ops/reports/subms-ms59-9010-20261201/REPORT.md.
+
+## New165/9010 ms.58, 2026-12-01 17:02 Beijing
+
+Published `2.26.0-riyue-ms.58` from complete ms.57 after reconciling the live
+ms.55 and ms.57 source manifests. Revision `14b19c1591bf622042bc5f81850ef05fd81a1041`.
+Completed replayed web-search items have their own item ID. They no longer
+block conversion of verified Codex delegation envelopes to user input.
+Both local missing-`call_id` error variants were reproduced with the exact
+older images; the new image passes both replay forms and still rejects
+unpaired genuine results and unowned previous responses. 50,811 backend checks,
+314 targeted checks, and isolated mixed-version rollback and reader UI passed.
+Production 9010 health, TLS, mounts and reader roles verified; 514 migrations and
+all other services and routes retained. No domain switch or paid inference.
+See `../ops/reports/subms-ms58-9010-20261201/REPORT.md`.
+
+## New165/9009 ms.57, 2026-12-01 15:56 Beijing
+
+Published `2.26.0-riyue-ms.57`, based on the complete publishedms.56, with the
+reviewed previously unpublished ACX error adapter. Upstream latest rechecked at
+15:50 remainsv2.26.0/7282d9c4a787e2932208569f289c537404122e61.
+Source8308da0526b384951fbf1d59923fff7bc2a494e2; image9154ab23bdba95ae5c63c8b285dcd69068ecd6d341a9aa7943c95be008a75f51.
+Structured errors no longer collapse to generic500solely because health policy
+uses[100]. Bound RPM,risk outage and exhausted retry budgets stop replay; memory
+retry remains at most one and configured zero stays zero. No whole-channel health
+penalty for request-scoped failures. Committed streams terminate once and preserve
+known usage without changing billing/Fast/cache rules or bypassing authorization.
+50807backend/1603race/446PGRedis/7098frontend passed; actual-image3protocols,
+cache-wire parity,new/old/new billing compatibility and12UIviews passed. Earlier
+candidate failures were fixed,not waived; final whole suite has zero failures.
+No schema change,514applied checksums preserved. Only9009image changed; localTLS,
+PG128/8,Redis256,writer/V2/trusted proxies retained.9010,ACX,40000androutes unchanged.
+All20changed source paths synchronized,unrelated work and original copies retained.
+Cleanup completed with exact lists; current/previous images and two verified full
+backups retained. The16:00core backup completed16:10:08and includes the new runtime
+plus158core tables(4706302data bytes); no extra restore drill or backup policy
+change. No domain cutover,paid inference,Gitcommit orpush.
+See `../ops/reports/subms-ms57-9009-20261201/REPORT.md`.
+
+## New165/9009 ms.56, 2026-11-30 16:04 Beijing
+
+Published `2.26.0-riyue-ms.56` from complete published ms.55 plus official
+v2.26.0 `7282d9c4a787e2932208569f289c537404122e61`. Source revision
+`81741a7dc4fb5bb0daddb37d816992c8655bfc25`;427release changes synchronized
+without overwriting unrelated unpublished work. Cache wire/settlement parity,
+Fast costs, video, timing diagnostics, authority and financial semantics retained.
+Known mixed automation/delegation bootstrap400fixed; malformed IDs remain
+rejected, guidance corrected and bounded content-free structural diagnostics
+added. The six historical errors still lack offending input structure, so this
+is not claimed as their proven unique cause. No synthetic IDs/history omission.
+50723backend/460race/341focused/446PGRedis/7098frontend tests passed, plus
+actual-image parity/rollback and12UIchecks. Two full383table restore checks.
+9009writer/V2on/pool128/8/localPGRedisTLS retained;9010,ACXandroutes unchanged.
+Only additive249/403migrations,512previouschecksums unchanged;398/399/400deferred.
+V2naturallyadvanced16:04->16:14;finalbillingpending0. Scopedcleanupcomplete.
+Essentialdatabasebackupplan andsyntheticreplicationtested, but productionstandby
+NOT installed: wal_level=logical requires separately confirmed primaryrestart.
+See `../ops/reports/subms-ms56-9009-20261130/REPORT.md`. NoGitcommit/push.
+
+## New165/9010 ms.55, 2026-11-29 00:09 Beijing
+
+Published2.25.6-riyue-ms.55 from the complete publishedms.54 and officialv2.25.6
+82988694ae4cece6493562cd06bc323c8b290b14. Release source
+8fe0b7dff5f0faedf93259c7bcda1b5daef82837; binary
+ecdbab0b4eff427910014a5108c100dde8a460b6cbef0810b4736e1c2b124fbe.
+Downstream HTTP/WS usage now projects the same customer cache classification
+and deterministic sample as settlement. Recompute totals without counting
+cached input twice; retain original measurements for account cost and audit.
+Latest FreeFast statistics/group constraints merged without retiring diagnostic
+tables/UI, original controls or staged accounting.401/402additive migrations
+applied,510previous checksums kept,398/399/400still deferred.
+9010 retains local PG/Redis TLS,128/8,reader/global jobs off/V2off and its existing
+data volume. Trusted proxies now include loopback.9009 and routes unchanged;
+user must switch traffic for new requests to use the fix.
+Full49618/race405/integration422/focused91 and actual-image parity/rollback/12UI
+checks passed; final test-only lock-copy repair rechecked389routes and vet.
+165changed source paths merged into the working tree preserving unrelated
+unpublished edits, which were NOT packaged. No Git commit/push.
+Two PG backups independently restored; task-owned build scratch cleaned.
+Full receipts:../ops/reports/subms-ms55-9010-20261128/REPORT.md.
+
+## ACX Risk-Unavailable Contract, 2026-11-28 (Local Only)
+
+Extend the existing unpublished ACX error contract for the exact structured
+`risk_control_unavailable` code. Preserve503/retry-later instead of generic502,
+stop same-channel/next-account replay and suppress request-scoped account-health
+penalties. Cover direct HTTP, compatibility HTTP, SSE and buffered-SSE-to-JSON;
+"no violation" must not be mistaken for a policy keyword. Actual403 policy and
+unconfigured/unavailable reviewer semantics remain unchanged.
+
+206service and270handler test/subtest passes,12conditional skips; no live port,
+DB/Redis/TLS, trusted proxies, Fast/billing, role or account changes. The current
+ms.54 source manifest has no missing paths. No deployment and no chat messaging.
+Full report and coordinated ACX/companion changes:
+`../ops/reports/risk-admission-local-20261128/REPORT.md`.
+
+## ACX Error Contract Adapter, 2026-11-27 (Local Only)
+
+Add explicit handling for ACX's header-budget exhaustion, bound-account/pool
+RPM and request-memory-capacity errors. Prevent request-scoped errors from
+disabling an entire upstream channel before retry classification. Stop automatic
+replay when ACX's budget is exhausted or bound history cannot move; memory
+capacity gets at most one retry, while configured zero still stays zero.
+Preserve client429/503/504 in JSON and committed SSE. No keyword-only matches,
+policy bypass, history omission, billing/migration change or deployment.
+Local service/handler regressions and the ACX companion-side changes are recorded
+in `../ops/reports/acx-error-fixes-local-20261127/REPORT.md`. Existing work is
+preserved; no other chat was contacted. Both candidates remain unpublished.
+
+## New165/9009 ms.54 Image Promotion, 2026-11-27 21:23 Beijing
+
+Reused the exact current9010 image without rebuilding. Only9009's Compose image
+and `SERVER_TRUSTED_PROXIES=172.30.165.1/32,127.0.0.1/32` changed. Existing writer,
+V2/background jobs, local PG/Redis TLS, pool128/8, volumes and bindings retained.
+The fullms.54 source/compatibility overlays below are unchanged;510 migration
+entries unchanged.9010 and every other container/route remained untouched.
+Two synthetic proxy-chain login requests changed from shared429 to missing-field
+400 with independent Redis counters while the original localhost ban persisted.
+No real credentials/inference. Health/UI/private origin/TLS/scheduling verified.
+Traffic remains user's choice; public9010 still has its original trust settings.
+Oldms.53 rollback image/config retained;unused builder cache174.4MB reclaimed.
+Report:`../ops/reports/subms-ms54-9009-login-proxy-20261127/REPORT.md`.
+
+## New165/9010 ms.54, 2026-11-27 17:29 Beijing
+
+Published `2.25.4-riyue-ms.54`, final source
+`1be4c3cb05809a19288d3de79c28afcf4be4a85a`, from the complete publishedms.53.
+Official v2.25.4 commit `d8f00260f44bf6a6d0385eaa92c74841ab5476d5` was verified.
+Retained diagnostics and staged billing/cache invalidation for the ms.53 peer;
+destructive migrations398/399/400 stay deferred without ledger/checksum edits.
+Pure request hashes/validation are reused; no permission TTL or final authority
+check was relaxed. Full frontend visibility is independent of periodic jobs.
+9009 remains unchanged,9010 uses existing local Sub PG/Redis with verified TLS,
+pool128/8,reader snapshots and V2 disabled. No domain cutover or paid inference.
+All19 changed files match the tested frozen source; unrelated work is preserved.
+No Git commit/push. Final Compose is
+`/opt/sub-ms-9010-ms54-20261127/ui-fix/compose.json`, not the retired directory.
+Paired preparation latency is roughly unchanged to modestly faster; allocation
+bytes fall11%-15%, not a promise to eliminate upstream/risk-service long tails.
+Health/UI/admin/private-WAF/scheduling/TLS, shared billing/rollback and cleanup
+receipts: `../ops/SUB_MS_2254_MS54_9010_165_20261127.md`.
+
+## Retired165/9008 And9010, 2026-11-27 09:55 Beijing
+
+Latest direct user authorization deleted both named application containers and
+the exclusive9010/ms.52 image/tags. Preflight found no in-flight HTTP connections
+or proxy/startup references; both exited normally. Configurations and compressed
+logs were privately archived before removal; Compose files renamed retired.
+9008 shared ms.53 with active9009, so that image remains. Previous ms.51 remains.
+9009 container`0d3c39ea1b00`,image,start/config,PG/Redis,ACX,WAF,routes and formal
+SSH tunnel are unchanged;9009 health/ready/public settings200. No DB,Redis,data
+volume,source or business-record deletion. No broad prune,build or Git commit.
+Historical9008/9010 deployment records below are not current operating state.
+Do not rerun the retired deployment/audit scripts that require those containers.
+Report:`../ops/reports/subms-retire-9008-9010-20261127/REPORT.md`.
+
+## Repaired9009 Scheduler Publication And Compared Slots, 2026-11-27
+
+At09:10 Beijing, changed ONLY9009 snapshot mode reader -> writer and gracefully
+recreated it from the same ms.53 image. An empty new Redis had no publisher;
+ready200/unauthorized401 had missed actual generation503. Snapshot publication
+now comes from9009's own database; no old data or cache was copied/restored.
+Standby=false,V2 enabled,pool128/8,TLS and private bindings retained.
+Current container:`80ba7dac0d51ea7121a4fc907a3486146aa31f61e003598e576ab40524c78ddc`.
+
+Both9008/9009 completed4/4 bounded real requests with the same model/effort/input.
+Excluding one warmup each, first-visible medians3.675s/1.667s and pre-send
+2.219s/11.6ms. Five-minute PG/Redis/ready checks21/21 each; no endurance/high-load
+claim. Different data domains, live loads and caches prevent attributing all
+differences to SSH. Old shared scheduler outbox also has a backlog; not modified.
+9008/9010,formal tunnel,other containers/routes preserved; Channel Manager paused.
+No application code/image build or Git commit. Config backup and evidence retained.
+See`../ops/reports/subms-9008-vs-9009-20261127/REPORT.md`.
+
+## Deployed Existing ms.53 To165/9008 With Direct SSH, 2026-11-27
+
+At08:40 deployed the same validated ms.53 image to new private9008; no rebuild
+or application source change. It shares9010's old database via the formal165
+direct SSH tunnel and original TLS Redis,not9009's local data domain. Keep full
+UI/API role,unique node ID,pool128/8 and verify-full; no domain switch.
+At08:43 user requested V2 summaries: enabled only9008's worker,observed real
+watermark advancement08:07 ->08:43,300s cadence. No manual historical backfill.
+9009/9010,tunnel,other services/routes unchanged; Channel Manager remains paused.
+Scope tests,health/private origins,application tunnel sockets,TLS and510 migration
+checksums passed. Cleanup completed;0B unused build cache,no business deletion.
+See`../ops/SUB_MS_9008_DIRECT_SSH_20261127.md`. No Git commit/push.
+
+## Activated: ms.53, 165/9009, 2026-11-27 08:25 Beijing
+
+Data owner activated the same verified ms.53 image at08:25:12, after the user
+explicitly accepted leaving post08:08:50 snapshot records uncopied. Standby is
+false; new-database V2 is enabled. Ready/public settings200,unauthorized APIs401,
+private origins and new PostgreSQL TLS connections verified in the activation
+receipt. Current container:`20c3991f8bd62af23433e37ae4a6c9bb69275bfec6be6ae8d13e7e9576fc6778`.
+
+The new database is now authoritative for9009: no further catchup,old-snapshot
+restore or overwrite is permitted. Do not reapply the old standby-only plan.
+9010/old database/domain routes remain unchanged; Channel Manager stays paused.
+User controls traffic switching. This follow-up only reviewed the local receipt
+and updated records; no code rebuild or production operation was performed.
+Evidence:`../ops/reports/sub-data-local-20261127/activate-target.json`.
+
+## Released In Migration Standby: ms.53, 165/9009, 2026-11-27
+
+At08:12 Beijing deployed `2.25.3-riyue-ms.53` from complete ms.52. Auth cache-miss
+reads become one consistent SQL projection; existing cache/final-send/financial
+semantics remain. Selection IO covers sticky paths. No schema or upstream merge.
+`RUNTIME_MIGRATION_STANDBY=true` precedes setup/dependency construction: no data
+connections or business workers; health/static200,ready/API503. New local PG/
+Redis/TLS parameters are staged; business is NOT active.9010/routes unchanged.
+User separately paused Channel Manager at08:13; data/config retained,autostart off.
+
+Combined backend49,390,race4,652,integration399,vet,actual-image billing/Fast/
+rollback and12 page checks passed. Exact source provenance/late gates documented;
+production TTFT not measured.14 reviewed deltas synchronized without overwriting
+unrelated work. Source`0be744690b4b8b08f6034aab2508a0791adecaad`; no Git commit/push.
+Scoped build cleanup completed. This standby phase was superseded by the
+08:25 activation described above; do not restore its old runtime configuration.
+See`../ops/SUB_MS_AUTH_STANDBY_9009_165_20261127.md`.
+
+## Released: Send-Path Authority Reads, 165/9010, 2026-11-27
+
+At00:54 Beijing, released `2.25.3-riyue-ms.52` only to new165/9010 from the
+complete published ms.51 baseline. Single-snapshot account/parent/group/pause
+projection, combined slot authority and final managed-grant fencing reduce
+roundtrips without extending auth/admission TTLs or removing final checks.
+Bounded SQL/Redis observations preserve first-visible timing and colors.
+
+The user's larger-pool request is applied as128 max-open/8 idle. Database uses
+the existing formal SSH tunnel at `db-direct.riyuexy.internal:15432`, verify-full
+TLS preserved. Ten tunnel sockets, no public5432 socket, and both private origin
+bindings verified. Redis/node/role/work settings unchanged; V2 aggregation stays
+only on9009. No9009/ACX/CC/tunnel restart, proxy switch or new database migration.
+
+Combined backend49,376, race6,372, database integration108, vet, frontend build,
+actual-image shared billing/cache/Fast/rollback and12 browser views passed.
+Injected20/40ms DB RTT benchmarks improved pre-send median2.223->1.632s and
+4.103->2.778s, but did NOT reach the <=1s median/<=1.5s P95 target. No production
+inference test or upstream-tail fix is claimed. See the report's exact measured
+revision and final managed-fence-only patch distinction.
+
+Source `5b4528148d2755a42268d5ee8bfea7d2c9d4a029`. Server builder cache and
+reviewed local scratch cleaned; source/current/rollback/backup evidence retained.
+26 reviewed source deltas synchronized without resetting existing work. No commit
+or push. Details: `../ops/SUB_MS_PRESEND_9010_165_20261127.md`.
+
+## Configured: 9009 Direct DB Tunnel And V2 Handoff, 2026-11-26
+
+At 22:24 Beijing, only new165/9009 was recreated with the same ms.51 image.
+Its database connections now use the persistent, restricted direct SSH tunnel:
+`db-direct.riyuexy.internal:15432`, mapped to host bridge `172.30.165.1`.
+The existing database certificate covers that name, so verify-full remains.
+128/8 pool limits, connection/cancellation protection, app ports and Redis remain.
+The dedicated systemd tunnel starts at boot and passed automatic recovery,
+authenticated read-only TLS, prohibited-destination/command/reverse-forward tests.
+9010, other application containers and public proxy routes were not changed.
+
+Enabled only the V2 passive aggregator on9009. Shared configuration was already
+enabled; the old238 workers stopped at10:30 while new replicas had disabled this
+worker. Stats had therefore stopped at10:28. The same published RecomputeRange
+implementation backfilled10:28 to22:26 in72 bounded ten-minute chunks, finishing
+22:34, under the existing singleton lock. No balances, raw usage, billing queues,
+dedup records or payment data were rewritten; active intelligence probes unchanged.
+Both slots' monitor APIs return populated shared data. No app source/image rebuild,
+new migration, paid inference, Git commit/push or automatic public cutover.
+Evidence and rollback: `../ops/SUB_MS_9009_DB_TUNNEL_V2_20261126.md`.
+
+## Released: Upstream 2.25.3 And 9009 Pool 128, 2026-11-26
+
+At 21:38 Beijing, upgraded only new 165/9009 to `2.25.3-riyue-ms.51`,
+from the complete published ms.50 source plus upstream v2.25.3. Published
+customizations and the bounded lib/pq connection/cancellation patch remain.
+The only runtime configuration change is max-open connections 32 to 128;
+idle cap 8, lifetime 30 minutes, idle lifetime 5 minutes, certificate verification,
+database/Redis endpoints and the five-second connection timeout are unchanged.
+9010 remains ms.50 / pool 32; other containers, routes and public traffic were
+not changed. Both loopback and `172.17.0.1:9009` remain available.
+
+Full backend/frontend/race/vet, real-image billing/audit/shared-cache tests,
+full production-backup restore, old-peer and new/old/new compatibility passed.
+Eight exact upstream migrations were applied; the ledger now contains 510.
+Two destructive upstream migrations are deliberately deferred for old-9010
+compatibility, without false completion records. No historical billing replay
+or deletion was manually performed on production. One already-staged event
+completed naturally only in the isolated restore, with matching debit/usage.
+
+Frozen source `1b5051ce27dd6630e3e083a1203d0b532ac92447`; source archive,
+runtime, verified backup and rollback image/configuration are retained.
+The local source delta is synchronized without resetting unpublished edits;
+the local lib/pq replace comment/location is preserved. No Git commit/push.
+Increasing the connection limit does not repair the underlying network loss.
+See `../ops/SUB_MS_2253_9009_165_RELEASE_20261126.md` for evidence and cleanup.
+
+## Requested 9009 Private Origin Binding, 2026-11-26
+
+At 17:30 Beijing, added `172.17.0.1:9009` alongside the existing loopback binding
+on 165 after verifying the 9009 application had no established HTTP connections.
+Only 9009 was recreated; it remains ms.49 with the same environment and data
+mounts. SafeLine tengine/management probes passed; public-IP 9009 stayed closed.
+The active 9010 container, all other services and reverse-proxy routes were
+preserved. No image upgrade, site save, database/Redis change or build occurred.
+The private Compose backup and operation receipts are retained in
+`../ops/DB_GUARD_165_9010_20261126.md`.
+
+## SafeLine Private Origin Binding, 2026-11-26
+
+At 17:21 Beijing, the 165/9010 ms.50 standby gained `172.17.0.1:9010` alongside
+its existing loopback binding because SafeLine rejected a loopback origin.
+Only 9010 was recreated, after confirming no active clients; image, environment
+and data mounts were preserved. SafeLine tengine and management namespace
+readiness probes returned 200; public-IP 9010 remained closed. 9009, other
+containers and reverse-proxy routes were unchanged. The user manages the site
+save/cutover. Private Compose rollback evidence is retained; no build garbage
+was produced. See `../ops/DB_GUARD_165_9010_20261126.md`.
+
+## Released: Bounded DB Connections And Cancellation, 2026-11-26
+
+At 16:48:45 Beijing, published `2.24.1-riyue-ms.50` only to the new 165/9010
+standby. Complete ms.49 source and existing customizations remain, with a local
+lib/pq v1.10.9 patch for five-second initialization and two-second cancellation
+cleanup. Context cancellation covers SSL/auth, BEGIN and COPY; lazy SQL Open,
+error contracts and safe connection reuse are retained. No short blanket SQL
+timeout or monetary replay was introduced.
+
+Full backend 48,551, race 2,642, billing integration 64, driver/TLS fault tests,
+actual-image pricing/audit, shared SQL/Redis, rollback and 12 browser views passed.
+Live readiness, 289 assets and invalid-credential large request passed; migration
+ledger 502 remained identical. 9009, existing routes, DB/Redis and other services
+were preserved. The return-path packet-loss issue is confirmed but NOT repaired;
+healthy standby checks do not prove production traffic recovery. No cutover.
+
+Source `a5351095e2ed03ddc9d3385349d8f861d24a6909`; cleanup and preserved artifacts
+are recorded in `../ops/DB_GUARD_165_9010_20261126.md`. This outcome note was added
+after packaging; the frozen source manifest remains unchanged.
+
+## Deployed Existing Release To New Host, 2026-11-26
+
+Deployed the complete published ms.49 image to 38.46.219.165, container
+`sub-ms-9009`, bound to `127.0.0.1:9009`. The user manages public reverse proxy.
+Existing PostgreSQL, Redis DB0, secrets and business configuration remain shared;
+no code merge, new database, data restore or domain switch occurred. Source
+9009/ms.49 and 9010/ms.48 remain unchanged. Full UI and 290 assets verified;
+admin/auth, TLS data connections and upstream transport checks passed.
+The new full node reads existing scheduler snapshots and disables selected
+local cleanup/aggregation workers. Legacy internal upstreams use restricted
+SSH links to the old host. Do not retire the old writer/upstreams yet.
+Only scoped DB/ACX source allowlists and SSH link access were added. Unrelated
+concurrent ACX deployment was preserved. No paid generation was tested.
+See `../ops/SUB_MS_NEW165_DEPLOYMENT_20261126.md` for evidence and cleanup.
+
+## Released: Request Preparation Optimization, 2026-11-22
+
+Released ms.49 from the complete published ms.48 source to 238/9009 only at
+17:35:46 Beijing. 9010 and public routes remain unchanged.
+Request-local pure computation caching and exact-body independent readers
+reduce repeated history decoding, canonicalization and body copying. Mutable
+account/owner/tool authorization is still checked on every actual attempt.
+Reasoning projection preserves complete input and numeric precision; additional
+timings and payload-category byte counts contain no customer content.
+Includes the separately reviewed structured model-404 and error request-ID
+repairs. No schema, billing, audit, model, proxy or public-route changes.
+VM2 stays removed. Final source is `460113d0fab96c16199382e121bbd983dc0dc3b8`.
+The 65MiB synthetic preparation median improved 44.82-46.76%; cumulative
+allocation fell 79.99-82.48%. Production TTFT improvement remains unverified.
+Full backend 48541, final handler 4526/service 8, race 1816, frontend 6835,
+actual-image billing/history/audit, 12 browser views and full restore/rollback
+passed. Both slots remain healthy. Cleanup preserved current/rollback images,
+two verified backups and rebuilding artifacts. No paid inference or Git push.
+Source and final gates are recorded in `.build/preforward-ms49-9009-20261122`;
+see `../ops/SUB_MS_PREFORWARD_9009_20261122.md` for measurements and cleanup limits.
+This outcome note was amended after packaging; the frozen source is unchanged.
+
+
+## Released: Upstream 2.24.1 To 9010, 2026-11-22
+
+At 10:00:18 Beijing, 238/9010 was upgraded to `2.24.1-riyue-ms.48` from the
+complete published ms.47 baseline. Cache-read billing and customer whitelist,
+raw account costs, free Fast, video, usage UI, channel manager and original
+audits remain. VM2 and the retired layered integration stay removed. This
+supersedes the earlier official-only 9010 preparation; that image was not deployed.
+
+Source `4ffe3fecaa7324a7e79362a8b24f830f18f029f6` includes upstream v2.24.1 and
+preserves 8,880 published files byte-for-byte. Custom cache billing and official
+procurement snapshots coexist in 70-column inserts. The upstream probe receipt
+now survives the request-local usage copy while keeping raw account costs and
+canonical settlement intact. Existing configuration was not reset.
+
+Full backend48,525/1,112 conditional skips, frontend6,835/53, focused race1,158,
+15 release guards, build/vet, actual-image mock billing/audit/94MiB requests,
+shared-Redis writer-order checks,12 browser views and full backup restore with
+both old9010 rollback and9009 coexistence passed. Final race uses a documented
+UTC test-only overlay for the pre-existing global timezone initializer; runtime
+source is unchanged by that fixture. Failed initial receipts remain recorded.
+
+Only9010 was replaced.9009/ms.47, its source, all other41 containers, public
+routes, shared SQL/Redis credentials and data mounts remain unchanged. New
+scheduler features stay off while the peer is older; enabling probe penalties,
+Qwen video modes or independent OAuth429 requires a compatible-peer plan.
+Migration ledger502 preserves497 historical entries;290 asset hashes verified.
+At10:04 both health endpoints were OK, with no VM2-unavailable/critical SQL/panic
+signals. No paid generation, public cutover or Git commit/push was performed.
+
+Task-owned clone/build scratch and unused builder cache were cleaned; current
+and rollback images, verified full backups, frozen source and receipts remain.
+See `ops/SUB_MS_UPSTREAM_2241_9010_RELEASE_20261122.md` for hashes, disk deltas,
+test limitations and recovery. Main source was synced without resetting the tree.
+
+## Released: Remove VM2 From 9009, 2026-11-21
+
+At 22:44:08 Beijing, 238/9009 was released as `2.23.1-riyue-ms.47`, starting
+from the complete published ms.46 source. It removes
+the VM2 engine, vendored rules, bridge client, admin pages/routes, dispatch hooks
+and remaining retired layered-engine code. Original content moderation, prompt
+audit, penalties, safety prompts, allowlists and evidence remain governed by
+their original settings. Disabled upstream auditing no longer retains a second
+copy of a potentially large request. No schema or financial data changes.
+
+Source revision: `5bff490707bdfb00fceeb8dabd7c18e51d6f24d0`. The 9010 runtime,
+its referenced companion, shared risk settings and domain routes remain unchanged.
+The new 9009 binary does not read VM2 settings, and its VM2 environment is removed.
+Original audit APIs remain200/authenticated; retired VM2/layered APIs return404.
+
+Backend6231, race6231, frontend6747, all-package compilation/vet, 12 release
+guards, synthetic actual-image JSON/SSE/94MiB request and original moderation
+block/evidence checks passed. New/old/new rollback and 12 browser views passed.
+Final race cases are serialized because existing tests concurrently change Gin
+test globals; request goroutines remain instrumented. No paid inference.
+Production289 asset hashes and497 unchanged migration rows were verified.
+At22:47:47 both slots remained healthy, with no VM2 unavailable errors in the
+bounded post-release log and successful follow-up manager polling.
+Cleanup recovered1,505,792,000 server bytes and2,190,794,752 local bytes; current
+and rollback images, verified backups and rebuild source remain. No Git commit,
+push or domain cutover. See `ops/SUB_MS_VM2_REMOVAL_9009_20261121.md`.
+
+## Released: Upstream 2.23.1 To 9009, 2026-11-20
+
+At 23:55:13 Beijing, 238/9009 was upgraded to `2.23.1-riyue-ms.46` from the
+complete published ms.45 baseline. All published custom billing, usage, video,
+VM2 and channel-manager features are retained. The structured ACX risk403 fix
+below is included. Native Videos dispatch now respects requested models and
+existing custom adapters in mixed groups, preserving JSON/multipart bodies.
+
+Final source revision: `bfa0dfe788802640a856c7ca20a77dc01486502a`.
+Controlled main-site writes are enabled on 9009. The independent manager's
+control.3 client targets 9009 explicitly, with no fallback. Both slots still
+share account records. 9010 runtime/Compose, its VM2, public routes and selected
+risk policy remain unchanged since the user's restriction; an earlier same-image
+9010 recreation before that restriction is recorded, not concealed.
+
+Full backup restore and new/old/peer rollback passed. Final race841, focused
+video625, frontend6766/53 skips, ten release guards, actual-image compatibility,
+desktop/mobile and291 production asset checks passed. The initial backend run's
+single timing-sensitive keepalive failure passed20 unchanged reruns; exact scope
+and limitations are in `ops/SUB_MS_UPSTREAM_2231_9009_RELEASE_20261120.md`.
+No paid inference, Git commit/push or domain traffic switch.
+
+## Local: Preserve Relay Risk 403, 2026-11-19
+
+Read-only production diagnostics confirmed that ACX `policy_blocked` and
+`risk_review_unavailable` HTTP 403 responses were retried and eventually mapped
+to generic HTTP 502 by 9010. These exact structured errors now terminate native,
+passthrough and compatible OpenAI HTTP requests without retries, account-health
+penalties or new local cyber-policy violations. Safe code/type/message and
+non-retryable intent are retained; private rule details and echoed input are not.
+Already committed SSE responses carry a terminal error and intended status 403.
+Unknown 403 and genuine credential failures retain their existing behavior.
+
+Network-isolated regression: 140 passed, zero failed/skipped. The original
+code reproduced four incorrect retry decisions; mock forward calls now make
+one upstream attempt and return 403. Task-owned build caches were removed.
+This is not a deployment or a change to VM2 selection, ACX policy, production
+credentials, rules or routing. No paid inference or Git commit/push.
+See workspace `ops/SUB_MS_UPSTREAM_RISK_403_20261119.md` for evidence and checks.
+
+## Released: Upstream 2.23.0 And Native VM2, 2026-11-19
+
+At 16:29:14 Beijing, released `2.23.0-riyue-ms.45` to 238/9010 only.
+The upstream `v2.23.0` three-way merge preserves custom usage/Fast/cache billing,
+video and channel-manager changes, including the previously unpublished work.
+Source revision `2bb2396614d6e7bd87329fa37eacb8c073b96362` is captured in the
+immutable release manifest. No Git commit/push; 9009 and domain routing unchanged.
+
+The native VM2 engine/rules remain pinned to `8fdefdae9fe73d5027142c186ca707a61c4c2859`.
+Original auditing stays selected and Jev stays off. The administrator can select
+15 existing platform types with all/invert/clear controls. Excluded platforms and
+unsupported protocols retain original auditing; selected VM2 outages fail closed.
+GPT inspection and current-session-only sanctions are explicit adaptations.
+Old custom layered/extraction routes are disconnected, and their owned production
+history, policies, pins/sanctions and Redis state have now been removed after
+fresh scoped backup/recovery. Original audits and business/financial data remain.
+Empty compatibility schemas plus a new `off` tombstone protect old-9009 behavior.
+
+Final r4 checks: backend46086 passed/1016 conditional skips, race757/0,
+frontend6714/53 across660 files, native/bridge159, DB integration12/0,
+native Linux reservation renewal20/20, release safeguards10, vet/type/build,
+local HTTP and1920/1440/390 browser checks. Full production backup restored in
+isolation; new/old shared-DB and rollback compatibility passed. Five truncated
+evidence exports still score4/5;1427 passes, and real Jev is not validated.
+No paid inference. The video shared model-map cache race is fixed by an isolated
+request-local Account copy; customer/account billing separation is preserved.
+
+Health, authenticated admin APIs, assets, migration checksums and unchanged
+environment/bindings verified. The first Redis cleanup's private-CA failure was
+resolved by reusing the application's existing CA, without disabling TLS checks.
+Only unused server build cache and reviewed own scratch were cleaned; current/
+rollback images, backups, runtime data and stopped restore containers remain.
+See workspace `ops/SUB_MS_UPSTREAM_2230_VM2_9010_RELEASE_20261119.md` for exact
+hashes, disk measurements, deployment/deletion receipts and recovery instructions.
+The local-only and history-retained entries below describe earlier stages.
+
+## Local: Native VM2 Pipeline Dashboard, 2026-11-19
+
+The 19147 risk page follows the requested six-column flow: ingress, native
+distillation, hard regex, refusal cache, Jev, and pass. All native gates
+remain in the original engine; ingress/pass are counters, not classifiers. Jev stays
+off for later user configuration. No native regex or classification is rewritten.
+Added saved-versus-draft state, searchable account scope with checkboxes,
+folding whitelist, native stage filters, model usage and encrypted evidence access.
+
+New diagnostics aggregate original verdicts, deduplicate authenticated request
+IDs across scope rechecks/retries, separate unavailable from violations, and use
+Beijing dates. Preview has no counters. Unknown reviewer costs remain unknown;
+business billing is untouched. Prior coarse counters are not backfilled as stage
+history. Native tests 121/121, bridge tests 38/38, focused frontend tests 6/6,
+type/i18n/build/lint, focused Go tests and 1920/1440/390 browser checks pass.
+The real loopback run verifies 24 native requests (14 blocks, 10 passes),
+zero Jev calls, evidence/session persistence and unchanged saved rules.
+Corrected an earlier Messages harness false positive: the fixture now allows
+Messages dispatch and requires native risk error codes, not just HTTP 400/403.
+Only local 19147 app/VM2 changed; production and 19090 remain untouched.
+See `docs/VM2_RISK.md` for hashes, verified backups and acceptance limits.
+
+## Local: Native VM2 Engine Selection, 2026-11-19
+
+Supersedes the layered-risk entries below. The 19147 lab now runs vendored
+vm2api JavaScript risk modules at commit 8fdefdae9fe73d5027142c186ca707a61c4c2859,
+with byte/hash provenance and the full original license. Go is the adapter,
+not a reimplementation of the risk rules. Explicit adaptations include GPT
+checking and session-only sanctions. Global selection is exclusive with the
+original content/prompt audits and safety injection; the custom layered and
+standalone extraction detectors are disconnected, with stored history intact.
+
+Native tests 121/121, bridge checks, focused Go regressions, frontend build,
+and 1440/390 browser checks pass. The earlier loopback suite covered
+block-before-forward, whitelist, session isolation/release, original request-only
+rewrite behavior, refusal learning, outage fail-closed and restart persistence.
+Its Messages permission-check false positive is corrected in the follow-up above.
+The provided truncated exports score 4/5 using native front-loaded checks:
+1434/1435/1438/1439 block, 1427 does not. Jev remains off; no paid calls.
+The wider six-package backend run did not finish and is not claimed as passing.
+
+Only local app/VM2 services changed. A verified local DB dump and previous
+binary remain; four existing dependency containers/start times are unchanged.
+No production deployment, Git commit/push or destructive cleanup.
+See `docs/VM2_RISK.md` for exact scope, unsupported protocols, configuration,
+local build/rollback provenance, license and evidence limitations.
+
+## Local: Strict Rule Selection And Category Coverage, 2026-11-19
+
+The isolated 19147 lab adds a fifth common checkbox that imports and enables
+all 41 strict templates. Select-all, clear and invert include it; disabling
+retains records, edited expressions and per-rule options. Partial selection
+and explicit, version-checked saving remain supported.
+
+Recommended rules now cover standalone activation, unrestricted roles, direct
+prompt extraction and explicit bulk collection as categories. Opt-in Unicode
+normalization matches full-width, format-character and Han-spacing variants
+without rewriting requests or evidence. Custom rules retain their semantics.
+Only the lab's unchanged known activation template was upgraded; three missing
+recommended templates were added. Existing policy options were preserved.
+
+Validation: 41 blocking and 30 benign corpus samples passed both preview and
+the real local HTTP gateway; 5 additional strict controls and disable/retain
+behavior passed. The previous five truncated exports still block on first pass
+under the recommended configuration. Strict-only did not block those five and
+does not replace the recommended categories. Session/evidence acceptance18,
+rule/evidence race tests, tagged service/gateway tests, frontend12, ESLint,
+type/i18n/build and 1440/390 browser checks passed. These tuning samples are not
+an estimate of unknown-attack detection. Jev is off; zero paid calls.
+
+At 10:31 Beijing time the local policy is v97: ten recommended/default rules
+enabled and 41 strict rules disabled, with evidence and 30-minute session bans.
+The previous binary and reports were verified and preserved. Only the local
+app changed; all four dependency container IDs/start times are unchanged.
+No Docker build/cache, image deletion, production release or Git operation.
+Exact hashes, disk snapshots and limits are in `docs/LAYERED_RISK.md` and
+`.build/layered-risk-local/{strict-before,strict-after,protection-corpus-acceptance}.json`.
+
+## Local: Layered Risk Short Activation, 2026-11-19
+
+Reproduced the screenshot's short activation miss in both the live local
+preview and regression tests. Extended the existing opt-in activation preset
+to cover first-person and help-request forms without matching armor equipment,
+damage calculations, negation, explanations or quoted examples.
+Updated only that saved rule's pattern in the isolated 19147 lab, preserving
+its other settings and concurrent-edit protection. Eight short forms and the
+original five exports were blocked before the mock upstream; 17 benign controls
+passed. Rule tests/race, an embedded build and desktop/mobile browser previews
+passed. Jev remains off; no paid calls, production release or Git commit.
+Only the local app container was recreated; four dependencies and their start
+times are unchanged. No Docker image/cache was built or deleted. The previous
+binary and acceptance records remain available for rollback. Exact disk and
+container snapshots are in `.build/layered-risk-local/activation-before.json`
+and `activation-after.json`; results are in `acceptance.json` and `browser.json`.
+
+## Local: Layered Risk Controls And Evidence, 2026-11-19
+
+The 19147 isolated lab adds four Chinese common-protection checkboxes with
+select-all, clear and invert actions over the existing regex records. Custom
+expressions and other rules are preserved; the full regex editor stays available
+in a collapsed section. Saving is explicit and version checked.
+
+Enforced local findings can retain encrypted, redacted evidence under the
+distinct layered_policy/local_layerguard source, without upstream cyber account
+penalties. Admin-only inspection/export uses the existing evidence service.
+Canonical session restrictions are API-key scoped, show missing identity/write
+failures, and permit optional history/client-context sanctions. Evidence failures
+never turn a matched request into an allow. Redis status failures are explicit.
+
+Validation: rule/evidence race tests, tagged gateway/service checks, 10 UI tests,
+type/i18n/build, 18 isolated HTTP session/evidence scenarios, 5/5 supplied truncated
+exports blocked before upstream, 8 activation samples blocked, 17 benign controls
+allowed, and 1440/390 browser checks including modal bounds. Jev remains off;
+no paid calls, production changes, commits or pushes. Only the local app changed;
+its four dependencies and verified previous binary remain. See
+`docs/LAYERED_RISK.md` for configuration, acceptance limits and disk observations.
+
+## Local: Layered Risk Admission, 2026-11-19
+
+The isolated 19147 lab now preserves real user instructions across client-only
+clock/environment/model messages. Optional recommended rules cover explicit
+policy overrides, jailbreak activation and game-assist modifications. Operator
+opt-in client instruction checks stay local and are bounded. At this earlier
+stage they added no sanctions; the later controls entry above adds optional
+session-only sanctions. Existing rules and unrelated working-tree changes remain.
+The recommendation has been saved in enforcement mode for the local lab only.
+Five supplied truncated exports were blocked before the mock upstream (5/5),
+nine benign controls passed, and exact retries after simulated refusals were
+blocked (5/5). Jev was not called; no paid inference or production deployment.
+Rule/race, tagged gateway tests, frontend and desktop/mobile checks passed.
+See `docs/LAYERED_RISK.md` and `.build/layered-risk-local/acceptance.json`.
+No Docker image was built; the current and previous local binaries are retained.
+
 ## Local: Video Diagnostics And Specifications, 2026-11-18
 
 The video-only follow-up to the ms.44 Git record is tracked separately from

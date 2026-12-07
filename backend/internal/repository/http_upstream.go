@@ -182,6 +182,7 @@ type httpUpstreamService struct {
 	clients                             map[string]*upstreamClientEntry     // 客户端缓存池，key 由隔离策略决定
 	// OpenAI 走 HTTP/HTTPS 代理时的 H2->H1 回退状态（key=标准化 proxyKey）
 	openAIHTTP2Fallbacks sync.Map
+	compressionCooldowns sync.Map // configured origin and coding -> last rejected path and expiry
 	// BPS fallback state is isolated from Codex and contains only hashed proxy keys.
 	bpsHTTP2Fallbacks map[[32]byte]bpsHTTP2Fallback
 }
@@ -243,7 +244,14 @@ func newHTTPUpstream(cfg *config.Config, provider OpenAIResponseHeaderTimeoutPro
 //   - 调用方必须关闭 resp.Body，否则会导致 inFlight 计数泄漏
 //   - inFlight > 0 的客户端不会被淘汰，确保活跃请求不被中断
 func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID int64, accountConcurrency int) (*http.Response, error) {
+	// Reject blocked/invalid proxy routes before host validation can resolve DNS.
+	if _, _, err := proxyurl.Parse(proxyURL); err != nil {
+		return nil, err
+	}
 	if req != nil {
+		if err := service.ValidateOAuth429Upstream(req, accountID); err != nil {
+			return nil, err
+		}
 		if _, err := service.ValidateOpenAIRequestProxyEgress(req.Context(), accountID, proxyURL); err != nil {
 			return nil, err
 		}
@@ -280,7 +288,7 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 
 	// 执行请求
 	client := s.httpClientForUpstreamRequest(entry.client, req)
-	client = httpClientWithGrokAccessDeniedFallback(client)
+	client = httpClientWithUpstreamPolicies(client, s.wrapUpstreamRequestCompression)
 	var bpsTrace *transportdiag.Trace
 	if profile == service.HTTPUpstreamProfileExcelBPS {
 		bpsTrace = transportdiag.FromContext(req.Context())
@@ -320,7 +328,14 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 // profile 为 nil 时不启用 TLS 指纹，行为与 Do 方法相同。
 // profile 非 nil 时使用指定的 Profile 进行 TLS 指纹伪装。
 func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile) (*http.Response, error) {
+	// Reject blocked/invalid proxy routes before host validation can resolve DNS.
+	if _, _, err := proxyurl.Parse(proxyURL); err != nil {
+		return nil, err
+	}
 	if req != nil {
+		if err := service.ValidateOAuth429Upstream(req, accountID); err != nil {
+			return nil, err
+		}
 		if _, err := service.ValidateOpenAIRequestProxyEgress(req.Context(), accountID, proxyURL); err != nil {
 			return nil, err
 		}
@@ -375,7 +390,7 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 	}
 
 	client := s.httpClientForUpstreamRequest(entry.client, req)
-	client = httpClientWithGrokAccessDeniedFallback(client)
+	client = httpClientWithUpstreamPolicies(client, s.wrapUpstreamRequestCompression)
 	resp, err := doWithOpenAIPreRequestRetry(client, req, proxyURL, upstreamProfile)
 	if err != nil {
 		atomic.AddInt64(&entry.inFlight, -1)
@@ -411,7 +426,9 @@ func doUpstreamRequest(client *http.Client, req *http.Request) (result *http.Res
 	if !resp.Uncompressed {
 		resp.Body = requesttiming.WrapStage(req.Context(), resp.Body, "raw_body_first")
 	}
-	decompressResponseBody(resp)
+	if !service.HTTPUpstreamPayloadPreserved(req.Context()) {
+		decompressResponseBody(resp)
+	}
 	// A retained encoding means decompression was unsupported or failed.
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding == "" || strings.EqualFold(encoding, "identity") {
 		resp.Body = requesttiming.WrapStage(req.Context(), resp.Body, "decoded_body_first")
@@ -489,7 +506,7 @@ type grokAccessDeniedFallbackTransport struct {
 	base http.RoundTripper
 }
 
-func httpClientWithGrokAccessDeniedFallback(client *http.Client) *http.Client {
+func httpClientWithUpstreamPolicies(client *http.Client, wrap func(http.RoundTripper) http.RoundTripper) *http.Client {
 	if client == nil {
 		return nil
 	}
@@ -497,6 +514,9 @@ func httpClientWithGrokAccessDeniedFallback(client *http.Client) *http.Client {
 	base := clone.Transport
 	if base == nil {
 		base = http.DefaultTransport
+	}
+	if wrap != nil {
+		base = wrap(base)
 	}
 	// Observe each physical RoundTrip before the compatibility fallback so
 	// a rejected send followed by a successful retry remains two samples.

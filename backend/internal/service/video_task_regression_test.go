@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	"github.com/stretchr/testify/require"
 )
 
 type auditVideoRepo struct {
@@ -330,6 +331,7 @@ func TestAuditVideoBillingRetryMustHaveStableFingerprint(t *testing.T) {
 
 func TestAuditVideoConcurrentSubmitMustRespectInflightLimit(t *testing.T) {
 	s, repo, provider, account := auditVideoFixture(t)
+	originalAccount := *account
 	s.pricing.(*auditVideoPricing).pricing.MaxInflightPerUser = 1
 	repo.countHook = func() { time.Sleep(20 * time.Millisecond) }
 	id := int64(1)
@@ -351,4 +353,5 @@ func TestAuditVideoConcurrentSubmitMustRespectInflightLimit(t *testing.T) {
 	if success != 1 {
 		t.Fatalf("limit=1, concurrent accepted tasks=%d; expected exactly 1", success)
 	}
+	require.Equal(t, originalAccount, *account, "video preparation must not mutate the shared account or its mapping cache")
 }

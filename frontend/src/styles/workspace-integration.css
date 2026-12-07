@@ -1,0 +1,85 @@
+/* Bind the approved HTML layout to existing application controls. */
+/* Full account navigation and the original header tools remain directly available. */
+.customer-console .prototype-sidebar{overflow:hidden}
+.customer-console .prototype-sidebar>.brand,.customer-console .prototype-sidebar>.workspace-switch,.customer-console .sidebar-bottom,.customer-console .workspace-nav-search{flex-shrink:0}
+.customer-console .prototype-sidebar>.workspace-switch{margin:20px 0 14px;color:var(--body)}
+.customer-console .workspace-nav-search{margin-bottom:14px}
+.customer-console .workspace-nav-search>div{padding:0}
+.customer-console .workspace-nav-search button{height:35px;border-radius:7px;font-size:13px}
+.customer-console .workspace-nav-search kbd{font-size:12px}
+.customer-console .workspace-navigation{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.customer-console .workspace-navigation .nav-label:first-child{margin-top:0}
+.customer-console .workspace-navigation a{height:39px;margin:2px 0;flex-shrink:0}
+.customer-console .workspace-navigation .workspace-nav-svg{width:19px;height:19px;flex-shrink:0}
+.customer-console .workspace-nav-svg svg{width:100%;height:100%;display:block}
+.customer-console .workspace-navigation em.workspace-unread{background:#dc2626;color:white;border:0}
+.customer-console .prototype-sidebar>.sidebar-bottom{padding-top:16px}
+.customer-console .prototype-sidebar .support-link{padding-top:10px;padding-bottom:10px}
+.customer-console .workspace-theme-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px 0;background:none;font-size:14px;color:var(--body)}
+.customer-console{--ws-bg:var(--bg);--ws-panel:var(--panel);--ws-text:var(--text);--ws-muted:var(--muted);--ws-border:var(--line);--ws-soft:var(--blue-soft)}
+.customer-console .workspace-app{transition:none}.customer-console .workspace-main{width:100%}
+.customer-console .workspace-topbar{background:var(--panel);backdrop-filter:none;border-color:var(--line)}
+.customer-console .workspace-topbar>div{height:72px;padding:0 36px}.customer-console .workspace-topbar .breadcrumb{display:flex}
+.customer-console .workspace-topbar .breadcrumb strong{font-weight:500}
+.customer-console #workspace-search>div{padding:0}
+.customer-console #workspace-search>div>button{height:34px;min-width:210px;border-radius:7px;font-size:13px;background:var(--soft);border:1px solid var(--line);color:var(--muted);gap:9px;padding:0 10px}
+.customer-console #workspace-search svg{width:15px;height:15px}.customer-console #workspace-search kbd{font-size:12px;font-weight:400;background:var(--panel);border-color:var(--line);border-radius:3px;padding:1px 4px}
+.customer-console .prototype-sidebar{width:var(--nav);border-color:var(--line);padding:26px 16px 16px;box-shadow:none;transform:translateX(0)}
+.customer-console .workspace-switch{flex-shrink:0;color:var(--text)}
+.customer-console .workspace-glyph{display:inline-flex;align-items:center;justify-content:center;font-style:normal;flex-shrink:0}
+.customer-console .workspace-switch{border:1px solid var(--line)}
+.customer-console .workspace-switch>.workspace-glyph{margin-left:auto;color:var(--muted)}
+.customer-console .workspace-switch>.workspace-glyph svg{width:14px}
+.customer-console .brand strong{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.customer-console .brand img,.customer-console .brand>span{flex-shrink:0}
+.customer-console .workspace-topbar{height:72px;box-sizing:border-box}
+.customer-console .workspace-topbar>div{height:71px}
+.customer-console .workspace-topbar>div>div:last-child{gap:8px}
+.customer-console .workspace-topbar button[aria-haspopup=dialog]>span{font-weight:400}
+.customer-console .workspace-switch>svg{margin-left:auto;width:14px;height:14px;color:var(--muted)}
+.customer-console .workspace-navigation a>svg{width:19px;height:19px;color:var(--muted)}
+.customer-console .workspace-navigation a.active>svg{color:var(--blue)}
+.customer-console .workspace-extras{margin:22px 12px 0;color:var(--muted);font-size:13px;flex-shrink:0}
+.customer-console .workspace-extras summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px}.customer-console .workspace-extras summary::-webkit-details-marker{display:none}
+.customer-console .workspace-extras nav{margin:8px -12px 0}.customer-console .workspace-extras nav a{font-size:14px;height:38px}
+.customer-console .balance-mini>a{border-top:1px solid var(--line);width:100%;padding:11px 0;text-align:left;background:none;font-size:13px;color:var(--body);display:block}.customer-console .balance-mini>a>span{float:right}
+.customer-console .support-link>svg:last-child{margin-left:auto}
+.customer-console .ws-heading{margin-bottom:26px}.customer-console .ws-heading h1{font-size:28px;line-height:1.4}.customer-console .ws-heading p{font-size:15px;margin-top:7px}
+.customer-console .btn-primary{background:#4264e9;border-color:#4264e9;color:white;box-shadow:0 3px 8px #4264e91a}
+.customer-console .ws-panel{padding:22px 24px}.customer-console .ws-panel h2{font-size:17px}.customer-console .ws-label{font-size:14px}.customer-console .ws-code{font-size:14px}
+.customer-console .ws-tool{min-height:103px;padding:15px}.customer-console .ws-tool strong{display:block;font-size:14px}.customer-console .ws-tool small{font-size:12px;color:var(--muted)}
+.customer-console .ws-tool .tool-mark{margin-bottom:9px}.customer-console .ws-steps{justify-content:initial}.customer-console .ws-steps>i{height:1px;flex:1;background:var(--line)}
+.customer-console .workspace-metrics .stat-note{min-height:16px}
+.customer-console .workspace-metrics .stat-card{display:block}
+.customer-console .workspace-metrics .stat-card .stat-value{overflow:visible;text-overflow:clip}
+.customer-console .workspace-trend{min-height:355px}.customer-console .workspace-trend .chart svg{height:215px}
+.customer-console .workspace-trend .chart-summary{padding-bottom:14px}
+.customer-console .workspace-chart-legend{display:flex;justify-content:space-between;gap:6px;padding:0 0 0 42px;font-size:12px;color:var(--muted)}
+.customer-console .workspace-chart-dates{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:8px 5px 0 42px}
+.customer-console .workspace-chart-dates span:nth-child(even){display:none}
+.customer-console .workspace-chart-label{font-size:12px;fill:var(--muted)}
+.customer-console .workspace-chart-plot{display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px}
+.customer-console .workspace-chart-scale{display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:var(--muted);padding:6px 0 8px;text-align:right}
+.customer-console .legend{flex-wrap:wrap}.customer-console .info-box>svg{flex-shrink:0;color:var(--blue);width:16px;height:16px;margin-top:3px}
+.customer-console .chart .workspace-grid{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.customer-console .onboarding{flex-wrap:wrap}.customer-console .onboarding-steps{min-width:250px}.customer-console .onboarding>.btn{flex-shrink:0}
+.customer-console .onboarding-step.waiting>b{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.customer-console .quick-card>svg{margin-left:auto;width:15px;height:15px;flex-shrink:0}
+.customer-console .connect-config-code{margin:18px 0}.customer-console .connect-config-code .ws-code{border-radius:0 0 9px 9px;margin:0;min-height:275px}
+.customer-console .connect-config-code .config-label{border-radius:9px 9px 0 0}
+.customer-console .workspace-config-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.03fr)}
+.customer-console .workspace-tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.customer-console .workspace-model-prices{border-top:1px solid var(--line);padding-top:14px;margin:0}.customer-console .workspace-model-prices dd{font-size:19px;font-weight:650}
+.customer-console .workspace-provider{display:flex;align-items:center;gap:12px}.customer-console .workspace-provider small{font-size:12px;color:var(--muted)}
+.customer-console .ws-model>.ws-actions{border-top:1px solid var(--line);padding-top:14px;justify-content:space-between}
+@media(min-width:1900px){.customer-console .workspace-topbar>div{padding:0 50px}}
+@media(max-width:1280px){.customer-console .workspace-topbar .header-user-details{display:none}.customer-console .workspace-topbar>div>div:last-child{gap:4px}}
+@media(max-width:760px){.customer-console .workspace-topbar .breadcrumb{display:none}.customer-console .workspace-topbar>div{padding-left:8px;padding-right:8px}.customer-console .workspace-topbar>div>div:last-child{gap:1px}}
+@media(max-width:1350px){.customer-console .workspace-topbar>div{padding:0 28px}}
+@media(max-width:960px){.customer-console .prototype-sidebar{transform:translateX(-100%)}.customer-console .prototype-sidebar.workspace-open{transform:translateX(0)}.customer-console .workspace-topbar>div{padding:0 24px}.customer-console .workspace-config-grid{grid-template-columns:1fr}}
+@media(min-width:961px){.customer-console .workspace-topbar>div>div:first-child>button{display:none}}
+@media(max-width:760px){.customer-console .workspace-topbar>div{height:62px;padding:0 16px}.customer-console #workspace-search>div>button{min-width:30px;border:0;background:none;padding:5px}.customer-console #workspace-search span,.customer-console #workspace-search kbd{display:none}.customer-console .ws-heading h1{font-size:24px}.customer-console .ws-heading p{font-size:13px}.customer-console .ws-panel{padding:20px 18px}.customer-console .ws-heading .ws-actions{flex-shrink:0}.customer-console .ws-heading .btn{padding:7px 10px;font-size:13px}.customer-console .workspace-trend .chart svg{height:174px}.customer-console .workspace-chart-dates span{display:none}.customer-console .workspace-chart-dates span:first-child,.customer-console .workspace-chart-dates span:last-child{display:inline}}
+@media(max-width:480px){.customer-console .workspace-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.customer-console .workspace-topbar{height:62px}.customer-console .workspace-topbar>div{height:61px}.customer-console .workspace-topbar>div>div:last-child{gap:8px}}
+
+@media(max-width:760px){.customer-console .workspace-topbar .breadcrumb{display:none}.customer-console .workspace-topbar>div{padding-left:8px;padding-right:8px}.customer-console .workspace-topbar>div>div:last-child{gap:1px}}

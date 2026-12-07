@@ -1,0 +1,127 @@
+/* Reading scale and breathing room for both existing console roles. */
+.console-shell,
+.management-dialog {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.console-shell :where(.text-xs),
+.management-dialog :where(.text-xs) { font-size: 13px; line-height: 1.6; }
+.console-shell :where(.text-sm),
+.management-dialog :where(.text-sm) { font-size: 14px; line-height: 1.65; }
+.console-shell :where(.input, .select),
+.management-dialog :where(.input, .select) { min-height: 40px; font-size: 15px; }
+.console-shell :where(.btn),
+.management-dialog :where(.btn) { min-height: 38px; line-height: 1.5; }
+.console-shell :where(.btn-sm) { min-height: 34px; }
+.management-console .sidebar-link,
+.customer-console .workspace-navigation a { min-height: 44px; height: auto; font-size: 15px; }
+.management-console .sidebar-section-title,
+.customer-console .nav-label { line-height: 1.6; }
+.management-console td { font-size: 14px; line-height: 1.65; }
+.management-console th { font-size: 13px; line-height: 1.6; }
+.management-console .app-header h1 { font-size: 18px; }
+.console-shell .app-footer { line-height: 1.7; }
+.console-shell .workspace-navigation { padding-bottom: 12px; }
+
+/* Keep form controls readable without browser-level zoom or scaling the icons. */
+.console-shell .pg-studio { font-size: 15px; line-height: 1.7; }
+.console-shell .pg-studio .pg-page-heading h1 { font-size: 26px; line-height: 1.45; }
+.console-shell .pg-studio .pg-history,
+.console-shell .pg-studio .pgi-history { width: 206px; }
+.console-shell .pg-studio .pg-settings,
+.console-shell .pg-studio .pgi-controls { width: 282px; }
+.console-shell .pg-studio .pg-new,
+.console-shell .pg-studio .pgi-new { min-height: 42px; font-size: 14px !important; }
+.console-shell .pg-studio .pg-conversation b,
+.console-shell .pg-studio .pgi-task-list b { font-size: 14px; line-height: 1.5; }
+.console-shell .pg-studio .pg-conversation small,
+.console-shell .pg-studio .pgi-task-list small { line-height: 1.6; }
+.console-shell .pg-studio .pg-toolbar,
+.console-shell .pg-studio .pgi-toolbar,
+.console-shell .pg-studio .pg-settings-heading,
+.console-shell .pg-studio .pgi-controls-heading { min-height: 70px; }
+.console-shell .pg-studio .pg-icon { width: 34px; height: 34px; }
+.console-shell .pg-studio .pg-model-control select { font-size: 15px; line-height: 1.5; }
+.console-shell .pg-studio .pg-model-value { font-size: 14px; }
+.console-shell .pg-studio .pg-range-row output { min-width: 48px; flex-shrink: 0; white-space: nowrap; }
+.console-shell .pg-studio .pg-user-text,
+.console-shell .pg-studio .pg-markdown { font-size: 16px; line-height: 1.85; }
+.console-shell .pg-studio .pg-markdown p { line-height: 1.85; margin-bottom: 16px; }
+.console-shell .pg-studio .pg-markdown pre { font-size: 14px; line-height: 1.8; }
+.console-shell .pg-studio .pg-markdown :not(pre) > code { font-size: 14px; }
+.console-shell .pg-studio .pg-markdown table { font-size: 14px; }
+.console-shell .pg-studio .pg-reasoning .pg-markdown { font-size: 14px; }
+.console-shell .pg-studio .pg-message { margin-bottom: 30px; }
+.console-shell .pg-studio .pg-thread { max-width: 820px; }
+.console-shell .pg-studio .pg-message-byline { margin-bottom: 12px; font-size: 14px; }
+.console-shell .pg-studio .pg-message-actions { gap: 14px; row-gap: 8px; }
+.console-shell .pg-studio .pg-message-actions button { min-height: 30px; font-size: 13px; }
+.console-shell .pg-studio .pg-composer textarea,
+.console-shell .pg-studio .pgi-composer textarea { font-size: 16px; line-height: 1.8; min-height: 100px; padding: 16px 18px 10px; }
+.console-shell .pg-studio .pg-send,
+.console-shell .pg-studio .pgi-generate { min-height: 40px; font-size: 14px !important; padding-left: 16px; padding-right: 16px; }
+.console-shell .pg-studio .pg-instructions { font-size: 14px !important; line-height: 1.8; min-height: 112px; }
+.console-shell .pg-studio :is(.pg-settings, .pgi-controls) :is(input:not([type='checkbox']):not([type='range']), select),
+.console-shell .pg-studio .pg-parameter-label :is(input, select) { font-size: 14px; min-height: 40px; line-height: 1.5; }
+.console-shell .pg-studio .pg-field-hint,
+.console-shell .pg-studio .pgi-control-section > p { font-size: 13px; line-height: 1.75; }
+.console-shell .pg-studio .pg-section-label,
+.console-shell .pg-studio .pgi-section-title { font-size: 13px; letter-spacing: .02em; }
+.console-shell .pg-studio .pg-settings-section,
+.console-shell .pg-studio .pgi-control-section { padding: 22px 0; }
+.console-shell .pg-studio .pg-prompts b,
+.console-shell .pg-studio .pgi-ideas b { font-size: 15px; line-height: 1.6; }
+.console-shell .pg-studio .pg-prompts small,
+.console-shell .pg-studio .pgi-ideas small { line-height: 1.75; margin-top: 6px; }
+.console-shell .pg-studio .pgi-result-prompt > p { font-size: 15px; line-height: 1.85; }
+.console-shell .pg-studio .pgi-result-grid figcaption { padding: 14px 2px; }
+.console-shell .pg-studio .pgi-result-grid figcaption :is(button, a) { font-size: 14px; min-height: 32px; display: inline-flex; align-items: center; }
+.console-shell .pg-studio .pgi-image-button img { max-height: min(440px, 44dvh); }
+.console-shell .pg-studio .pg-compose-footer,
+.console-shell .pg-studio .pgi-compose-foot { line-height: 1.6; row-gap: 4px; }
+.pg-mode-tabs button { min-height: 38px; font-size: 14px !important; }
+.pgi-confirm p { font-size: 15px; line-height: 1.8; }
+.pgi-confirm :is(dl > div, blockquote) { font-size: 14px; }
+
+@media (max-width: 1390px) and (min-width: 1181px) {
+  .console-shell .pg-studio :is(.pg-history, .pgi-history) { width: 182px; }
+  .console-shell .pg-studio :is(.pg-settings, .pgi-controls) { width: 258px; }
+}
+@media (max-width: 1180px) {
+  .console-shell .pg-studio :is(.pg-settings, .pgi-controls) { width: min(320px, 92%); }
+}
+@media (max-width: 760px) {
+  .console-shell .pg-studio .pg-page-heading { flex-wrap: wrap; row-gap: 12px; }
+  .console-shell .pg-studio .pg-page-heading h1 { font-size: 24px; }
+  .console-shell .pg-studio .pg-heading-actions { margin-left: auto; }
+  .console-shell .pg-studio .pg-history { width: min(270px, 88%); }
+  .console-shell .pg-studio .pgi-history { width: 100%; min-height: 62px; }
+  .console-shell .pg-studio .pgi-task-list > button { width: 155px; }
+  .console-shell .pg-studio .pgi-task-list b { max-width: 112px; font-size: 13px; }
+  .console-shell .pg-studio .pgi-new { padding: 0 10px; }
+  .console-shell .pg-studio :is(.pg-toolbar, .pgi-toolbar) { min-height: 62px; }
+  .console-shell .pg-studio .pg-toolbar-actions { gap: 0; }
+  .console-shell .pg-studio .pg-model-control { max-width: calc(100% - 70px); }
+  .console-shell .pg-studio .pg-model-control select { min-width: 0; width: 100%; font-size: 14px; }
+  .console-shell .pg-studio .pg-composer textarea,
+  .console-shell .pg-studio .pgi-composer textarea { min-height: 96px; padding: 13px 14px 8px; }
+  .console-shell .pg-studio :is(.pg-settings, .pgi-controls) :is(input:not([type='checkbox']):not([type='range']), select, textarea) { font-size: 16px !important; }
+  .console-shell .pg-studio .pg-shortcut { display: none; }
+  .console-shell .pg-studio .pg-send { margin-left: auto; }
+  .console-shell .pg-studio .pg-compose-footer > span:nth-child(2) { display: none; }
+  .console-shell .pg-studio .pgi-compose-foot { flex-wrap: wrap; }
+  .console-shell .pg-studio .pgi-task-identity { flex-wrap: wrap; }
+  .console-shell .pg-studio .pgi-task-identity code { flex: 1; }
+  .console-shell .pg-studio .pgi-image-button img { max-height: 300px; }
+  .console-shell .pg-studio :is(.pg-shell, .pgi-shell) { min-height: 690px; }
+  .console-shell .pg-studio .pgi-prompt-tools b { max-width: 100px; font-size: 12px; }
+  .console-shell .pg-studio .pgi-generate { padding-left: 12px; padding-right: 12px; }
+}
+
+@media (max-width: 520px) {
+  .console-shell .stepper { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 16px 12px; }
+  .console-shell .stepper > i { display: none; }
+  .console-shell .stepper > span { flex-direction: column; align-items: center; white-space: normal; text-align: center; min-width: 0; font-size: 13px; line-height: 1.65; gap: 8px; }
+  .console-shell .stepper b { width: 24px; height: 24px; flex-shrink: 0; }
+}
