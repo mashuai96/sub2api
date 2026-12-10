@@ -170,24 +170,22 @@
               </slot>
               <span
                 v-if="column.sortable"
-                class="inline-flex h-5 w-4 flex-col items-center justify-center"
+                class="table-sort-indicator"
                 aria-hidden="true"
               >
                 <svg
-                  class="h-2.5 w-2.5"
                   :class="getSortIndicatorClass(column.key, 'asc')"
-                  fill="currentColor"
-                  viewBox="0 0 10 10"
+                  viewBox="0 0 10 6"
+                  focusable="false"
                 >
-                  <path d="M5 2L1.5 6.5h7L5 2z" />
+                  <path d="m2 4 3-3 3 3" />
                 </svg>
                 <svg
-                  class="-mt-0.5 h-2.5 w-2.5"
                   :class="getSortIndicatorClass(column.key, 'desc')"
-                  fill="currentColor"
-                  viewBox="0 0 10 10"
+                  viewBox="0 0 10 6"
+                  focusable="false"
                 >
-                  <path d="M5 8L1.5 3.5h7L5 8z" />
+                  <path d="m2 2 3 3 3-3" />
                 </svg>
               </span>
             </div>
@@ -991,6 +989,31 @@ defineExpose({
 </script>
 
 <style scoped>
+/* Keep the paired arrows independent of shell-wide SVG sizing and strokes. */
+.table-sort-indicator {
+  display: inline-flex;
+  width: 14px;
+  height: 16px;
+  flex: 0 0 14px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.table-sort-indicator > svg {
+  display: block;
+  width: 10px;
+  height: 6px;
+  flex: none;
+  margin: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* 表格横向滚动 */
 .table-wrapper {
   --select-col-width: 52px; /* 勾选列宽度：px-6 (24px*2) + checkbox (16px) */
