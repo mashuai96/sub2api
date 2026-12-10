@@ -56,4 +56,13 @@ describe('role-independent workspace content', () => {
     const wrapper = mount(WorkspaceGlyph, { props: { name: 'check' } })
     expect(wrapper.get('svg').attributes()).toMatchObject({ width: '19', height: '19', fill: 'none', stroke: 'currentColor' })
   })
+  it('keeps customer dialog styling when teleported without management styling', async () => {
+    const close = vi.fn()
+    const Content = defineComponent({ components: { BaseDialog }, setup: () => ({ close }), template: '<BaseDialog :show="true" title="Customer dialog" @close="close"><button>Save key</button></BaseDialog>' })
+    const wrapper = mount(AppLayout, { slots: { default: Content }, global: { ...global, stubs: { ...global.stubs, Teleport: true } } })
+    expect(wrapper.get('[role="dialog"]').classes()).toContain('customer-dialog')
+    expect(wrapper.get('[role="dialog"]').classes()).not.toContain('management-dialog')
+    await wrapper.get('[aria-label="Close modal"]').trigger('click')
+    expect(close).toHaveBeenCalledOnce()
+  })
 })

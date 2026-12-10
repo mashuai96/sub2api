@@ -78,6 +78,7 @@ export default {
 
   // API Keys
   keys: {
+    moreActions: '{name} 的更多操作',
     title: 'API 密钥',
     description: '管理您的 API 密钥和访问令牌',
     searchPlaceholder: '搜索名称或Key...',
@@ -443,6 +444,8 @@ export default {
     title: '使用记录',
     description: '查看和分析您的 API 使用历史',
     costDetails: '费用明细',
+    imageSafetyRejected: '生成失败 · 安全审核拒绝',
+    imageGenerationFailed: '生成失败',
     tokenDetails: 'Token 明细',
     cacheTtlOverriddenHint: '缓存 TTL Override 已启用',
     cacheTtlOverriddenLabel: 'TTL 替换',

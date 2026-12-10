@@ -439,6 +439,8 @@ describe('user KeysView column settings', () => {
     setKeys({ ...createApiKey(), group_id: group.id, group })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const wrapper = await mountView()
+    await wrapper.get('.key-more-trigger').trigger('click')
+    await flushPromises()
     const button = wrapper.get('[data-testid="magpie-import-button"]')
     const actions = [
       button,
@@ -452,8 +454,11 @@ describe('user KeysView column settings', () => {
 
     settings.resolve({ api_base_url: 'https://gateway.example' })
     await flushPromises()
-    for (const action of actions) expect(action.attributes('disabled')).toBeUndefined()
-    await button.trigger('click')
+    await nextTick()
+    for (const id of ['magpie-import-button', 'quick-config-button', 'use-key-button', 'ccswitch-import-button']) {
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('disabled')).toBeUndefined()
+    }
+    await wrapper.get('[data-testid="magpie-import-button"]').trigger('click')
     expect(new URL(String(open.mock.calls[0][0])).searchParams.get('chat')).toBe('https://gateway.example/v1')
   })
 

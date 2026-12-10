@@ -629,6 +629,7 @@ type BatchUpdateRedeemCodesRequest struct {
 
 // UsageLog 是普通用户接口使用的 usage log DTO（不包含管理员字段）。
 type UsageLog struct {
+	ImageFailureReason  string                            `json:"image_failure_reason,omitempty"`
 	CustomerCostDetails *service.CustomerCostDetails      `json:"customer_cost_details,omitempty"`
 	ContentTiming       *requesttiming.ContentObservation `json:"content_timing,omitempty"`
 	ID                  int64                             `json:"id"`

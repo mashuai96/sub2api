@@ -357,6 +357,9 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 			} else {
 				var imageUpstreamErr *service.OpenAIImagesUpstreamError
 				if errors.As(err, &imageUpstreamErr) {
+					if billingResponse != nil {
+						billingResponse.writeErrorResponse(imageUpstreamErr.StatusCode, imageUpstreamErr.ErrorType, imageUpstreamErr.Code, imageUpstreamErr.Message)
+					}
 					retryableServerError := service.IsOpenAIImagesRetryableUpstreamError(imageUpstreamErr)
 					if retryableServerError {
 						if result == nil || !service.IsUpstreamProbeGuard(result.UpstreamHeaders) {
@@ -451,7 +454,10 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 				}
 				upstreamErrorAlreadyCommunicated := openAIForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
 				wroteFallback := false
-				if !upstreamErrorAlreadyCommunicated {
+				if billingResponse != nil && errors.Is(err, service.ErrOpenAIUpstreamStreamTruncated) {
+					billingResponse.errorResponse("image_usage_unavailable", "Upstream response did not contain a completed image; no image was charged")
+					wroteFallback = true
+				} else if !upstreamErrorAlreadyCommunicated {
 					wroteFallback = h.ensureForwardErrorResponse(c, streamStarted)
 				}
 				fields := []zap.Field{

@@ -2,7 +2,7 @@
   <AppLayout>
     <TablePageLayout class="keys-page-layout">
       <template #filters>
-        <div class="flex flex-col gap-3">
+        <div class="keys-filter-panel flex flex-col gap-3">
           <UserKeyRiskNotices />
           <div class="flex flex-wrap items-center gap-3">
             <SearchInput
@@ -64,7 +64,9 @@
       </template>
 
       <template #actions>
-        <div class="flex justify-end gap-3">
+        <div class="key-page-heading">
+          <div><h1>{{ t('keys.title') }}</h1><p>{{ t('keys.description') }}</p></div>
+          <div class="key-heading-actions">
           <button
             @click="refreshPage"
             :disabled="loading || groupPricingLoading"
@@ -109,6 +111,7 @@
             <Icon name="plus" size="md" class="mr-2" />
             {{ t('keys.createKey') }}
           </button>
+        </div>
         </div>
       </template>
 
@@ -195,7 +198,7 @@
                 <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{
                   t('keys.noGroup')
                 }}</span>
-                <span v-if="multiGroupEnabled && (row.group_ids?.length ?? 0) > 1" class="key-group-hint text-xs text-primary-600">{{ t('keys.multiGroupCount', { count: row.group_ids.length }) }}</span>
+                <span v-if="multiGroupEnabled && (row.group_ids?.length ?? 0) > 1" class="key-group-hint key-multi-group-count text-xs text-primary-600">{{ t('keys.multiGroupCount', { count: row.group_ids.length }) }}</span>
                 <span v-else class="key-group-hint text-xs text-gray-500 dark:text-gray-400">{{ t('keys.selectGroup') }}</span>
                 <svg
                   class="h-3.5 w-3.5 text-gray-400 opacity-60 transition-opacity group-hover/dropdown:opacity-100"
@@ -462,8 +465,25 @@
           </template>
 
           <template #cell-actions="{ row }">
-            <div class="flex items-center gap-1 max-lg:flex-wrap">
+            <div class="key-row-actions">
               <button
+                @click="openUseKeyModal(row)"
+                :disabled="row.group?.platform === 'openai' && publicSettingsLoading"
+                data-testid="use-key-button"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 disabled:opacity-50 dark:hover:bg-green-900/20 dark:hover:text-green-400"
+              >
+                <Icon name="terminal" size="sm" />
+                <span class="text-xs">{{ t('keys.useKey') }}</span>
+              </button>
+              <button
+                @click="editKey(row)"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+              >
+                <Icon name="edit" size="sm" />
+                <span class="text-xs">{{ t('common.edit') }}</span>
+              </button>
+              <KeyActionsMenu :id="row.id" :label="t('keys.moreActions', { name: row.name })" :text="t('common.more')">
+                <button role="menuitem"
                 v-if="isCodexQuickConfigPlatform(row.group?.platform)"
                 @click="openCodexQuickConfigModal(row)"
                 :disabled="row.group?.platform === 'openai' && publicSettingsLoading"
@@ -474,18 +494,7 @@
                 <Icon name="download" size="sm" />
                 <span class="text-xs">{{ t('keys.quickConfigure') }}</span>
               </button>
-              <!-- Use Key Button -->
-              <button
-                @click="openUseKeyModal(row)"
-                :disabled="row.group?.platform === 'openai' && publicSettingsLoading"
-                data-testid="use-key-button"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 disabled:opacity-50 dark:hover:bg-green-900/20 dark:hover:text-green-400"
-              >
-                <Icon name="terminal" size="sm" />
-                <span class="text-xs">{{ t('keys.useKey') }}</span>
-              </button>
-              <!-- Import to CC Switch Button -->
-              <button
+                <button role="menuitem"
                 v-if="!publicSettings?.hide_ccs_import_button"
                 @click="importToCcswitch(row)"
                 :disabled="row.group?.platform === 'openai' && publicSettingsLoading"
@@ -495,7 +504,7 @@
                 <Icon name="upload" size="sm" />
                 <span class="text-xs">{{ t('keys.importToCcSwitch') }}</span>
               </button>
-              <button
+                <button role="menuitem"
                 type="button"
                 @click="importToMagpie(row)"
                 :disabled="publicSettingsLoading"
@@ -506,8 +515,7 @@
                 <Icon name="externalLink" size="sm" />
                 <span class="text-xs">{{ t('keys.importToMagpie') }}</span>
               </button>
-              <!-- Toggle Status Button -->
-              <button
+                <button role="menuitem"
                 @click="toggleKeyStatus(row)"
                 :class="[
                   'flex flex-col items-center gap-0.5 rounded-lg p-1.5 transition-colors',
@@ -520,22 +528,14 @@
                 <Icon v-else name="checkCircle" size="sm" />
                 <span class="text-xs">{{ row.status === 'active' ? t('keys.disable') : t('keys.enable') }}</span>
               </button>
-              <!-- Edit Button -->
-              <button
-                @click="editKey(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t('common.edit') }}</span>
-              </button>
-              <!-- Delete Button -->
-              <button
+                <button role="menuitem"
                 @click="confirmDelete(row)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
               >
                 <Icon name="trash" size="sm" />
                 <span class="text-xs">{{ t('common.delete') }}</span>
               </button>
+              </KeyActionsMenu>
             </div>
           </template>
 
@@ -1367,6 +1367,7 @@ const returnToConnect = connectRoute?.query.returnTo === 'connect' && connectRou
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import KeyActionsMenu from '@/components/keys/KeyActionsMenu.vue'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import KeyAdditionalGroups from '@/components/keys/KeyAdditionalGroups.vue'
 import ApiKeyModelPolicyDialog from '@/components/admin/user/ApiKeyModelPolicyDialog.vue'

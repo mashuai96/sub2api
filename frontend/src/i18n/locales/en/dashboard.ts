@@ -78,6 +78,7 @@ export default {
 
   // API Keys
   keys: {
+    moreActions: 'More actions for {name}',
     title: 'API Keys',
     description: 'Manage your API keys and access tokens',
     searchPlaceholder: 'Search name or key...',
@@ -438,6 +439,8 @@ export default {
     title: 'Usage Records',
     description: 'View and analyze your API usage history',
     costDetails: 'Cost Breakdown',
+    imageSafetyRejected: 'Generation failed · Safety rejection',
+    imageGenerationFailed: 'Generation failed',
     tokenDetails: 'Token Breakdown',
     cacheTtlOverriddenHint: 'Cache TTL Override enabled',
     cacheTtlOverriddenLabel: 'TTL Override',

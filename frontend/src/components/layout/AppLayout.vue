@@ -31,6 +31,7 @@ import '@/styles/workspace-prototype.css'
 import '@/styles/workspace-integration.css'
 import '@/styles/management-console.css'
 import '@/styles/console-readability.css'
+import '@/styles/customer-console.css'
 import { useRoute } from 'vue-router'
 import { computed, onMounted, provide } from 'vue'
 import { useAppStore } from '@/stores'
@@ -40,7 +41,7 @@ import { useOnboardingStore } from '@/stores/onboarding'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
 import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
-import { managementAppearanceKey } from '@/composables/consoleAppearance'
+import { customerAppearanceKey, managementAppearanceKey } from '@/composables/consoleAppearance'
 
 defineProps<{ workspaceContent?: boolean }>()
 
@@ -53,6 +54,7 @@ const route = useRoute()
 const customerWorkspace = computed(() => !route.path.startsWith('/admin') && !authStore.isAdmin && !authStore.isObserver)
 const managementConsole = computed(() => authStore.isAdmin || authStore.isObserver)
 provide(managementAppearanceKey, managementConsole)
+provide(customerAppearanceKey, customerWorkspace)
 
 const { replayTour } = useOnboardingTour({
   storageKey: isAdmin.value ? 'admin_guide' : 'user_guide',

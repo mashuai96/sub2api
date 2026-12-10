@@ -104,6 +104,9 @@ func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fall
 
 type UsageLog struct {
 	VideoQuality *string // Historical read-only metadata; the legacy video writer is retired.
+	// ImageFailureReason is read-time, allowlisted evidence from a matching
+	// terminal error. Empty means unknown; zero cost alone is not failure.
+	ImageFailureReason string
 	// Internal billing evidence; public DTOs exclude agent purchase terms.
 	AgentPricing            *AgentBillingSnapshot `json:"AgentPricing,omitempty"`
 	SLAExcluded             bool                  `json:"-"`
