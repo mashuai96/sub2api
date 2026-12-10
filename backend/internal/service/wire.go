@@ -935,6 +935,7 @@ func ProvideOpsIngressRejectAggregator(opsRepo OpsRepository, opsService *OpsSer
 // ProvideSettingService wires SettingService with group reader and proxy repo.
 func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config, db *sql.DB, rdb *redis.Client) *SettingService {
 	svc := NewSettingService(settingRepo, cfg)
+	svc.ConfigureUpstreamContract(db)
 	// Independent extraction-risk enforcement is retired; keep its stored history.
 	svc.scopedAdminKeyRepo = scopedKeys
 	svc.SetDefaultSubscriptionGroupReader(groupRepo)

@@ -1,0 +1,21 @@
+export default {
+  title: '上游返回策略', description: '按分组管理拦截、拒答与测活响应，查看实际命中事件。',
+  monitor: '事件监控', settings: '生效设置', enabled: '启用分组增强适配', scope: '生效范围', all: '全部分组', selected: '指定分组', disabled: '已关闭',
+  scopeHelp: '以请求入口分组为准。全部分组包含以后新建的分组；指定分组只包含勾选的 ID。',
+  boundary: '范围控制错误处理建议和独立事件监控。所有分组仍保留真实拒答标记、禁止错误重放和测活不计费的基础保护。关闭不代表放行上游已拒绝的请求。',
+  guidance: '向客户端返回处理建议', guidanceHelp: '对已识别的拦截错误补充 handling.action，保留上游原始原因和提示。',
+  collection: '记录命中事件', collectionHelp: '仅记录选中范围内的事件元数据，不保存提示词、回复正文或密钥。',
+  search: '按分组名称或 ID 搜索，例如 CCmax', selectFiltered: '全选搜索结果', clearFiltered: '取消搜索结果', chosen: '已选 {count} 个分组', noGroups: '没有匹配分组', inactive: '已停用', missing: '分组已删除或不可用',
+  save: '保存设置', saving: '正在保存…', saved: '已保存；新请求在 5 秒内使用新设置，进行中的流保持原设置。', emptySelection: '请至少选择一个分组，或关闭适配。',
+  loadFailed: '读取失败，请重试。', saveFailed: '保存失败，修改已保留，请重试。', retry: '重试', unsaved: '有未保存的修改',
+  appliedScope: '当前生效范围', allEvents: '全部事件', rejection: '上游拦截', refusal: '模型拒答', probe: '测活提示', total: '命中事件',
+  hours1: '最近 1 小时', hours24: '最近 24 小时', days7: '最近 7 天', allGroups: '全部分组', refresh: '刷新', refreshing: '正在刷新…', autoRefresh: '每 30 秒刷新',
+  historyNote: '仅显示开启采集后的 HTTP / SSE 事件；不补录历史，不发送测活请求。事件数不是总请求数，拒答仍按真实用量计费。',
+  scopeNote: '修改生效范围不会删除已采集的历史事件。分组名称按当前名称显示。',
+  collectionWarning: '当前进程采集异常：写入失败 {failed}，队列丢弃 {dropped}，超出解析上限 {oversized}。统计可能不完整。', settingsWarning: '当前无法刷新配置，增强适配和采集暂时停止。',
+  noEvents: '这个时间范围内还没有命中事件', noEventsHint: '确认已启用事件记录，并且请求进入了选中的分组。', reasons: '主要命中原因',
+  time: '时间', group: '入口分组', account: '帐号', model: '模型 / 接口', kind: '事件类型', reason: '原因 / 建议', status: 'HTTP', request: '请求 ID', stream: '流式',
+  previous: '上一页', next: '下一页', pagination: '第 {page} 页 · 共 {total} 条', copy: '复制', copied: '已复制', copyFailed: '复制失败，请手动选择请求 ID',
+  streamNote: '流式请求可能已经返回 HTTP 200，错误或拒答在流内结束事件中。',
+  actions: { revise_input: '修改被拒内容后再提交', repair_conversation: '修复上下文或开启新对话', check_forwarding: '检查转发请求头与归因信息', use_claude_code: '使用 Claude Code 客户端', use_messages_endpoint: '改用 Messages 接口或其他分组', wait_then_retry: '等待后由调用方决定重试', send_business_request: '直接发送正常业务请求', review_upstream_reason: '根据上游原因排查' }
+}

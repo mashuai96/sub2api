@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/upstreamcontract"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -251,7 +253,7 @@ func restrictIncompleteErrorReplay(f *UpstreamFailoverError, complete bool) {
 	}
 }
 
-func classifiedErrorEnvelope(f *UpstreamFailoverError) gin.H {
+func classifiedErrorEnvelope(f *UpstreamFailoverError, contexts ...*gin.Context) gin.H {
 	status, code, message, _ := f.ACXRecoveryClientResponse()
 	v := gin.H{"type": classifiedUpstreamErrorType(status), "code": code, "message": message, "status_code": status}
 	if f.Reason == upstreamReasonRejection {
@@ -267,11 +269,14 @@ func classifiedErrorEnvelope(f *UpstreamFailoverError) gin.H {
 	if retry := f.ResponseHeaders.Get("Retry-After"); retry != "" {
 		v["retry_after"] = retry
 	}
+	if f.Reason == upstreamReasonRejection && len(contexts) > 0 && contexts[0] != nil && contexts[0].Request != nil && upstreamcontract.GuidanceEnabled(contexts[0].Request.Context()) {
+		v["handling"] = gin.H{"action": upstreamcontract.Action(structuredUpstreamError(f.ResponseBody).Get("reason").String()), "automatic_retry": false}
+	}
 	return v
 }
 
 // Only replace the error object. Keep response ID, output and usage unchanged.
-func sanitizeClassifiedStreamError(account *Account, payload []byte, kind string) ([]byte, bool) {
+func sanitizeClassifiedStreamError(account *Account, payload []byte, kind string, contexts ...*gin.Context) ([]byte, bool) {
 	if kind != "error" && kind != "response.failed" {
 		return payload, false
 	}
@@ -283,7 +288,7 @@ func sanitizeClassifiedStreamError(account *Account, payload []byte, kind string
 	if kind == "response.failed" {
 		path = "response.error"
 	}
-	encoded, err := json.Marshal(classifiedErrorEnvelope(f))
+	encoded, err := json.Marshal(classifiedErrorEnvelope(f, contexts...))
 	if err != nil {
 		return payload, false
 	}
@@ -295,7 +300,7 @@ func writeClassifiedCompatTerminal(c *gin.Context, f *UpstreamFailoverError, ant
 	MarkResponseCommitted(c)
 	status, code, message, _ := f.ACXRecoveryClientResponse()
 	MarkOpsStreamFailure(c, classifiedUpstreamErrorType(status), code, message, status)
-	payload := gin.H{"error": classifiedErrorEnvelope(f)}
+	payload := gin.H{"error": classifiedErrorEnvelope(f, c)}
 	if anthropic {
 		payload["type"] = "error"
 		if status >= 500 {

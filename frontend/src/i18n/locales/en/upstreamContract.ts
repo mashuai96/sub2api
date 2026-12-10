@@ -1,0 +1,21 @@
+export default {
+  title: 'Upstream response policy', description: 'Manage rejection, refusal and synthetic probe responses by group and inspect observed events.',
+  monitor: 'Events', settings: 'Settings', enabled: 'Enable group enhancements', scope: 'Group scope', all: 'All groups', selected: 'Selected groups', disabled: 'Disabled',
+  scopeHelp: 'Uses the authenticated entrance group. All includes future groups; Selected includes only the chosen IDs.',
+  boundary: 'Scope controls handling guidance and dedicated event collection. Original refusal semantics, replay protection and synthetic-probe billing exclusions remain active for every group. Disabling does not bypass an upstream rejection.',
+  guidance: 'Return handling guidance', guidanceHelp: 'Adds handling.action to recognized rejection errors without replacing the upstream reason or message.',
+  collection: 'Collect matching events', collectionHelp: 'Stores event metadata for the selected scope, without prompts, response bodies or credentials.',
+  search: 'Search group name or ID, e.g. CCmax', selectFiltered: 'Select all results', clearFiltered: 'Clear results', chosen: '{count} groups selected', noGroups: 'No matching groups', inactive: 'Inactive', missing: 'Deleted or unavailable group',
+  save: 'Save settings', saving: 'Saving…', saved: 'Saved. New requests use the settings within 5 seconds; active streams keep their snapshot.', emptySelection: 'Select a group or disable the enhancements.',
+  loadFailed: 'Unable to load. Please retry.', saveFailed: 'Unable to save. Your changes are preserved.', retry: 'Retry', unsaved: 'Unsaved changes',
+  appliedScope: 'Active scope', allEvents: 'All events', rejection: 'Upstream rejection', refusal: 'Model refusal', probe: 'Synthetic probe', total: 'Matching events',
+  hours1: 'Last hour', hours24: 'Last 24 hours', days7: 'Last 7 days', allGroups: 'All groups', refresh: 'Refresh', refreshing: 'Refreshing…', autoRefresh: 'Refresh every 30 seconds',
+  historyNote: 'HTTP / SSE events are collected only while enabled. No history backfill or active probes. Event totals are not request totals; model refusals retain actual usage charges.',
+  scopeNote: 'Scope changes do not delete historical events. Group names reflect their current labels.',
+  collectionWarning: 'Current process collection issues: {failed} failed writes, {dropped} dropped events, {oversized} oversized payloads. Counts may be incomplete.', settingsWarning: 'Settings refresh is unavailable; enhancements and collection are suspended.',
+  noEvents: 'No matching events in this time window', noEventsHint: 'Check that collection is enabled and traffic uses the selected groups.', reasons: 'Top reasons',
+  time: 'Time', group: 'Entrance group', account: 'Account', model: 'Model / protocol', kind: 'Event', reason: 'Reason / guidance', status: 'HTTP', request: 'Request ID', stream: 'Stream',
+  previous: 'Previous', next: 'Next', pagination: 'Page {page} · {total} events', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed; select the request ID manually',
+  streamNote: 'Streaming may already have HTTP 200; the error or refusal is carried in a terminal stream event.',
+  actions: { revise_input: 'Revise the rejected input', repair_conversation: 'Repair context or start a new conversation', check_forwarding: 'Check forwarded headers and attribution', use_claude_code: 'Use the Claude Code client', use_messages_endpoint: 'Use Messages or another group', wait_then_retry: 'Wait; the caller decides whether to retry', send_business_request: 'Send a normal business request', review_upstream_reason: 'Review the upstream reason' }
+}

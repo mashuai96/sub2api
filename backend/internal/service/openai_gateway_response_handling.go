@@ -905,7 +905,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				line = "data: " + data
 				eventType = effectiveOpenAISSEEventType(dataBytes, eventType)
 			}
-			if sanitized, changed := sanitizeClassifiedStreamError(account, dataBytes, eventType); changed {
+			if sanitized, changed := sanitizeClassifiedStreamError(account, dataBytes, eventType, c); changed {
 				dataBytes = sanitized
 				data = string(sanitized)
 				line = "data: " + data

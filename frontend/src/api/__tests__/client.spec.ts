@@ -153,7 +153,28 @@ describe('API Client', () => {
       }
     })
 
-    it.each(['/admin/ops/overview', '/admin/ops/ai-other/status'])(
+    it('upstream event filters retain their exact UTC window through the real interceptor', async () => {
+      const { upstreamContractAPI } = await import('@/api/admin/upstreamContract')
+      const adapter = vi.fn().mockResolvedValue({ status: 200, data: { code: 0, data: {} }, headers: {}, config: {}, statusText: 'OK' })
+      apiClient.defaults.adapter = adapter
+      const params = { start: '2026-12-09T00:00:00.000Z', end: '2026-12-10T00:00:00.000Z', group_id: 7, kind: 'refusal', page: 2, page_size: 20 }
+      await upstreamContractAPI.events(params)
+      const config = adapter.mock.calls[0][0]
+      const uri = new URL(apiClient.getUri(config), window.location.origin)
+      expect(Object.fromEntries(uri.searchParams.entries())).toEqual(Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])))
+      expect(config.headers.get('X-Admin-UI-Request')).toBe('1')
+    })
+
+    it('upstream event parameters explicitly supplied by callers remain available for server validation', async () => {
+      const adapter = vi.fn().mockResolvedValue({ status: 200, data: { code: 0, data: {} }, headers: {}, config: {}, statusText: 'OK' })
+      apiClient.defaults.adapter = adapter
+      await apiClient.get('/admin/settings/upstream-response-policy/events', { params: { timezone: 'UTC', unexpected: 'reject-me' } })
+      const uri = new URL(apiClient.getUri(adapter.mock.calls[0][0]), window.location.origin)
+      expect(uri.searchParams.get('timezone')).toBe('UTC')
+      expect(uri.searchParams.get('unexpected')).toBe('reject-me')
+    })
+
+    it.each(['/admin/ops/overview', '/admin/ops/ai-other/status', '/admin/settings/upstream-response-policy', '/admin/settings/upstream-response-policy/events-other'])(
       '普通运维 GET %s 仍附加 timezone',
       async (path) => {
         const adapter = vi.fn().mockResolvedValue({

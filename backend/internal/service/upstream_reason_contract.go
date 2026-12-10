@@ -126,7 +126,7 @@ func WriteUpstreamReasonFailure(c *gin.Context, f *UpstreamFailoverError, protoc
 		return true
 	}
 	status, code, message, _ := f.ACXRecoveryClientResponse()
-	payload := gin.H{"error": classifiedErrorEnvelope(f)}
+	payload := gin.H{"error": classifiedErrorEnvelope(f, c)}
 	if protocol == "messages" {
 		payload["type"] = "error"
 	}

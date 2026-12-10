@@ -8,6 +8,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"github.com/Wei-Shaw/sub2api/internal/requestcapture"
 	"github.com/Wei-Shaw/sub2api/internal/serverless"
+	"github.com/Wei-Shaw/sub2api/internal/upstreamcontract"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -134,6 +135,7 @@ type WebSearchManagerBuilder func(cfg *WebSearchEmulationConfig, proxyURLs map[i
 
 // SettingService 系统设置服务
 type SettingService struct {
+	UpstreamContract                   *upstreamcontract.Manager
 	ExtractionRisk                     *extractionrisk.Manager
 	groupQualityPolicyCache            groupQualityPolicyCache
 	scopedAdminKeyRepo                 ScopedAdminKeyRepository

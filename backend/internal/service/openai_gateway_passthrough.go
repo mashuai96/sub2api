@@ -2926,7 +2926,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithImage(
 				responseID = extractOpenAIResponseIDFromJSONBytes(dataBytes)
 			}
 			imageCounter.AddSSEData(dataBytes)
-			if sanitized, changed := sanitizeClassifiedStreamError(account, dataBytes, eventType); changed {
+			if sanitized, changed := sanitizeClassifiedStreamError(account, dataBytes, eventType, c); changed {
 				dataBytes = sanitized
 				trimmedData = strings.TrimSpace(string(sanitized))
 				line = "data: " + string(sanitized)

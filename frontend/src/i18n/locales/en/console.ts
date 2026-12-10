@@ -54,12 +54,14 @@ import latencyObservability from './latencyObservability'
 import autoConfig from './autoConfig'
 import errorInsights from './errorInsights'
 import mediaGeneration from './mediaGeneration'
+import upstreamContract from './upstreamContract'
 const admin = { ...overview, ...resources, ...channels }
 
 
 
 
 export default {
+  upstreamContract,
   workspace,
   cacheBilling,
   ...catalogueChanges,

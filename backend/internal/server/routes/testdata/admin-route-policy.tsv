@@ -1,5 +1,8 @@
 # Explicit reviewed route contracts; see ../admin-route-policy.md. No wildcard or generated-update mode.
 # method	gin_path	class	auth	step_up	observer_admission	full_key_admission	restricted_permissions
+GET	/api/v1/admin/settings/upstream-response-policy	read	admin	none	false	true	-
+PUT	/api/v1/admin/settings/upstream-response-policy	write	admin	none	false	true	-
+GET	/api/v1/admin/settings/upstream-response-policy/events	read	admin	none	false	true	-
 PUT	/api/v1/admin/account-ops/accounts/:id/balance-notification	write	admin	none	false	true	-
 POST	/api/v1/admin/account-ops/accounts/:id/balance/refresh	write	admin	none	false	true	-
 PUT	/api/v1/admin/account-ops/accounts/:id/lifecycle	write	admin	none	false	true	-
