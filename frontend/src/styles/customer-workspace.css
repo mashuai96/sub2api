@@ -21,3 +21,14 @@
 .ws-recent-table{width:100%;white-space:nowrap;text-align:left;font-size:14px}.ws-recent-table th{font-size:13px;color:var(--ws-muted);font-weight:500;background:var(--ws-bg);padding:12px 15px}.ws-recent-table td{border-bottom:1px solid var(--ws-border);padding:15px}.ws-recent-table td small{display:block;color:var(--ws-muted);margin-top:4px}
 .customer-console .btn-primary{background:#4264e9;border-color:#4264e9}.customer-console .sidebar-link-active{background:#eef2ff;color:#4264e9;border-radius:8px;box-shadow:none}.dark .customer-console .sidebar-link-active{background:#243255;color:#9ab0ff}.customer-console .app-header h1{font-size:16px;font-weight:500}.customer-console .app-header h1+p{display:none}
 @media(max-width:1100px){.ws-overview-columns{grid-template-columns:1fr}}
+/* Customer workspace surfaces; admin layouts keep their existing appearance. */
+.customer-layout .sidebar { background: var(--signal-bg, #f9fafb); box-shadow: none; }
+.customer-layout .sidebar-nav { padding-top: 4px; }
+.customer-layout .sidebar-section { margin-bottom: 16px; }
+.customer-layout .sidebar-link { border-radius: 6px; padding-top: 8px; padding-bottom: 8px; }
+.customer-layout .sidebar-link-active { background: rgb(var(--c-primary-50, 240 253 250)); box-shadow: none; }
+.customer-layout .sidebar-logo { box-shadow: none; border-radius: 8px; }
+.customer-layout .btn-primary { background-image: none; box-shadow: none; }
+.customer-layout .card { box-shadow: 0 1px 2px rgb(0 0 0 / .03); }
+.dark .customer-layout .sidebar { background: var(--signal-surface, #111827); }
+.dark .customer-layout .sidebar-link-active { background: rgb(var(--c-primary-900, 19 78 74) / .25); }

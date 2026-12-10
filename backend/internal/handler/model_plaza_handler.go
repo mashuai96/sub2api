@@ -19,7 +19,6 @@ import (
 //   - 登录：非专属分组 + user_allowed_groups 授权或持有有效订阅的专属分组；
 //     若该用户开启了公开分组限制，则公开分组同样需要落在授权集合内。
 type ModelPlazaHandler struct {
-	status         *service.PlazaStatusService
 	changes        *service.CatalogueChangesService
 	plazaService   *service.ModelPlazaService
 	apiKeyService  *service.APIKeyService
@@ -68,16 +67,14 @@ type modelPlazaTimePricing struct {
 
 // modelPlazaModel 广场模型条目：实收口径展示定价（白名单形态）+ 官方参考价。
 type modelPlazaModel struct {
-	VideoCapabilities []service.PublicVideoCapability `json:"video_capabilities,omitempty"`
-	Name              string                          `json:"name"`
-	Platform          string                          `json:"platform"`
-	Pricing           *userSupportedModelPricing      `json:"pricing"`
-	OfficialPricing   *modelPlazaOfficialPricing      `json:"official_pricing"`
+	Name            string                     `json:"name"`
+	Platform        string                     `json:"platform"`
+	Pricing         *userSupportedModelPricing `json:"pricing"`
+	OfficialPricing *modelPlazaOfficialPricing `json:"official_pricing"`
 	// LongContextBasis 多档时的计价基准："whole_request"（整单按档）| "marginal"（仅超出部分）。
 	LongContextBasis string `json:"long_context_basis,omitempty"`
 	// TimePricing 分时倍率时段，落在时段内的请求整单乘倍率；无分时省略。
-	TimePricing            *modelPlazaTimePricing          `json:"time_pricing,omitempty"`
-	AdminVideoVerification *service.PlazaVideoVerification `json:"admin_video_verification,omitempty"`
+	TimePricing *modelPlazaTimePricing `json:"time_pricing,omitempty"`
 }
 
 // modelPlazaGroup 广场分组条目（白名单字段）。
@@ -142,6 +139,7 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	var allowedGroups map[int64]struct{}
 	var restrictPublicGroups bool
 	var userRates map[int64]float64
+	var agentRates map[int64]float64
 	var deniedModels map[int64][]string
 	if authed {
 		allowedGroups, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
@@ -152,9 +150,14 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 		}
 		userRates, err = h.apiKeyService.GetUserGroupRates(c.Request.Context(), subject.UserID)
 		if err != nil {
-			// 专属倍率仅是展示增强，失败降级为分组默认倍率。
-			slog.Warn("model_plaza_user_rates_failed", "error", err, "user_id", subject.UserID)
-			userRates = nil
+			// A personalized price cannot be replaced with a public price on read failure.
+			response.ErrorFrom(c, err)
+			return
+		}
+		agentRates, err = h.apiKeyService.GetAgentSellingMultipliers(c.Request.Context(), subject.UserID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
 		}
 		deniedModels, err = h.apiKeyService.GetUserGroupDeniedModels(c.Request.Context(), subject.UserID)
 		if err != nil {
@@ -168,62 +171,27 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 
 	// 追加语言缓存维度，保留 CORS 的 Vary: Origin 和用户模型限制。
 	c.Writer.Header().Add("Vary", "Accept-Language")
-	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"), deniedModels)
-	h.attachAdminVideoVerifications(c, out)
-	for i := range out {
-		models := []string{}
-		for _, m := range out[i].Models {
-			models = append(models, m.Name)
-		}
-		if len(models) == 0 {
-			continue
-		}
-		capabilities, err := h.plazaService.VideoCapabilities(c.Request.Context(), out[i].ID, models)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-		for j := range out[i].Models {
-			out[i].Models[j].VideoCapabilities = capabilities[out[i].Models[j].Name]
-		}
-	}
 	c.Writer.Header().Add("Vary", "Authorization")
 	c.Header("Cache-Control", "private, no-store")
+	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"), deniedModels)
+	for i := range out {
+		if factor, ok := agentRates[out[i].ID]; ok {
+			out[i].ImageRateMultiplier *= factor
+			out[i].VideoRateMultiplier *= factor
+			for j := range out[i].Models {
+				if p := out[i].Models[j].Pricing; p != nil && p.ImageMinimumCharge != nil {
+					v := *p.ImageMinimumCharge * factor
+					p.ImageMinimumCharge = &v
+				}
+			}
+		}
+	}
 	response.Success(c, modelPlazaResponse{
 		Description:  rt.Description,
 		USDToCNYRate: rt.USDToCNYRate,
 		Currency:     visiblePlazaCurrency(rt.Currency, out),
 		Groups:       out,
 	})
-}
-
-func (h *ModelPlazaHandler) attachAdminVideoVerifications(c *gin.Context, groups []modelPlazaGroup) {
-	role, _ := middleware.GetUserRoleFromContext(c)
-	subject, authenticated := middleware.GetAuthSubjectFromContext(c)
-	if !authenticated || subject.UserID <= 0 || role != service.RoleAdmin {
-		return
-	}
-	records, err := h.settingService.GetPlazaVideoVerifications(c.Request.Context())
-	if err != nil {
-		slog.Warn("model_plaza_video_verification_load_failed", "error", err)
-		return
-	}
-	type key struct {
-		groupID         int64
-		platform, model string
-	}
-	byModel := make(map[key]service.PlazaVideoVerification, len(records))
-	for _, record := range records {
-		byModel[key{record.GroupID, record.Platform, record.Model}] = record.Result
-	}
-	for i := range groups {
-		for j := range groups[i].Models {
-			model := &groups[i].Models[j]
-			if result, ok := byModel[key{groups[i].ID, model.Platform, model.Name}]; ok {
-				model.AdminVideoVerification = &result
-			}
-		}
-	}
 }
 
 // filterPlazaVisibleGroups 按登录态裁剪分组可见性。

@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import '@/styles/onboarding.css'
+import '@/styles/customer-mobile.css'
 import '@/styles/customer-workspace.css'
 import '@/styles/workspace-prototype.css'
 import '@/styles/workspace-integration.css'

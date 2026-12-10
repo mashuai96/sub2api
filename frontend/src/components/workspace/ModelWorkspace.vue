@@ -41,7 +41,7 @@ const kind=ref('all'),page=ref(1),chosen=ref<string[]>([]),detail=ref<Entry|null
 let controller:AbortController|undefined
 const kinds=computed(()=>[{id:'all',label:w('全部','All')},{id:'token',label:w('文本与工具','Text and tools')},{id:'image',label:w('图片','Images')},{id:'video',label:w('视频','Video')},{id:'other',label:w('其他 / 未确认','Other / unknown')}])
 const entries=computed<Entry[]>(()=>props.groups.flatMap(group=>group.models.map(model=>({group,model,id:JSON.stringify([group.id,model.name])}))))
-function category(m:PlazaModel){return m.video_capabilities?.length||m.pricing?.video_price_rules?.length?'video':['token','image','video'].includes(m.pricing?.billing_mode||'')?m.pricing!.billing_mode:'other'}
+function category(m:PlazaModel){return ['token','image','video'].includes(m.pricing?.billing_mode||'')?m.pricing!.billing_mode:'other'}
 function modeName(m:PlazaModel){return kinds.value.find(k=>k.id===category(m))?.label}
 const filtered=computed(()=>entries.value.filter(e=>(kind.value==='all'||category(e.model)===kind.value)&&(!keyOnly.value||(!checking.value&&!keyError.value&&!!selectedKey.value&&keyModels.value.includes(e.model.name)&&[selectedKey.value.group_id,...(selectedKey.value.group_ids||[])].includes(e.group.id)))))
 const visible=computed(()=>filtered.value.slice((page.value-1)*24,page.value*24)),selected=computed(()=>entries.value.filter(e=>chosen.value.includes(e.id)))

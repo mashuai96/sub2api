@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Wei-Shaw/sub2api/internal/requestcapture"
 	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
+	"github.com/Wei-Shaw/sub2api/internal/requestcapture"
 	"github.com/Wei-Shaw/sub2api/internal/serverless"
 	"strings"
 	"sync/atomic"
@@ -134,7 +134,7 @@ type WebSearchManagerBuilder func(cfg *WebSearchEmulationConfig, proxyURLs map[i
 
 // SettingService 系统设置服务
 type SettingService struct {
-	ExtractionRisk *extractionrisk.Manager
+	ExtractionRisk                     *extractionrisk.Manager
 	groupQualityPolicyCache            groupQualityPolicyCache
 	scopedAdminKeyRepo                 ScopedAdminKeyRepository
 	IPRisk                             *iprisk.Manager     // Initialized before requests start.
@@ -143,7 +143,6 @@ type SettingService struct {
 	prioritySchedulingConfig           priorityConfigCache
 	requestCapture                     *requestcapture.Manager
 	astraRoutingMu                     sync.Mutex
-	astraRoutingOnSaved                func(config.AstraRoutingSettings)
 	astraRoutingCache                  *config.AstraRoutingSettings
 	astraRoutingExpires                time.Time
 	settingRepo                        SettingRepository

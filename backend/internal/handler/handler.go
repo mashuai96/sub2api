@@ -7,7 +7,6 @@ import (
 
 // AdminHandlers contains all admin-related HTTP handlers
 type AdminHandlers struct {
-	VideoAdaptation        *admin.VideoAdaptationHandler
 	RequestCapture         *admin.RequestCaptureHandler
 	AccountOps             *admin.AccountOpsHandler
 	OpenAIRelogin          *admin.OpenAIReloginHandler
@@ -83,7 +82,6 @@ type Handlers struct {
 	ModelPlaza       *ModelPlazaHandler
 	AsyncImage       *AsyncImageHandler
 	BatchImage       *BatchImageHandler
-	VideoTask        *VideoTaskHandler
 }
 
 // BuildInfo contains build-time information

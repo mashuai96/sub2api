@@ -128,6 +128,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer beginUpstreamProbeObservation(c, resp)()
 
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
@@ -233,7 +234,8 @@ func (s *OpenAIGatewayService) handleResponsesBufferedFromNativeAnthropic(
 	if failure := streamStatus.failure(); failure != nil {
 		_ = resp.Body.Close()
 		if !streamStatus.clientDisconnected {
-			writeResponsesError(c, http.StatusBadGateway, failure.errType, failure.message)
+			errType, message := clientFacingUpstreamErrorPayload(failure.errType, failure.message, extractCompatFailurePayload(failure.err))
+			writeResponsesError(c, http.StatusBadGateway, errType, message)
 		}
 		return resultWithUsage(), failure.err
 	}

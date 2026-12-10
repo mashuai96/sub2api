@@ -18,9 +18,7 @@ var ErrUsageBillingRequestConflict = errors.New("usage billing request fingerpri
 
 // UsageBillingCommand describes one billable request that must be applied at most once.
 type UsageBillingCommand struct {
-	VideoTaskID string
-	// VideoUsageLog is committed with the charge and task completion, never queued.
-	VideoUsageLog      *UsageLog
+	AgentPricing       *AgentBillingSnapshot `json:"AgentPricing,omitempty"`
 	RequestID          string
 	APIKeyID           int64
 	RequestFingerprint string
@@ -147,11 +145,10 @@ func buildUsageBillingFingerprint(c *UsageBillingCommand) string {
 		c.APIKeyRateLimitCost,
 		c.AccountQuotaCost,
 	)
-	if c.VideoTaskID != "" {
-		// Task payloads are immutable. Poll requests and worker recovery must
-		// share the task identity, not the current HTTP request's fingerprint.
-		raw += "|video:" + c.VideoTaskID
-	} else if payloadHash := strings.TrimSpace(c.RequestPayloadHash); payloadHash != "" {
+	if a := c.AgentPricing; a != nil {
+		raw += fmt.Sprintf("|agent:%d:%d:%.6f:%.6f:%.8f:%.8f:%.8f", a.AgentUserID, a.GroupID, a.PurchaseMultiplier, a.SellMultiplier, a.BaseCost, a.PurchaseAmount, a.CommissionAmount)
+	}
+	if payloadHash := strings.TrimSpace(c.RequestPayloadHash); payloadHash != "" {
 		raw += "|" + payloadHash
 	}
 	sum := sha256.Sum256([]byte(raw))

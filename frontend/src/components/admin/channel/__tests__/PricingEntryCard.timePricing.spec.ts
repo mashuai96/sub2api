@@ -81,14 +81,7 @@ describe('PricingEntryCard time pricing visibility', () => {
 })
 
 describe('PricingEntryCard request multipliers', () => {
-  it('keeps legacy video controls accessible but omits them for new specification cards', () => {
-    const empty = shallowMount(PricingEntryCard, { props: { entry: createEntry('video'), enableVideoRules: true } })
-    expect(empty.find('[data-testid="reasoning-effort-multipliers"]').exists()).toBe(false)
-    const legacy = shallowMount(PricingEntryCard, { props: { entry: { ...createEntry('video'), per_request_price: 1 }, enableVideoRules: true } })
-    expect(legacy.find('[data-testid="reasoning-effort-multipliers"]').exists()).toBe(true)
-    const configured = shallowMount(PricingEntryCard, { props: { entry: { ...createEntry('video'), reasoning_effort_multipliers: { high: 2 } }, enableVideoRules: true } })
-    expect(configured.find('[data-testid="reasoning-effort-multipliers"]').exists()).toBe(true)
-  })
+
   it('shows Fast and Flex controls only when explicitly enabled', () => {
     const hidden = shallowMount(PricingEntryCard, { props: { entry: createEntry() } })
     expect(hidden.text()).not.toContain('admin.channels.form.fastMultiplier')

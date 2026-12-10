@@ -23,14 +23,14 @@
       </div><RouterLink to="/connect" class="btn text">{{ w('查看接入步骤','Connection steps') }}<Icon name="arrowRight"/></RouterLink>
     </section>
     <WorkspaceOverviewData :trend="trendData" :models="modelStats" :rows="recentUsage" :loading="loadingCharts||loadingUsage" :days="days" :start-date="startDate" :end-date="endDate" @range="setRange" />
-    <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多趋势图与日期范围','More charts and date ranges') }}</summary><UserDashboardCharts class="pt-5" v-model:startDate="startDate" v-model:endDate="endDate" v-model:granularity="granularity" :loading="loadingCharts" :trend="trendData" :models="modelStats" @dateRangeChange="loadRange" @granularityChange="loadRange" @refresh="refreshAll" /></details>
+    <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多趋势图与日期范围','More charts and date ranges') }}</summary><UserDashboardCharts class="pt-5" v-model:startDate="startDate" v-model:endDate="endDate" v-model:granularity="granularity" :loading="loadingCharts" :trend="trendData" :models="modelStats" @refresh="refreshAll" /></details>
     <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多用量统计与账户操作','More usage details and account actions') }}</summary><div v-if="stats" class="space-y-5 pt-5"><UserDashboardStats :stats="stats" :balance="user?.balance || 0" :is-simple="authStore.isSimpleMode" :platform-quotas="platformQuotas"/><UserDashboardQuickActions /></div></details>
   </AppLayout>
 </template>
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { usageAPI, type UserDashboardStats as UserStatsType } from '@/api/usage'
+import { usageAPI } from '@/api/usage'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import WorkspaceHeading from '@/components/workspace/WorkspaceHeading.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -38,7 +38,8 @@ import UserDashboardStats from '@/components/user/dashboard/UserDashboardStats.v
 import UserDashboardCharts from '@/components/user/dashboard/UserDashboardCharts.vue'
 import WorkspaceOverviewData from '@/components/workspace/WorkspaceOverviewData.vue'
 import UserDashboardQuickActions from '@/components/user/dashboard/UserDashboardQuickActions.vue'
-import type { UsageLog, TrendDataPoint, ModelStat, PlatformQuotaItem } from '@/types'
+import { useCustomerSummary } from '@/composables/useCustomerSummary'
+import { useDashboardRequest } from '@/composables/useDashboardRequest'
 import { getMyPlatformQuotas } from '@/api/user'
 import { formatDateLocalInput } from '@/utils/format'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
@@ -46,13 +47,31 @@ import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
 const {w}=useWorkspaceLabels(),authStore=useAuthStore(),user=computed(()=>authStore.user),plazaEnabled=computed(()=>isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 const greeting=computed(()=>w((new Date().getHours()<12?'上午好':new Date().getHours()<18?'下午好':'晚上好')+'，欢迎回来','Welcome back'))
 const todayLabel=computed(()=>new Date().toLocaleDateString(w('zh-CN','en-US'),{year:'numeric',month:'long',day:'numeric',weekday:'long'}))
-const stats=ref<UserStatsType|null>(null),loading=ref(false),loadingUsage=ref(false),loadingCharts=ref(false),error=ref(false),trendData=ref<TrendDataPoint[]>([]),modelStats=ref<ModelStat[]>([]),recentUsage=ref<UsageLog[]>([]),platformQuotas=ref<PlatformQuotaItem[]|null>(null)
+const {stats,loading,error:summaryError,refresh}=useCustomerSummary()
 const startDate=ref(formatDateLocalInput(new Date(Date.now()-6*86400000))),endDate=ref(formatDateLocalInput(new Date())),granularity=ref('day')
-let disposed=false,rangeRequest=0,refreshRequest=0
 const days=ref(7)
-function setRange(value:number){days.value=value;startDate.value=formatDateLocalInput(new Date(Date.now()-(value-1)*86400000));endDate.value=formatDateLocalInput(new Date());void loadRange()}
+const chartRequest=useDashboardRequest(async(signal)=>{
+  const params={start_date:startDate.value,end_date:endDate.value}
+  const [trend,models]=await Promise.all([
+    usageAPI.getDashboardTrend({...params,granularity:granularity.value==='hour'?'hour':'day'},{signal}),
+    usageAPI.getDashboardModels(params,{signal})
+  ])
+  return {trend:trend.trend??[],models:models.models??[]}
+})
+const recentRequest=useDashboardRequest(async(signal)=>(await usageAPI.query({start_date:startDate.value,end_date:endDate.value,page:1,page_size:5,sort_by:'created_at',sort_order:'desc'},{signal})).items??[])
+const quotaRequest=useDashboardRequest(async()=>(await getMyPlatformQuotas()).platform_quotas??[])
+const {loading:loadingCharts}=chartRequest,{loading:loadingUsage}=recentRequest
+const trendData=computed(()=>chartRequest.data.value?.trend??[]),modelStats=computed(()=>chartRequest.data.value?.models??[]),recentUsage=computed(()=>recentRequest.data.value??[]),platformQuotas=computed(()=>quotaRequest.data.value)
+const error=computed(()=>summaryError.value||chartRequest.error.value||recentRequest.error.value||quotaRequest.error.value)
 const money=(value:number|undefined)=>value==null?'—':'$'+value.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})
-async function loadRange(){const id=++rangeRequest;loadingCharts.value=true;loadingUsage.value=true;try{const [trend,models,usage]=await Promise.all([usageAPI.getDashboardTrend({start_date:startDate.value,end_date:endDate.value,granularity:granularity.value as 'day'|'hour'}),usageAPI.getDashboardModels({start_date:startDate.value,end_date:endDate.value}),usageAPI.getByDateRange(startDate.value,endDate.value)]);if(disposed||id!==rangeRequest)return;trendData.value=trend.trend||[];modelStats.value=models.models||[];recentUsage.value=usage.items.slice(0,5)}catch{if(!disposed&&id===rangeRequest)error.value=true}finally{if(!disposed&&id===rangeRequest){loadingCharts.value=false;loadingUsage.value=false}}}
-async function refreshAll(){const id=++refreshRequest;loading.value=true;error.value=false;void loadRange();const results=await Promise.allSettled([authStore.refreshUser(),usageAPI.getDashboardStats(),getMyPlatformQuotas()]);if(disposed||id!==refreshRequest)return;if(results[1].status==='fulfilled')stats.value=results[1].value;if(results[2].status==='fulfilled')platformQuotas.value=results[2].value.platform_quotas??[];if(results.some(r=>r.status==='rejected'))error.value=true;loading.value=false}
-onMounted(refreshAll);onBeforeUnmount(()=>{disposed=true;rangeRequest++;refreshRequest++})
+function setRange(value:number){days.value=value;startDate.value=formatDateLocalInput(new Date(Date.now()-(value-1)*86400000));endDate.value=formatDateLocalInput(new Date())}
+function loadRange(){if(!authStore.isAuthenticated)return;void chartRequest.load(true);void recentRequest.load(true)}
+function refreshAll(){void refresh(true);void authStore.refreshUser().catch(()=>{});void chartRequest.load();void recentRequest.load();void quotaRequest.load()}
+watch([startDate,endDate],loadRange)
+watch(granularity,()=>{if(authStore.isAuthenticated)void chartRequest.load(true)})
+watch([()=>user.value?.id,()=>authStore.isAuthenticated],()=>{
+  chartRequest.reset();recentRequest.reset();quotaRequest.reset()
+  if(!authStore.isAuthenticated)return
+  void refresh();void chartRequest.load();void recentRequest.load();void quotaRequest.load()
+},{immediate:true,flush:'sync'})
 </script>

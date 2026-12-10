@@ -1,12 +1,9 @@
 package handler
 
 import (
-	"bytes"
-	"io"
 	"net/http"
 	"strings"
 
-	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -29,28 +26,6 @@ func (h *OpenAIGatewayHandler) TryOpenAIVideoGeneration(c *gin.Context) bool {
 		return true
 	}
 	if !enabled {
-		return false
-	}
-	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
-	if err != nil {
-		if middleware.RejectRequestBodyReadError(c, err) {
-			return true
-		}
-		if maxErr, ok := extractMaxBytesError(err); ok {
-			h.errorResponse(c, http.StatusRequestEntityTooLarge, "invalid_request_error", buildBodyTooLargeMessage(maxErr.Limit))
-		} else {
-			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to read request body")
-		}
-		return true
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(body))
-	model := service.ExtractGrokMediaModel(c.GetHeader("Content-Type"), body)
-	native, err := h.gatewayService.UsesNativeOpenAIVideoModel(c.Request.Context(), key.GroupID, model)
-	if err != nil {
-		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Could not check video availability")
-		return true
-	}
-	if !native {
 		return false
 	}
 	setActualUpstreamEndpoint(c, "/v1/videos")

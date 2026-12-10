@@ -171,6 +171,8 @@
                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
                               : value === 'opencode_go'
                                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                              : value === 'ollama_cloud'
+                                ? 'bg-stone-100 text-stone-800 dark:bg-stone-900/30 dark:text-stone-300'
                                 : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
               ]"
             >
@@ -545,6 +547,7 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
           <QwenPlatformNotice :user-id="authStore.user?.id" />
+          <NativeCNPlatformsNotice :user-id="authStore.user?.id" />
         </div>
         <!-- 从分组复制账号 -->
         <div v-if="!authStore.isSimpleMode && copyAccountsGroupOptions.length > 0">
@@ -1106,14 +1109,7 @@
           v-model="createForm.video_model_prices"
           :multiplier="createForm.rate_multiplier"
         />
-        <AsyncVideoGroupSettings
-          v-if="createForm.platform !== 'composite'"
-          :model-value="createForm"
-          :show-multiplier="!supportsVideoPricingPlatform(createForm.platform)"
-          @update:model-value="Object.assign(createForm, $event)"
-        />
-
-        <!-- Native video pricing -->
+        <!-- 视频生成计费配置（仅 Grok 平台） -->
         <div
           v-if="supportsVideoPricingPlatform(createForm.platform)"
           class="border-t pt-4"
@@ -2257,6 +2253,7 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
           <QwenPlatformNotice v-if="editForm.platform === 'qwen'" :user-id="authStore.user?.id" />
+          <NativeCNPlatformsNotice :user-id="authStore.user?.id" />
         </div>
         <template v-if="!authStore.isSimpleMode">
         <!-- 从分组复制账号（编辑时） -->
@@ -2816,14 +2813,7 @@
           v-model="editForm.video_model_prices"
           :multiplier="editForm.rate_multiplier"
         />
-        <AsyncVideoGroupSettings
-          v-if="editForm.platform !== 'composite'"
-          :model-value="editForm"
-          :show-multiplier="!supportsVideoPricingPlatform(editForm.platform)"
-          @update:model-value="Object.assign(editForm, $event)"
-        />
-
-        <!-- Native video pricing -->
+        <!-- 视频生成计费配置（仅 Grok 平台） -->
         <div
           v-if="supportsVideoPricingPlatform(editForm.platform)"
           class="border-t pt-4"
@@ -4004,6 +3994,8 @@
                                     ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
                                   : group.platform === 'opencode_go'
                                     ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                                  : group.platform === 'ollama_cloud'
+                                    ? 'bg-stone-100 text-stone-800 dark:bg-stone-900/30 dark:text-stone-300'
                                     : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
                   ]"
                 >
@@ -4069,6 +4061,7 @@
       width="wide"
       @close="closeCompositeRoutesModal"
     >
+      <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.compositeAccountPool" :user-id="authStore.user?.id" />
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
         <section class="min-w-0">
           <div class="mb-3 flex items-center justify-between gap-3">
@@ -4377,7 +4370,15 @@
                   v-if="compositePreviewDecision.matched"
                   class="space-y-1 text-gray-700 dark:text-gray-300"
                 >
-                  <div>
+                  <div v-if="compositePreviewDecision.candidate_platforms?.length">
+                    {{ t("admin.groups.compositeRoutes.candidatePlatforms") }}:
+                    {{
+                      compositePreviewDecision.candidate_platforms
+                        .map((p) => formatCompositePlatform(p))
+                        .join(", ")
+                    }}
+                  </div>
+                  <div v-else>
                     {{ t("admin.groups.compositeRoutes.targetPlatform") }}:
                     {{
                       formatCompositePlatform(
@@ -4387,7 +4388,10 @@
                   </div>
                   <div class="break-all">
                     {{ t("admin.groups.compositeRoutes.upstreamModel") }}:
-                    {{ compositePreviewDecision.upstream_model }}
+                    {{
+                      compositePreviewDecision.upstream_model ||
+                      compositePreviewDecision.public_model
+                    }}
                   </div>
                 </div>
                 <div
@@ -4442,9 +4446,11 @@
 </template>
 
 <script setup lang="ts">
+import NativeCNPlatformsNotice from '@/components/common/NativeCNPlatformsNotice.vue'
 import QwenPlatformNotice from '@/components/common/QwenPlatformNotice.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
 import { useAppStore } from "@/stores/app";
 import { useAuthStore } from "@/stores/auth";
 import { useOnboardingStore } from "@/stores/onboarding";
@@ -4468,9 +4474,6 @@ import {
 import type { Column } from "@/components/common/types";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import MiniMaxH3VideoPricing from "./MiniMaxH3VideoPricing.vue";
-import AsyncVideoGroupSettings from "@/components/admin/group/AsyncVideoGroupSettings.vue";
-import { withoutAsyncVideoPrices } from "./groupsVideoSettings";
-import type { VideoPriceRule } from "@/types";
 import TablePageLayout from "@/components/layout/TablePageLayout.vue";
 import DataTable from "@/components/common/DataTable.vue";
 import Pagination from "@/components/common/Pagination.vue";
@@ -5220,12 +5223,6 @@ const createForm = reactive({
   video_price_480p: null as number | null,
   video_price_720p: null as number | null,
   video_price_1080p: null as number | null,
-  video_pricing_mode: "per_second" as "per_second" | "per_request",
-  video_per_request_price_480p: null as number | null,
-  video_per_request_price_720p: null as number | null,
-  video_per_request_price_1080p: null as number | null,
-  video_max_inflight_per_user: 5,
-  video_price_rules: [] as VideoPriceRule[],
   video_model_prices: createVideoModelPricesForm(),
   // Codex 网页搜索按次计费（仅 openai 平台使用）；null = 使用默认价 0.01
   web_search_price_per_call: null as number | null,
@@ -5601,12 +5598,6 @@ const editForm = reactive({
   video_price_480p: null as number | null,
   video_price_720p: null as number | null,
   video_price_1080p: null as number | null,
-  video_pricing_mode: "per_second" as "per_second" | "per_request",
-  video_per_request_price_480p: null as number | null,
-  video_per_request_price_720p: null as number | null,
-  video_per_request_price_1080p: null as number | null,
-  video_max_inflight_per_user: 5,
-  video_price_rules: [] as VideoPriceRule[],
   video_model_prices: createVideoModelPricesForm(),
   // Codex 网页搜索按次计费（仅 openai 平台使用）；null = 使用默认价 0.01
   web_search_price_per_call: null as number | null,
@@ -6090,12 +6081,6 @@ const closeCreateModal = () => {
   createForm.video_price_480p = null;
   createForm.video_price_720p = null;
   createForm.video_price_1080p = null;
-  createForm.video_pricing_mode = "per_second";
-  createForm.video_per_request_price_480p = null;
-  createForm.video_per_request_price_720p = null;
-  createForm.video_per_request_price_1080p = null;
-  createForm.video_max_inflight_per_user = 5;
-  createForm.video_price_rules = [];
   createForm.video_model_prices = createVideoModelPricesForm();
   createForm.long_context_pricing_enabled = true;
   createForm.force_openai_fast = false;
@@ -6330,9 +6315,6 @@ const handleCreateGroup = async () => {
     requestData.video_price_480p = emptyToNull(requestData.video_price_480p);
     requestData.video_price_720p = emptyToNull(requestData.video_price_720p);
     requestData.video_price_1080p = emptyToNull(requestData.video_price_1080p);
-    requestData.video_per_request_price_480p = emptyToNull(requestData.video_per_request_price_480p);
-    requestData.video_per_request_price_720p = emptyToNull(requestData.video_per_request_price_720p);
-    requestData.video_per_request_price_1080p = emptyToNull(requestData.video_per_request_price_1080p);
     requestData.search_price_per_1k = emptyToNull(
       requestData.search_price_per_1k,
     );
@@ -6362,7 +6344,7 @@ const handleCreateGroup = async () => {
           platform: createForm.platform,
         }
       : requestData;
-    await adminAPI.groups.create(withoutAsyncVideoPrices(payload));
+    await adminAPI.groups.create(payload);
     appStore.showSuccess(t("admin.groups.groupCreated"));
     closeCreateModal();
     loadGroups();
@@ -6427,12 +6409,6 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.video_price_480p = group.video_price_480p;
   editForm.video_price_720p = group.video_price_720p;
   editForm.video_price_1080p = group.video_price_1080p;
-  editForm.video_pricing_mode = group.video_pricing_mode ?? "per_second";
-  editForm.video_per_request_price_480p = group.video_per_request_price_480p ?? null;
-  editForm.video_per_request_price_720p = group.video_per_request_price_720p ?? null;
-  editForm.video_per_request_price_1080p = group.video_per_request_price_1080p ?? null;
-  editForm.video_max_inflight_per_user = group.video_max_inflight_per_user ?? 5;
-  editForm.video_price_rules = (group.video_price_rules ?? []).map(rule => ({ ...rule }));
   editForm.video_model_prices = createVideoModelPricesForm(
     group.video_model_prices,
   );
@@ -6550,12 +6526,6 @@ const closeEditModal = () => {
   editForm.video_price_480p = null;
   editForm.video_price_720p = null;
   editForm.video_price_1080p = null;
-  editForm.video_pricing_mode = "per_second";
-  editForm.video_per_request_price_480p = null;
-  editForm.video_per_request_price_720p = null;
-  editForm.video_per_request_price_1080p = null;
-  editForm.video_max_inflight_per_user = 5;
-  editForm.video_price_rules = [];
   editForm.video_model_prices = createVideoModelPricesForm();
   editForm.long_context_pricing_enabled = true;
   editForm.force_openai_fast = false;
@@ -6737,9 +6707,6 @@ const handleUpdateGroup = async () => {
     payload.video_price_480p = emptyPriceToClear(payload.video_price_480p);
     payload.video_price_720p = emptyPriceToClear(payload.video_price_720p);
     payload.video_price_1080p = emptyPriceToClear(payload.video_price_1080p);
-    payload.video_per_request_price_480p = emptyPriceToClear(payload.video_per_request_price_480p);
-    payload.video_per_request_price_720p = emptyPriceToClear(payload.video_per_request_price_720p);
-    payload.video_per_request_price_1080p = emptyPriceToClear(payload.video_per_request_price_1080p);
     payload.search_price_per_1k = emptyPriceToClear(
       payload.search_price_per_1k,
     );
@@ -6768,7 +6735,7 @@ const handleUpdateGroup = async () => {
           i18n: editForm.i18n,
         }
       : payload;
-    await adminAPI.groups.update(editingGroup.value.id, withoutAsyncVideoPrices(requestData));
+    await adminAPI.groups.update(editingGroup.value.id, requestData);
     appStore.showSuccess(t("admin.groups.groupUpdated"));
     closeEditModal();
     loadGroups();
@@ -6855,6 +6822,12 @@ const formatCompositePlatform = (platform: string) => {
 
 const compositeRouteSourceLabel = (source: string) => {
   if (source === "route") return t("admin.groups.compositeRoutes.sources.route");
+  if (source === "account_model") {
+    return t("admin.groups.compositeRoutes.sources.accountModel");
+  }
+  if (source === "account_pool") {
+    return t("admin.groups.compositeRoutes.sources.accountPool");
+  }
   if (source === "detector") {
     return t("admin.groups.compositeRoutes.sources.detector");
   }
@@ -7264,6 +7237,25 @@ const saveSortOrder = async () => {
   }
 };
 
+const mediaEntryRoute = useRoute();
+const openMediaGroupEntry = async () => {
+  if (!mediaEntryRoute) return;
+  const editID = Number(mediaEntryRoute.query.edit);
+  if (Number.isSafeInteger(editID) && editID > 0) {
+    try {
+      await handleEdit(await adminAPI.groups.getById(editID));
+    } catch {
+      appStore.showError(t("mediaGeneration.loadFailed"));
+    }
+    return;
+  }
+  if (mediaEntryRoute.query.create_media === 'image' || mediaEntryRoute.query.create_media === 'video') {
+    createForm.platform = 'openai';
+    createForm.allow_image_generation = true;
+    openCreateModal();
+  }
+};
+
 onMounted(() => {
   loadGroups();
   if (!authStore.isSimpleMode) {
@@ -7271,7 +7263,9 @@ onMounted(() => {
     loadModelAllowlistCandidates("create", 0, createForm.platform);
   }
   document.addEventListener("click", handleClickOutside);
+  void openMediaGroupEntry();
 });
+watch(() => [mediaEntryRoute?.query.edit, mediaEntryRoute?.query.create_media], openMediaGroupEntry);
 
 onUnmounted(() => {
   document.removeEventListener("click", handleClickOutside);

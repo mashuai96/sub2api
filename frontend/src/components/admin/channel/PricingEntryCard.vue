@@ -68,8 +68,8 @@
     >
       <div class="collapsible-inner">
         <!-- Header: Models + Billing Mode -->
-        <div class="mt-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
-          <div class="min-w-0 flex-1">
+        <div class="mt-3 flex items-start gap-2">
+          <div class="flex-1">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.channels.form.models') }} <span class="text-red-500">*</span>
             </label>
@@ -81,7 +81,7 @@
               class="mt-1"
             />
           </div>
-          <div class="w-full sm:w-40 sm:shrink-0">
+          <div class="w-40">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.channels.form.billingMode') }}
             </label>
@@ -91,7 +91,6 @@
                 ...entry,
                 billing_mode: $event as BillingMode,
                 intervals: [],
-                ...(enableVideoRules ? { video_price_rules: [], video_rules_valid: true } : {}),
                 time_pricing: { ...entry.time_pricing, periods: [] },
               })"
               :options="billingModeOptions"
@@ -247,7 +246,7 @@
         </div>
 
         <!-- Image/video mode -->
-        <div v-else-if="entry.billing_mode === 'image' || (entry.billing_mode === 'video' && !entry.video_price_rules?.length && (!enableVideoRules || entry.per_request_price != null || entry.intervals?.length))">
+        <div v-else-if="entry.billing_mode === 'image' || entry.billing_mode === 'video'">
           <!-- Default image price (per-request, same as per_request mode) -->
           <label class="mt-3 block text-xs font-medium text-gray-500 dark:text-gray-400">
             {{ entry.billing_mode === 'video' ? t('admin.channels.form.defaultVideoPrice') : t('admin.channels.form.defaultImagePrice') }}
@@ -279,12 +278,7 @@
           </div>
         </div>
 
-        <ChannelVideoPriceRulesField v-if="entry.billing_mode === 'video' && enableVideoRules"
-          class="mt-3" :model-value="entry.video_price_rules ?? []" :models="entry.models"
-          @update:model-value="updateVideoRules"
-          @validity="updateVideoValidity" />
-
-        <div v-if="!entry.video_price_rules?.length && (!(enableVideoRules && entry.billing_mode === 'video') || entry.per_request_price != null || entry.intervals?.length || Object.keys(entry.reasoning_effort_multipliers || {}).length)" class="mt-3 border-t border-gray-200 pt-3 dark:border-dark-600" data-testid="reasoning-effort-multipliers">
+        <div class="mt-3 border-t border-gray-200 pt-3 dark:border-dark-600" data-testid="reasoning-effort-multipliers">
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.channels.form.reasoningEffortMultipliers') }}
@@ -335,8 +329,6 @@ import Icon from '@/components/icons/Icon.vue'
 import IntervalRow from './IntervalRow.vue'
 import ModelTagInput from './ModelTagInput.vue'
 import TimePricingSection from './TimePricingSection.vue'
-import ChannelVideoPriceRulesField from './ChannelVideoPriceRulesField.vue'
-import type { VideoPriceRule } from '@/types'
 import type { PricingFormEntry, IntervalFormEntry } from './types'
 import { perTokenToMTok, getPlatformTagClass, isValidPositiveMultiplier, validateReasoningEffortMultipliers } from './types'
 import { REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from '@/constants/channel'
@@ -352,12 +344,10 @@ const props = withDefaults(defineProps<{
   hideTokenIntervals?: boolean
   enableTimePricing?: boolean
   enableTierMultipliers?: boolean
-  enableVideoRules?: boolean
 }>(), {
   hideTokenIntervals: false,
   enableTimePricing: false,
   enableTierMultipliers: false,
-  enableVideoRules: false,
 })
 
 const emit = defineEmits<{
@@ -368,21 +358,11 @@ const emit = defineEmits<{
 // Collapse state: entries with existing models default to collapsed
 const collapsed = ref(props.entry.models.length > 0)
 
-function updateVideoValidity(valid: boolean) {
-  if (props.entry.video_rules_valid !== valid) emit('update', { ...props.entry, video_rules_valid: valid })
-}
-function updateVideoRules(rules: VideoPriceRule[]) {
-  emit('update', { ...props.entry, video_price_rules: rules, video_rules_valid: true,
-    ...(rules.length ? { per_request_price: null, intervals: [], reasoning_effort_multipliers: null,
-      time_pricing: { ...props.entry.time_pricing, periods: [] } } : {}),
-  })
-}
-
 const billingModeOptions = computed(() => [
   { value: 'token', label: t('admin.channels.billingMode.token') },
   { value: 'per_request', label: t('admin.channels.billingMode.perRequest') },
   { value: 'image', label: t('admin.channels.billingMode.image') },
-  { value: 'video', label: t(props.enableVideoRules ? 'video.specBillingMode' : 'admin.channels.billingMode.video') }
+  { value: 'video', label: t('admin.channels.billingMode.video') }
 ])
 
 const billingModeLabel = computed(() => {

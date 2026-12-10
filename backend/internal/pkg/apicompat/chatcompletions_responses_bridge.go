@@ -1541,7 +1541,11 @@ func ChatCompletionsResponseToResponses(resp *ChatCompletionsResponse, model str
 			out.Status = "incomplete"
 			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
 		}
-		if strings.TrimSpace(choice.Message.reasoningText()) != "" && strings.TrimSpace(chatMessageContentText(choice.Message.Content)) == "" && len(choice.Message.ToolCalls) == 0 {
+		if choice.FinishReason == "content_filter" {
+			out.Status = "incomplete"
+			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: "content_filter"}
+		}
+		if choice.FinishReason != "content_filter" && strings.TrimSpace(choice.Message.reasoningText()) != "" && strings.TrimSpace(chatMessageContentText(choice.Message.Content)) == "" && len(choice.Message.ToolCalls) == 0 {
 			out.Status = "failed"
 			out.IncompleteDetails = nil
 			out.Error = chatReasoningOnlyError()
@@ -2076,9 +2080,14 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 		status = "incomplete"
 		incompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
 	}
+	if state.FinishReason == "content_filter" {
+		eventType = "response.incomplete"
+		status = "incomplete"
+		incompleteDetails = &ResponsesIncompleteDetails{Reason: "content_filter"}
+	}
 	terminalType := eventType
 	var responseError *ResponsesError
-	if strings.TrimSpace(state.Reasoning.String()) != "" && strings.TrimSpace(state.Text.String()) == "" && len(state.ToolCalls) == 0 {
+	if state.FinishReason != "content_filter" && strings.TrimSpace(state.Reasoning.String()) != "" && strings.TrimSpace(state.Text.String()) == "" && len(state.ToolCalls) == 0 {
 		status, terminalType = "failed", "response.failed"
 		incompleteDetails = nil
 		responseError = chatReasoningOnlyError()

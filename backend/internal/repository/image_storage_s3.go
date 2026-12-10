@@ -3,14 +3,12 @@ package repository
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/smithy-go"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/servertiming"
@@ -88,30 +86,4 @@ func (s *S3ImageStorage) DownloadURL(ctx context.Context, key string) (string, e
 		return "", fmt.Errorf("presign url: %w", err)
 	}
 	return result.URL, nil
-}
-
-func (s *S3ImageStorage) OpenVideo(ctx context.Context, key, byteRange string) (*service.VideoContent, error) {
-	input := &s3.GetObjectInput{Bucket: &s.bucket, Key: &key}
-	if byteRange != "" {
-		input.Range = &byteRange
-	}
-	out, err := s.client.GetObject(ctx, input)
-	if err != nil {
-		var apiErr smithy.APIError
-		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "InvalidRange" {
-			return nil, service.ErrVideoContentRange
-		}
-		return nil, service.ErrVideoStorageUnavailable
-	}
-	content := &service.VideoContent{Body: out.Body, ContentType: "video/mp4", Length: -1}
-	if out.ContentLength != nil {
-		content.Length = *out.ContentLength
-	}
-	if out.ContentType != nil && strings.HasPrefix(*out.ContentType, "video/") {
-		content.ContentType = *out.ContentType
-	}
-	if out.ContentRange != nil {
-		content.ContentRange = *out.ContentRange
-	}
-	return content, nil
 }

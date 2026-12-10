@@ -10,10 +10,9 @@ import (
 	"github.com/google/wire"
 )
 
-func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService, status *service.PlazaStatusService) *ModelPlazaHandler {
+func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService) *ModelPlazaHandler {
 	h := NewModelPlazaHandler(plaza, keys, settings)
 	h.changes = changes
-	h.status = status
 	return h
 }
 
@@ -78,7 +77,6 @@ func ProvideAdminHandlers(
 	accountHandler.SetOpenCodeGoUsageService(opencodeGoUsage)
 	accountHandler.SetOpenAIOAuthReauthService(openaiOAuthReauthService)
 	return &AdminHandlers{
-		VideoAdaptation:        admin.NewVideoAdaptationHandler(settingService, accountHandler.ListVideoAdaptationAccounts),
 		RequestCapture:         requestCaptureHandler,
 		Dashboard:              dashboardHandler,
 		User:                   userHandler,
@@ -143,12 +141,14 @@ func ProvideGatewayHandler(
 	settingService *service.SettingService,
 	coordinator *securityaudit.Coordinator,
 	geminiCachedContentService *service.GeminiCachedContentService,
+	openAIHandler *OpenAIGatewayHandler,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
 		errorPassthroughService, contentModerationService, userMsgQueueService, cfg, settingService)
 	h.securityAuditCoordinator = coordinator
 	h.geminiCachedContentService = geminiCachedContentService
+	h.openAIHandler = openAIHandler
 	return h
 }
 
@@ -185,13 +185,6 @@ func ProvideBatchImageHandler(
 	h := NewBatchImageHandler(batchService, download, cleanup)
 	h.openAI = openAI
 	return h
-}
-
-// ProvideVideoTaskHandler wires the durable async video task service. Worker
-// polling follows the current runtime role so reader replicas can serve status
-// and content without competing for background leases.
-func ProvideVideoTaskHandler(tasks *service.VideoTaskService, openAI *OpenAIGatewayHandler, cfg *config.Config) *VideoTaskHandler {
-	return NewVideoTaskHandler(tasks, openAI, cfg.RunsBackgroundJobs())
 }
 
 // ProvideSystemHandler creates admin.SystemHandler with UpdateService and the
@@ -263,17 +256,10 @@ func ProvideHandlers(
 	modelPlazaHandler *ModelPlazaHandler,
 	asyncImageHandler *AsyncImageHandler,
 	batchImageHandler *BatchImageHandler,
-	videoTaskHandler *VideoTaskHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
 ) *Handlers {
-	if videoTaskHandler != nil {
-		usageHandler.SetVideoTasks(videoTaskHandler.Tasks())
-		if adminHandlers != nil && adminHandlers.Usage != nil {
-			adminHandlers.Usage.SetVideoTasks(videoTaskHandler.Tasks())
-		}
-	}
 	return &Handlers{
 		QQBot:            qqBotHandler,
 		Lottery:          lotteryHandler,
@@ -303,7 +289,6 @@ func ProvideHandlers(
 		ModelPlaza:       modelPlazaHandler,
 		AsyncImage:       asyncImageHandler,
 		BatchImage:       batchImageHandler,
-		VideoTask:        videoTaskHandler,
 	}
 }
 
@@ -338,7 +323,6 @@ var ProviderSet = wire.NewSet(
 	ProvideModelPlazaHandler,
 	NewAsyncImageHandler,
 	ProvideBatchImageHandler,
-	ProvideVideoTaskHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

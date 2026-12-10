@@ -103,6 +103,18 @@ func normalizeCodexCallOutputBootstrap(body []byte, isCandidate func(map[string]
 			}
 			continue
 		}
+		if allowHistoricalContext && isCodexCoexistingStandaloneOutput(item) {
+			continue
+		}
+		// Server-side tool search has no client result pairing, but an item ID
+		// and absence of conflicting call identity are still required.
+		if allowHistoricalContext && typ == "tool_search_call" {
+			_, hasCallID := item["call_id"]
+			_, hasAlias := item["tool_call_id"]
+			if !hasCallID && !hasAlias && strings.TrimSpace(stringField(item, "id")) != "" {
+				continue
+			}
+		}
 		if typ == "item_reference" {
 			if allowHistoricalContext && strings.TrimSpace(stringField(item, "id")) != "" {
 				continue
@@ -187,7 +199,7 @@ func isCompletedCodexNativeHistory(item map[string]any) bool {
 		return false
 	}
 	switch stringField(item, "type") {
-	case "web_search_call":
+	case "web_search_call", "x_search_call", "file_search_call", "code_interpreter_call", "mcp_call":
 		return true // existing supported native history
 	case "image_generation_call":
 		result, ok := item["result"].(string)
@@ -296,76 +308,98 @@ func validCodexAutomationLastRun(value string) bool {
 }
 
 func validCodexAutomationHeartbeat(value string) bool {
-	decoder := xml.NewDecoder(strings.NewReader(value))
-	var rootSeen, automationIDSeen bool
-	var childName string
-	var childText bytes.Buffer
-	fields := make(map[string]string)
-	depth := 0
+	rest := strings.TrimSpace(value)
+	if !strings.HasPrefix(rest, "<heartbeat>") || !strings.HasSuffix(rest, "</heartbeat>") {
+		return false
+	}
+	inner := rest[len("<heartbeat>") : len(rest)-len("</heartbeat>")]
+
+	fields := make(map[string]string, 3)
 	for {
-		token, err := decoder.Token()
-		if err == io.EOF {
-			id := fields["automation_id"]
-			timestamp, hasTime := fields["current_time_iso"]
-			instructions, hasInstructions := fields["instructions"]
-			if hasTime != hasInstructions {
-				return false
-			}
-			if hasTime {
-				if _, err := time.Parse(time.RFC3339Nano, timestamp); err != nil || strings.TrimSpace(instructions) == "" {
-					return false
-				}
-			}
-			return rootSeen && automationIDSeen && depth == 0 &&
-				strings.TrimSpace(id) == id && validCodexAutomationID(id)
+		inner = strings.TrimSpace(inner)
+		if inner == "" {
+			break
 		}
-		if err != nil {
+		var tagName, closeTag string
+		switch {
+		case strings.HasPrefix(inner, "<automation_id>"):
+			tagName, closeTag = "automation_id", "</automation_id>"
+		case strings.HasPrefix(inner, "<current_time_iso>"):
+			tagName, closeTag = "current_time_iso", "</current_time_iso>"
+		case strings.HasPrefix(inner, "<instructions>"):
+			tagName, closeTag = "instructions", "</instructions>"
+		default:
 			return false
 		}
-		switch current := token.(type) {
-		case xml.StartElement:
-			depth++
-			if current.Name.Space != "" || len(current.Attr) != 0 || depth > 2 {
-				return false
-			}
-			if depth == 1 {
-				if rootSeen || current.Name.Local != "heartbeat" {
-					return false
-				}
-				rootSeen = true
-			} else {
-				childName = current.Name.Local
-				switch childName {
-				case "automation_id", "current_time_iso", "instructions":
-				default:
-					return false
-				}
-				if _, duplicate := fields[childName]; duplicate {
-					return false
-				}
-				childText.Reset()
-			}
-		case xml.EndElement:
-			if current.Name.Space != "" {
-				return false
-			}
-			if depth == 2 {
-				fields[childName] = childText.String()
-				automationIDSeen = automationIDSeen || childName == "automation_id"
-			}
-			depth--
-			if depth < 0 {
-				return false
-			}
-		case xml.CharData:
-			if depth == 2 {
-				_, _ = childText.Write(current)
-			} else if len(bytes.TrimSpace(current)) != 0 {
-				return false
-			}
-		case xml.Comment, xml.ProcInst, xml.Directive:
+		if _, duplicate := fields[tagName]; duplicate {
 			return false
 		}
+		inner = inner[len("<")+len(tagName)+len(">"):]
+		var end int
+		if tagName == "instructions" {
+			end = findHeartbeatInstructionsEnd(inner, fields)
+		} else {
+			end = strings.Index(inner, closeTag)
+		}
+		if end < 0 {
+			return false
+		}
+		fields[tagName] = inner[:end]
+		inner = inner[end+len(closeTag):]
+	}
+
+	id, hasID := fields["automation_id"]
+	if !hasID || strings.TrimSpace(id) != id || !validCodexAutomationID(id) {
+		return false
+	}
+	timestamp, hasTime := fields["current_time_iso"]
+	instructions, hasInstructions := fields["instructions"]
+	if hasTime != hasInstructions {
+		return false
+	}
+	if hasTime {
+		if strings.TrimSpace(timestamp) != timestamp {
+			return false
+		}
+		if _, err := time.Parse(time.RFC3339Nano, timestamp); err != nil {
+			return false
+		}
+		if strings.TrimSpace(instructions) == "" || strings.Contains(instructions, "</heartbeat>") {
+			return false
+		}
+	}
+	return true
+}
+
+func findHeartbeatInstructionsEnd(inner string, fields map[string]string) int {
+	const closeTag = "</instructions>"
+	offset := 0
+	for {
+		rel := strings.Index(inner[offset:], closeTag)
+		if rel < 0 {
+			return -1
+		}
+		end := offset + rel
+		after := strings.TrimSpace(inner[end+len(closeTag):])
+		if after == "" {
+			return end
+		}
+		if strings.HasPrefix(after, "<instructions>") {
+			return -1
+		}
+		if strings.HasPrefix(after, "<automation_id>") {
+			if _, seen := fields["automation_id"]; !seen {
+				return end
+			}
+			return -1
+		}
+		if strings.HasPrefix(after, "<current_time_iso>") {
+			if _, seen := fields["current_time_iso"]; !seen {
+				return end
+			}
+			return -1
+		}
+		offset = end + len(closeTag)
 	}
 }
 
@@ -469,4 +503,35 @@ func containsCodexCallOutputLiterals(body []byte, toolNames []string) bool {
 		}
 	}
 	return false
+}
+
+func hasMissingOrBlankCallID(item map[string]any) bool {
+	callIDValue, exists := item["call_id"]
+	if !exists {
+		return true
+	}
+	callID, isString := callIDValue.(string)
+	return isString && strings.TrimSpace(callID) == ""
+}
+
+func isCodexCoexistingStandaloneOutput(item map[string]any) bool {
+	if !hasMissingOrBlankCallID(item) {
+		return false
+	}
+	if alias, exists := item["tool_call_id"]; exists {
+		value, ok := alias.(string)
+		if !ok || strings.TrimSpace(value) != "" {
+			return false
+		}
+	}
+	if isCodexAutomationCandidate(item) || isCodexDelegationCandidate(item) {
+		return true
+	}
+	if stringField(item, "type") != "function_call_output" ||
+		stringField(item, "namespace") != "agent" ||
+		strings.TrimSpace(stringField(item, "name")) == "" {
+		return false
+	}
+	_, ok := item["output"].(string)
+	return ok
 }

@@ -16,7 +16,7 @@ func IsUpstreamContextRejection(status int, body []byte) bool {
 	if !gjson.ValidBytes(body) {
 		return false
 	}
-	if explicitContextWindowError(body) {
+	if upstreamReasonFailure(0, nil, body) == nil && explicitContextWindowError(body) {
 		return true
 	}
 	var fields []string

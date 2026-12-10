@@ -221,12 +221,6 @@ type CreateGroupRequest struct {
 	VideoPrice480P                  *float64                      `json:"video_price_480p"`
 	VideoPrice720P                  *float64                      `json:"video_price_720p"`
 	VideoPrice1080P                 *float64                      `json:"video_price_1080p"`
-	VideoPricingMode                *string                       `json:"video_pricing_mode" binding:"omitempty,oneof=per_second per_request"`
-	VideoPriceRules                 []service.VideoPriceRule      `json:"video_price_rules"`
-	VideoPerRequestPrice480P        *float64                      `json:"video_per_request_price_480p"`
-	VideoPerRequestPrice720P        *float64                      `json:"video_per_request_price_720p"`
-	VideoPerRequestPrice1080P       *float64                      `json:"video_per_request_price_1080p"`
-	VideoMaxInflightPerUser         *int                          `json:"video_max_inflight_per_user" binding:"omitempty,gte=0"`
 	VideoModelPrices                map[string]map[string]float64 `json:"video_model_prices,omitempty"`
 	WebSearchPricePerCall           *float64                      `json:"web_search_price_per_call"`
 	SearchPricePer1k                *float64                      `json:"search_price_per_1k"`
@@ -311,12 +305,6 @@ type UpdateGroupRequest struct {
 	VideoPrice480P                  *float64                      `json:"video_price_480p"`
 	VideoPrice720P                  *float64                      `json:"video_price_720p"`
 	VideoPrice1080P                 *float64                      `json:"video_price_1080p"`
-	VideoPricingMode                *string                       `json:"video_pricing_mode" binding:"omitempty,oneof=per_second per_request"`
-	VideoPriceRules                 []service.VideoPriceRule      `json:"video_price_rules"`
-	VideoPerRequestPrice480P        *float64                      `json:"video_per_request_price_480p"`
-	VideoPerRequestPrice720P        *float64                      `json:"video_per_request_price_720p"`
-	VideoPerRequestPrice1080P       *float64                      `json:"video_per_request_price_1080p"`
-	VideoMaxInflightPerUser         *int                          `json:"video_max_inflight_per_user" binding:"omitempty,gte=0"`
 	VideoModelPrices                map[string]map[string]float64 `json:"video_model_prices,omitempty"`
 	WebSearchPricePerCall           *float64                      `json:"web_search_price_per_call"`
 	SearchPricePer1k                *float64                      `json:"search_price_per_1k"`
@@ -739,12 +727,6 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		VideoPrice480P:                  req.VideoPrice480P,
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,
-		VideoPricingMode:                req.VideoPricingMode,
-		VideoPriceRules:                 req.VideoPriceRules,
-		VideoPerRequestPrice480P:        req.VideoPerRequestPrice480P,
-		VideoPerRequestPrice720P:        req.VideoPerRequestPrice720P,
-		VideoPerRequestPrice1080P:       req.VideoPerRequestPrice1080P,
-		VideoMaxInflightPerUser:         req.VideoMaxInflightPerUser,
 		VideoModelPrices:                req.VideoModelPrices,
 		WebSearchPricePerCall:           req.WebSearchPricePerCall,
 		SearchPricePer1k:                req.SearchPricePer1k,
@@ -900,12 +882,6 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		VideoPrice480P:                  req.VideoPrice480P,
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,
-		VideoPricingMode:                req.VideoPricingMode,
-		VideoPriceRules:                 req.VideoPriceRules,
-		VideoPerRequestPrice480P:        req.VideoPerRequestPrice480P,
-		VideoPerRequestPrice720P:        req.VideoPerRequestPrice720P,
-		VideoPerRequestPrice1080P:       req.VideoPerRequestPrice1080P,
-		VideoMaxInflightPerUser:         req.VideoMaxInflightPerUser,
 		VideoModelPrices:                req.VideoModelPrices,
 		WebSearchPricePerCall:           req.WebSearchPricePerCall,
 		SearchPricePer1k:                req.SearchPricePer1k,

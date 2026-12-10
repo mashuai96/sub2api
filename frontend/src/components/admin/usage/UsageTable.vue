@@ -174,8 +174,6 @@
           <div v-if="row.video_count > 0" class="flex flex-wrap items-center gap-1.5 text-xs" data-testid="video-usage">
             <span>{{ row.video_count }} × {{ row.video_resolution || '-' }} · {{ row.video_duration_seconds ?? '-' }}s</span>
             <span v-if="row.video_quality">{{ row.video_quality }}</span>
-            <a v-if="safeVideoURL(row.video_url)" :href="safeVideoURL(row.video_url)" target="_blank" rel="noopener noreferrer"
-              :title="t('video.download')" :aria-label="t('video.download')" class="p-1 text-primary-600"><Icon name="download" size="sm" /></a>
           </div>
           <!-- 图片生成请求（仅按次计费时显示图片格式） -->
           <div v-else-if="isImageUsage(row)" class="flex items-center gap-1.5">
@@ -656,13 +654,7 @@ import UsageRequestDrawer from '@/components/workspace/UsageRequestDrawer.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import Icon from '@/components/icons/Icon.vue'
-function safeVideoURL(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  try {
-    const url = new URL(value)
-    return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined
-  } catch { return undefined }
-}
+
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import { userVisibleUpstreamResponseModel } from '@/utils/upstreamResponseModel'
 import type { AdminUsageLog, CustomerCacheCostKind } from '@/types'

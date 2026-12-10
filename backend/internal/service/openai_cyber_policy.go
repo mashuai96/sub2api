@@ -73,6 +73,9 @@ func ClearOpsCyberPolicy(c *gin.Context) {
 // detectOpenAICyberPolicy 精确识别 cyber_policy（对齐 codex api_bridge.rs:145 /
 // sse/responses.rs:529）。命中返回 (true, "cyber_policy", message)。
 func detectOpenAICyberPolicy(payload []byte) (bool, string, string) {
+	if upstreamReasonFailure(0, nil, payload) != nil {
+		return false, "", ""
+	}
 	code := gjson.GetBytes(payload, "error.code").String()
 	if code == "" {
 		code = gjson.GetBytes(payload, "response.error.code").String()

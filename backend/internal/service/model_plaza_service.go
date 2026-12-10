@@ -191,13 +191,6 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 			}
 			for j := range supported {
 				m := supported[j]
-				// Async video bills the submitted model. Do not borrow an alias
-				// target's rule card when channel mapping would change its price.
-				if p := ch.GetModelPricingByPlatform(m.Platform, m.Name); p != nil && len(p.VideoPriceRules) > 0 {
-					m.Pricing = p
-				} else if m.Pricing != nil && len(m.Pricing.VideoPriceRules) > 0 {
-					continue
-				}
 				if pg.Platform == PlatformComposite {
 					if !isConcreteRequestPlatform(m.Platform) {
 						continue
@@ -328,12 +321,6 @@ func plazaAccountModels(g *Group, accounts []Account) []SupportedModel {
 // token 模型取计费阶梯表（单价与档位均由真实计费函数得出），
 // 图片/按次模型（或阶梯表不可用时）沿用渠道定价与分组图片档位价。
 func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaModel, g *Group) {
-	if m.Pricing != nil && len(m.Pricing.VideoPriceRules) > 0 {
-		p := m.Pricing.Clone()
-		p.VideoPriceRules = ChannelVideoRulesForModel(&p, m.Name)
-		m.Pricing = &p
-		return
-	}
 	if groupPricing := matchGroupModelPricing(g, m.Name); groupPricing != nil {
 		m.Pricing = groupPricing
 		// 分组模型级固定价就是实收价，不能再被分组图片兜底档位覆盖。

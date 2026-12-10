@@ -297,7 +297,7 @@ describe('admin UsageTable tooltip', () => {
     expect(latency.get('[data-testid="latency-bar"]').classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-amber-400']))
     wrapper.unmount()
   })
-  it.each(['legacy_2_19_4', 'latest'] as const)('shows video dimensions and a safe download without altering latency fields in %s', (viewMode) => {
+  it.each(['legacy_2_19_4', 'latest'] as const)('retains historical video dimensions without the retired download link in %s', (viewMode) => {
     const row = { ...baseImageRow, image_count: 0, video_count: 1, billing_mode: 'video',
       video_resolution: '1080p', video_duration_seconds: 31, video_quality: 'high',
       video_url: 'https://storage.invalid/video.mp4', first_token_ms: 876, duration_ms: 8180 }
@@ -308,7 +308,7 @@ describe('admin UsageTable tooltip', () => {
     const items = wrapper.findAll('[data-testid="video-usage"]')
     expect(items[0].text()).toContain('1080p')
     expect(items[0].text()).toContain('31s')
-    expect(items[0].get('a').attributes('href')).toBe(row.video_url)
+    expect(items[0].find('a').exists()).toBe(false)
     expect(items[1].find('a').exists()).toBe(false)
     expect(wrapper.text()).toContain('876ms')
     wrapper.unmount()

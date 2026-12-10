@@ -648,15 +648,25 @@ func resolveMapping(lk *channelLookup, groupID int64, model string) ChannelMappi
 }
 
 // checkRestricted 基于已查找的渠道信息检查模型是否被限制。
-// 只在本平台的定价列表中查找。
+// 只在本平台的定价列表中查找；匹配顺序与 lookupChannelPricingNormalized 对齐
+// （字面 → Codex 归一 → 剥 ":tag"），避免基础名渠道价能计费却被模型限制误拦截。
 func checkRestricted(lk *channelLookup, groupID int64, model string) bool {
 	if !lk.channel.RestrictModels {
 		return false
 	}
-	modelLower := strings.ToLower(model)
-	// 使用与查找定价相同的跨平台逻辑
+	modelLower := strings.ToLower(strings.TrimSpace(model))
 	if lookupPricingAcrossPlatforms(lk.cache, groupID, lk.platform, modelLower) != nil {
 		return false
+	}
+	if normalized := normalizeKnownOpenAICodexModel(model); normalized != "" && !strings.EqualFold(normalized, strings.TrimSpace(model)) {
+		if lookupPricingAcrossPlatforms(lk.cache, groupID, lk.platform, strings.ToLower(normalized)) != nil {
+			return false
+		}
+	}
+	if stripped, ok := normalizePricingModelNameForLookup(model); ok {
+		if lookupPricingAcrossPlatforms(lk.cache, groupID, lk.platform, strings.ToLower(stripped)) != nil {
+			return false
+		}
 	}
 	return true
 }
@@ -765,9 +775,6 @@ func validatePricingTimePricing(pricing []ChannelModelPricing) error {
 func validateAccountStatsPricingRules(rules []AccountStatsPricingRule) error {
 	for i := range rules {
 		for _, pricing := range rules[i].Pricing {
-			if len(pricing.VideoPriceRules) > 0 {
-				return infraerrors.BadRequest("ACCOUNT_STATS_VIDEO_RULES_UNSUPPORTED", "configure asynchronous video prices in channel model pricing, not account statistics")
-			}
 			if pricing.TimePricing != nil && len(pricing.TimePricing.Periods) > 0 {
 				return fmt.Errorf("account stats pricing rule #%d: %w", i+1,
 					infraerrors.BadRequest("ACCOUNT_STATS_TIME_PRICING_UNSUPPORTED", "account stats pricing does not support time pricing"))
@@ -797,12 +804,6 @@ func validatePricingBillingMode(pricing []ChannelModelPricing) error {
 }
 
 func checkBillingModeRequirements(p ChannelModelPricing) error {
-	if err := ValidateChannelVideoPricing(p); err != nil {
-		return infraerrors.BadRequest("INVALID_VIDEO_PRICING", err.Error())
-	}
-	if len(p.VideoPriceRules) > 0 {
-		return nil
-	}
 	if p.BillingMode == BillingModePerRequest || p.BillingMode == BillingModeImage || p.BillingMode == BillingModeVideo {
 		if p.PerRequestPrice == nil && len(p.Intervals) == 0 {
 			return infraerrors.BadRequest(

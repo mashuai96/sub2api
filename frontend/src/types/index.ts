@@ -181,6 +181,7 @@ export interface UserAffiliateDetail {
   aff_history_quota: number
   /** 当前用户作为邀请人时实际生效的返利比例（专属覆盖全局）。0-100。 */
   effective_rebate_rate_percent: number
+  is_agent?: boolean
   invitees: AffiliateInvitee[]
 }
 
@@ -320,6 +321,7 @@ export interface PublicSettings {
   lottery_enabled?: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean
+  agent_reseller_enabled?: boolean
   allow_user_view_error_requests?: boolean
   /** Usage 表中长上下文计费 x2 徽标的展示开关（后端默认开启，缺失时按开启处理） */
   usage_show_long_context_badge?: boolean
@@ -590,19 +592,7 @@ export interface PaginationConfig {
 export type GroupPlatform = AccountPlatform | 'composite'
 
 export type VideoModelPrices = Record<string, Record<string, number>>
-export interface VideoPriceRule {
-  input_mode?: 'text' | 'image' | 'first_last_frame' | 'reference' | 'reference_video' | ''
-  generate_audio?: boolean
-  has_reference_video?: boolean
-  price_multiplier?: number
-  model?: string
-  quality?: string
-  resolution?: string
-  min_duration?: number
-  max_duration?: number
-  mode: 'per_second' | 'per_request'
-  unit_price: number
-}
+
 
 export type SubscriptionType = 'standard' | 'subscription'
 
@@ -665,12 +655,6 @@ export interface Group {
   video_price_480p: number | null
   video_price_720p: number | null
   video_price_1080p: number | null
-  video_pricing_mode?: 'per_second' | 'per_request'
-  video_price_rules?: VideoPriceRule[]
-  video_per_request_price_480p?: number | null
-  video_per_request_price_720p?: number | null
-  video_per_request_price_1080p?: number | null
-  video_max_inflight_per_user?: number
   // Optional model-family x resolution overrides for Grok video pricing.
   video_model_prices?: VideoModelPrices
   // Codex 网页搜索单次价格（USD/次）；null 表示使用默认价 0.01
@@ -772,7 +756,7 @@ export type CompositeRouteEndpoint =
   | 'images'
   | 'gemini'
 
-export type CompositeRouteSource = 'route' | 'detector' | string
+export type CompositeRouteSource = 'route' | 'account_model' | 'account_pool' | 'detector' | string
 
 export interface CompositeModelRoute {
   id: number
@@ -812,6 +796,7 @@ export interface CompositeRouteDecision {
   public_model: string
   target_platform: Exclude<GroupPlatform, 'composite'> | ''
   upstream_model: string
+  candidate_platforms?: Array<Exclude<GroupPlatform, 'composite'>>
   endpoint: CompositeRouteEndpoint
   route?: CompositeModelRoute
   reason?: string
@@ -936,12 +921,6 @@ export interface CreateGroupRequest {
   video_price_480p?: number | null
   video_price_720p?: number | null
   video_price_1080p?: number | null
-  video_pricing_mode?: 'per_second' | 'per_request'
-  video_price_rules?: VideoPriceRule[]
-  video_per_request_price_480p?: number | null
-  video_per_request_price_720p?: number | null
-  video_per_request_price_1080p?: number | null
-  video_max_inflight_per_user?: number
   video_model_prices?: VideoModelPrices
   web_search_price_per_call?: number | null
   search_price_per_1k?: number | null
@@ -1017,12 +996,6 @@ export interface UpdateGroupRequest {
   video_price_480p?: number | null
   video_price_720p?: number | null
   video_price_1080p?: number | null
-  video_pricing_mode?: 'per_second' | 'per_request'
-  video_price_rules?: VideoPriceRule[]
-  video_per_request_price_480p?: number | null
-  video_per_request_price_720p?: number | null
-  video_per_request_price_1080p?: number | null
-  video_max_inflight_per_user?: number
   video_model_prices?: VideoModelPrices
   web_search_price_per_call?: number | null
   search_price_per_1k?: number | null
@@ -1062,7 +1035,7 @@ export interface UpdateGroupRequest {
 // ==================== Account & Proxy Types ====================
 
 /** 前端内置专属界面（图标、配色、表单等）的平台。 */
-export type KnownAccountPlatform = 'anthropic' | 'openai' | 'gemini' | 'antigravity' | 'grok' | 'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'opencode_go' | 'typesafe' | 'command_code' | 'cline' | 'mistral'
+export type KnownAccountPlatform = 'anthropic' | 'openai' | 'gemini' | 'antigravity' | 'grok' | 'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'opencode_go' | 'typesafe' | 'command_code' | 'cline' | 'mistral' | 'ollama_cloud'
 /**
  * 账号平台：内置平台，或后端平台清单中新登记的平台（任意字符串）。
  * `string & {}` 保留内置平台的字面量补全。
@@ -1413,6 +1386,12 @@ export interface OllamaCloudUsageSnapshot {
 export interface OllamaCloudUsageState {
   account_id: number
   eligible: boolean
+  /** eligible=false 的原因码（后端 EligibleReason，"" 缺省表示合格）。 */
+  eligible_reason?: 'platform_not_eligible' | 'wrong_account_type' | 'unsupported_base_url'
+  /** 双额度模式：legacy=5h/7d 滚动窗口，credits=月度美元信用池；非 ollama_cloud 平台缺省。 */
+  mode?: 'ollama_legacy' | 'ollama_credits'
+  /** credits 模式的月度信用池（USD，credentials.monthly_credit_usd）；未录入时缺省。 */
+  monthly_credit_usd?: number
   configured: boolean
   auto_refresh_enabled: boolean
   encryption_key_configured: boolean
@@ -1821,9 +1800,9 @@ export interface AccountUsageInfo {
   // 状态标记（后端自动推导）
   needs_verify?: boolean    // 需要人工验证（forbidden_type=validation）
   is_banned?: boolean       // 账号被封（forbidden_type=violation）
-  needs_reauth?: boolean    // token 失效需重新授权（401）
+  needs_reauth?: boolean    // 已确认需要重新授权
 
-  // 机器可读错误码：forbidden / unauthenticated / rate_limited / network_error
+  // 机器可读错误码：forbidden / unauthenticated / access_token_expired / rate_limited / network_error
   error_code?: string
 
   error?: string            // usage 获取失败时的错误信息

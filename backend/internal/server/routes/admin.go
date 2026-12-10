@@ -30,6 +30,9 @@ func RegisterAdminRoutes(
 	}
 
 	admin := v1.Group("/admin")
+	if h.ModelPlaza != nil {
+		admin.Use(h.ModelPlaza.WatchCatalogue)
+	}
 	admin.Use(gin.HandlerFunc(adminAuth))
 	// 面板全局按用户限流（默认管理员豁免，可在系统设置中关闭豁免）
 	admin.Use(panelRateLimiter.Global())
@@ -39,25 +42,6 @@ func RegisterAdminRoutes(
 	admin.Use(middleware.AdminComplianceGuard(settingService))
 	// 受限密钥的账户操作走独立资源校验，普通管理员保持原处理器。
 	admin.Use(h.Admin.Account.ScopedAdminKeyAccounts)
-	// The independent extraction detector is retired. Historical rows remain intact.
-	if h.ModelPlaza != nil {
-		admin.Use(h.ModelPlaza.WatchCatalogue)
-	}
-	if h.VideoTask != nil {
-		admin.GET("/video-tasks", h.VideoTask.AdminList)
-		admin.GET("/video-tasks/:task_id/preview", h.VideoTask.AdminPreview)
-		admin.GET("/video-tasks/:task_id/actions", h.VideoTask.AdminActions)
-		admin.POST("/video-tasks/:task_id/actions", h.VideoTask.AdminAction)
-	}
-	if h.Admin.VideoAdaptation != nil {
-		admin.GET("/video-adaptations", h.Admin.VideoAdaptation.Get)
-		admin.PUT("/video-adaptations", h.Admin.VideoAdaptation.Save)
-		admin.GET("/video-adaptations/portal", h.Admin.VideoAdaptation.Portal)
-		admin.GET("/video-adaptations/templates", h.Admin.VideoAdaptation.Templates)
-		admin.POST("/video-adaptations/preview", h.VideoTask.PreviewAdaptation)
-		admin.GET("/video-tasks/:task_id/translation", h.VideoTask.AdminTranslation)
-		admin.PUT("/video-adaptations/portal", h.Admin.VideoAdaptation.SavePortal)
-	}
 	admin.Use(h.Admin.Account.InitialOAuthProxyGuard)
 	registerQQBotAdminRoutes(admin, h)
 	if h.Lottery != nil {
@@ -492,9 +476,6 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.POST("/upstream-billing-probe/group-preview", h.Admin.Account.PreviewUpstreamGroup)
 		accounts.GET("/ollama-cloud-usage/settings", h.Admin.Account.GetOllamaCloudUsageSettings)
 		accounts.PUT("/ollama-cloud-usage/settings", h.Admin.Account.UpdateOllamaCloudUsageSettings)
-		accounts.GET("/astra-gateway/status", h.Admin.Account.AstraGatewayStatus)
-		accounts.GET("/astra-gateway/history", h.Admin.Account.AstraGatewayHistory)
-		accounts.POST("/astra-gateway/test", h.Admin.Account.AstraGatewayTest)
 		accounts.GET("/opencode-go-usage/settings", h.Admin.Account.GetOpenCodeGoUsageSettings)
 		accounts.PUT("/opencode-go-usage/settings", h.Admin.Account.UpdateOpenCodeGoUsageSettings)
 		accounts.GET("/:id", h.Admin.Account.GetByID)
@@ -1186,6 +1167,15 @@ func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		affiliates.GET("/invites", h.Admin.Affiliate.ListInviteRecords)
 		affiliates.GET("/rebates", h.Admin.Affiliate.ListRebateRecords)
 		affiliates.GET("/transfers", h.Admin.Affiliate.ListTransferRecords)
+		affiliates.PUT("/agents/:user_id", h.Admin.Affiliate.SetAgentEnabled)
+		affiliates.GET("/agents", h.Admin.Affiliate.ListAgents)
+		affiliates.GET("/agents/:user_id/groups", h.Admin.Affiliate.ListAgentGroupRates)
+		affiliates.PUT("/agents/:user_id/groups/:group_id", h.Admin.Affiliate.SetAgentPurchaseMultiplier)
+		affiliates.PUT("/agents/:user_id/groups/:group_id/enabled", h.Admin.Affiliate.SetAgentGroupEnabled)
+		affiliates.GET("/agents/:user_id/ledger", h.Admin.Affiliate.AgentLedger)
+		affiliates.GET("/agents/:user_id/totals", h.Admin.Affiliate.AgentTotals)
+		affiliates.POST("/agents/:user_id/settlements", h.Admin.Affiliate.SettleAgent)
+		affiliates.POST("/agents/:user_id/ledger/:entry_id/reversals", h.Admin.Affiliate.ReverseAgentUsage)
 
 		users := affiliates.Group("/users")
 		{

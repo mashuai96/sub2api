@@ -160,8 +160,8 @@ func TestCacheReadAccountCostQuotaAndLegacyFallback(t *testing.T) {
 			if original == 0 {
 				require.Zero(t, accounts.calls, "zero account cost must not fall back to the customer amount")
 			}
-			for _, simple := range []bool{false, true} {
-				p.SimpleModeKeyRateLimitOnly, p.VideoBillingDisabled = simple, !simple
+			for _, simple := range []bool{true} {
+				p.SimpleModeKeyRateLimitOnly = simple
 				freeCommand := buildUsageBillingCommand("cache-account-free", nil, p)
 				require.Zero(t, freeCommand.AccountQuotaCost)
 				require.Zero(t, freeCommand.BalanceCost)

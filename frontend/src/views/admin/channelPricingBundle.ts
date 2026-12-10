@@ -146,7 +146,6 @@ export function channelPricingToPlatforms(pricing: ChannelModelPricing[]): Prici
     entries.push({
       models: [...row.models],
       billing_mode: row.billing_mode,
-      video_price_rules: row.video_price_rules?.map(rule => ({ ...rule })),
       input_price: perTokenToMTok(row.input_price),
       output_price: perTokenToMTok(row.output_price),
       cache_write_price: perTokenToMTok(row.cache_write_price),

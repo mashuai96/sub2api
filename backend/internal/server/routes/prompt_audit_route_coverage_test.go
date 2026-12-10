@@ -41,33 +41,30 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 		"/images/edits":             {"openai_images.go", "grok_media.go"},
 		"/images/generations/async": {"image_task_handler.go"},
 		// MCP generation re-enters this handler through the normal gateway.
-		"/api/mcp/image": {"image_task_handler.go"},
-		"/images/edits/async":       {"image_task_handler.go"},
-		"/images/batches":           {"batch_image_handler.go"},
-		"/videos":                   {"grok_media.go", "video_task_handler.go"},
-		"/videos/generations":       {"grok_media.go", "video_task_handler.go"},
-		"/videos/tasks":             {"video_task_handler.go"},
-		"/videos/edits":             {"grok_media.go"},
-		"/videos/extensions":        {"grok_media.go"},
-		"/models/*modelAction":      {"gemini_v1beta_handler.go"},
-		"/cachedContents":           {"gemini_cached_contents_handler.go"},
-		"/tts":                      {"grok_audio.go"},
-		"/web_search":               {"gateway_web_search.go"},
-		"/x_search":                 {"gateway_web_search.go"},
-		"/tools/search":             {"deepseek_tools.go"},
-		"/tools/fetch":              {"deepseek_tools.go"},
-		"/tools/tts":                {"deepseek_tools.go"},
+		"/api/mcp/image":       {"image_task_handler.go"},
+		"/images/edits/async":  {"image_task_handler.go"},
+		"/images/batches":      {"batch_image_handler.go"},
+		"/videos":              {"grok_media.go"},
+		"/videos/generations":  {"grok_media.go"},
+		"/videos/edits":        {"grok_media.go"},
+		"/videos/extensions":   {"grok_media.go"},
+		"/models/*modelAction": {"gemini_v1beta_handler.go"},
+		"/cachedContents":      {"gemini_cached_contents_handler.go"},
+		"/tts":                 {"grok_audio.go"},
+		"/web_search":          {"gateway_web_search.go"},
+		"/x_search":            {"gateway_web_search.go"},
+		"/tools/search":        {"deepseek_tools.go"},
+		"/tools/fetch":         {"deepseek_tools.go"},
+		"/tools/tts":           {"deepseek_tools.go"},
 	}
 	excluded := map[string]string{
-		"/videos/tasks/:task_id/cancel":        "control-plane cancellation with no user prompt",
-		"/videos/tasks/:task_id/retry-storage": "retries storage of an existing audited result; no new generation",
-		"/messages/count_tokens":               "tokenization only; it does not execute a model request",
-		"/images/batches/:id/cancel":           "control-plane cancellation with no user prompt",
-		"/stt":                                 "speech transcription is not a text-generation prompt",
-		"/custom-voices":                       "voice profile management has no model prompt",
-		"/tools/ocr":                           "document OCR on multipart input is not a text-generation prompt",
-		"/tools/asr":                           "speech transcription on multipart input is not a text-generation prompt",
-		"/files":                               "file management has no model prompt",
+		"/messages/count_tokens":     "tokenization only; it does not execute a model request",
+		"/images/batches/:id/cancel": "control-plane cancellation with no user prompt",
+		"/stt":                       "speech transcription is not a text-generation prompt",
+		"/custom-voices":             "voice profile management has no model prompt",
+		"/tools/ocr":                 "document OCR on multipart input is not a text-generation prompt",
+		"/tools/asr":                 "speech transcription on multipart input is not a text-generation prompt",
+		"/files":                     "file management has no model prompt",
 	}
 
 	unclassified := make([]string, 0)
@@ -100,6 +97,17 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 	}
 }
 
+func TestOfficialVideoAdaptersUseAuditedMediaHandler(t *testing.T) {
+	for _, filename := range []string{"openai_videos.go", "minimax_h3.go"} {
+		source, err := os.ReadFile(filepath.Join("..", "..", "handler", filename))
+		require.NoError(t, err)
+		require.Contains(t, string(source), "h.handleGrokMedia(c,", filename)
+	}
+	source, err := os.ReadFile(filepath.Join("..", "..", "handler", "grok_media.go"))
+	require.NoError(t, err)
+	require.Contains(t, string(source), "h.checkSecurityAudit(")
+}
+
 func TestResponsesWebSocketHasFirstAndSubsequentTurnPromptGates(t *testing.T) {
 	routeSource, err := os.ReadFile("gateway.go")
 	require.NoError(t, err)
@@ -119,7 +127,7 @@ func TestResponsesWebSocketHasFirstAndSubsequentTurnPromptGates(t *testing.T) {
 	require.NotEqual(t, -1, firstGate, "first-turn prompt gate must exist")
 	require.NotEqual(t, -1, firstSlot, "WS user/key slot acquisition must exist")
 	require.Contains(t, string(handlerSource), `WaitOpenAIWSKeyAdmission`)
-	require.Contains(t, string(handlerSource), `TryAcquireUserSlot`)
+	require.Contains(t, string(handlerSource), `AcquireUserSlotForAPIKeyWithWait`)
 	require.Less(t,
 		firstGate,
 		firstSlot,

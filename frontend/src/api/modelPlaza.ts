@@ -45,7 +45,6 @@ export interface PlazaTimePricing {
 }
 
 export interface PlazaModel {
-  video_capabilities?: PublicVideoCapability[]
   name: string
   platform: string
   /** 实收口径的展示定价：档位可提供绝对单价或相对基础价倍率；均为标准时段价。 */
@@ -55,19 +54,6 @@ export interface PlazaModel {
   long_context_basis?: PlazaLongContextBasis
   /** 仅配置了分时倍率的模型返回。 */
   time_pricing?: PlazaTimePricing
-  /** Historical test evidence, returned only to authenticated administrators. */
-  admin_video_verification?: PlazaVideoVerification
-}
-export interface PublicVideoCapability {
-  audio_requires_visual?: boolean
-  family?: string; description?: string; notes?: string
-  min_duration: number; max_duration: number; default_duration: number; durations?: number[] | null
-  resolutions: string[]; default_resolution: string; fields: string[] | null; modes: string[] | null; aspect_ratios: string[] | null
-  min_reference_images: number; max_reference_images: number; reference_mode_min_images: number
-  max_reference_videos: number; max_reference_audio: number
-}
-export async function getVideoCatalog(options?: {signal?:AbortSignal}): Promise<ModelPlazaResponse> {
-  return (await apiClient.get<ModelPlazaResponse>('/model-plaza/video-docs', {signal:options?.signal})).data
 }
 
 export interface ModelPlazaGroup {
@@ -113,14 +99,6 @@ export interface ModelPlazaResponse {
   /** 管理员配置的全局价格说明（Markdown）。 */
   description: string
   groups: ModelPlazaGroup[]
-}
-
-export interface PlazaVideoVerification {
-  status: 'passed' | 'caveat' | 'failed' | 'untested'
-  recorded_at: string
-  tested_at?: string
-  task_id?: string
-  note: string
 }
 
 /** 获取模型广场数据。开关未启用时后端返回 404。 */

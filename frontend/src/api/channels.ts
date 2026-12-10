@@ -4,7 +4,6 @@
  */
 
 import { apiClient } from './client'
-import type { VideoPriceRule } from '@/types'
 import type { BillingMode } from '@/constants/channel'
 
 export interface UserAvailableGroup {
@@ -41,7 +40,6 @@ export interface UserPricingInterval {
 }
 
 export interface UserSupportedModelPricing {
-  video_price_rules?: VideoPriceRule[]
   /** Final per-image minimum after every customer multiplier. Group pricing only. */
   image_minimum_charge?: number | null
   billing_mode: BillingMode

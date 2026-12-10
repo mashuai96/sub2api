@@ -120,6 +120,17 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 }
 
 // Forward 转发请求到Claude API
+// rejectGeminiAccountOnAnthropicChain 拦截 Gemini 账号进入 Anthropic 协议转发链：
+// 该链按 Anthropic 上游拼地址（Gemini API Key 账号无 base_url 时回落
+// api.anthropic.com）并按 Anthropic 方式携带凭据，Gemini 凭据会被发往错误的主机。
+// Gemini 账号必须经 GeminiMessagesCompatService 转换。
+func rejectGeminiAccountOnAnthropicChain(account *Account) error {
+	if account != nil && account.Platform == PlatformGemini {
+		return fmt.Errorf("account %d is a gemini account and cannot be forwarded through the anthropic protocol chain", account.ID)
+	}
+	return nil
+}
+
 func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (result *ForwardResult, err error) {
 	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
 	configureClaudeCacheReadProjection(usageProjection, ctx, c, account)
@@ -165,6 +176,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	startTime := time.Now()
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
+	}
+	if err := rejectGeminiAccountOnAnthropicChain(account); err != nil {
+		return nil, err
 	}
 	if account.IsAnthropicPayloadPassthroughEnabled() {
 		// Authentication, group admission and moderation above still apply. Body
@@ -439,6 +453,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			return nil, err
 		}
 	}
+	// 账号级强制 TTL 优先于全局注入；对 API Key 账号也生效，改完请求上游按真实
+	// TTL 计费/回报 usage（见 GetRequestCacheTTLOverrideTarget）。
+	if target, ok := account.GetRequestCacheTTLOverrideTarget(); ok {
+		if err := replaceBody(forceEphemeralCacheControlTTL(body, target)); err != nil {
+			return nil, err
+		}
+	}
 
 	// 获取凭证
 	token, tokenType, err := s.GetAccessToken(ctx, account)
@@ -515,6 +536,13 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 		// 发送请求
 		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+		if err == nil {
+			if failure := peekUpstreamReasonFailure(resp); failure != nil {
+				_ = resp.Body.Close()
+				recordACXRiskUnavailable(c, account, resp.Header, failure)
+				return nil, failure
+			}
+		}
 		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -829,6 +857,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer beginUpstreamProbeObservation(c, resp)()
 
 	if failure := s.anthropicModelNotFoundFailover(c, account, resp); failure != nil {
 		return nil, failure
@@ -1120,6 +1149,11 @@ func (s *GatewayService) checkChannelPricingRestriction(ctx context.Context, gro
 	if groupID == nil || s.channelService == nil || requestedModel == "" {
 		return false
 	}
+	if GenericCompositePoolActive(ctx) {
+		return checkCompositePoolChannelPricingRestriction(ctx, func(candCtx context.Context) bool {
+			return s.checkChannelPricingRestriction(candCtx, groupID, requestedModel)
+		})
+	}
 	mapping := s.channelService.ResolveChannelMapping(ctx, *groupID, requestedModel)
 	billingModel := billingModelForRestriction(mapping.BillingModelSource, requestedModel, mapping.MappedModel)
 	if billingModel == "" {
@@ -1150,8 +1184,14 @@ func billingModelForRestriction(source, requestedModel, channelMappedModel strin
 // isUpstreamModelRestrictedByChannel 检查账号映射后的上游模型是否受渠道定价限制。
 // 仅在 BillingModelSource="upstream" 且 RestrictModels=true 时由调度循环调用。
 func (s *GatewayService) isUpstreamModelRestrictedByChannel(ctx context.Context, groupID int64, account *Account, requestedModel string) bool {
-	if s.channelService == nil {
+	if s.channelService == nil || account == nil {
 		return false
+	}
+	if GenericCompositePoolActive(ctx) && account.Platform != "" {
+		ctx = WithResolvedTargetPlatform(ctx, account.Platform)
+		if mapping := s.channelService.ResolveChannelMapping(ctx, groupID, requestedModel); mapping.Mapped {
+			requestedModel = mapping.MappedModel
+		}
 	}
 	upstreamModel := resolveAccountUpstreamModel(account, requestedModel)
 	if upstreamModel == "" {
@@ -1236,6 +1276,9 @@ func anthropicStreamErrorStatus(body []byte) int {
 // 的规则可以按上面的语义状态码匹配。
 func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rawData, model string, outputStarted bool) *UpstreamFailoverError {
 	body := []byte(rawData)
+	if failure := upstreamReasonFailure(0, resp.Header, body); failure != nil {
+		return failure
+	}
 	semanticStatus := http.StatusForbidden
 	errorType := gjson.GetBytes(body, "error.type").String()
 	if errorType == "stream_incomplete" {

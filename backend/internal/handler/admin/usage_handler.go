@@ -21,32 +21,10 @@ import (
 
 // UsageHandler handles admin usage-related requests
 type UsageHandler struct {
-	videoTasks     *service.VideoTaskService
 	usageService   *service.UsageService
 	apiKeyService  *service.APIKeyService
 	adminService   service.AdminService
 	cleanupService *service.UsageCleanupService
-}
-
-func (h *UsageHandler) SetVideoTasks(tasks *service.VideoTaskService) {
-	h.videoTasks = tasks
-}
-
-// hydrateVideoURLs 为视频用量行生成临时下载地址。失败不阻塞列表返回。
-func (h *UsageHandler) hydrateVideoURLs(ctx context.Context, records []service.UsageLog) {
-	if h.videoTasks == nil {
-		return
-	}
-	for i := range records {
-		key := records[i].VideoStorageKey
-		if key == nil || *key == "" {
-			continue
-		}
-		if url, err := h.videoTasks.PresignByStorageKey(ctx, *key); err == nil && url != "" {
-			u := url
-			records[i].VideoURL = &u
-		}
-	}
 }
 
 // NewUsageHandler creates a new admin usage handler
@@ -245,7 +223,6 @@ func (h *UsageHandler) List(c *gin.Context) {
 	}
 
 	h.usageService.EnrichContentTiming(c.Request.Context(), records)
-	h.hydrateVideoURLs(c.Request.Context(), records)
 	response.Paginated(c, adminUsageLogResponses(c, records), result.Total, page, pageSize)
 }
 

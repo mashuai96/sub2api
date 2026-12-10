@@ -16,9 +16,12 @@ import (
 
 type attemptKey struct{}
 type Trace struct {
-	c               *Collector
-	index           int
-	logicalResponse bool
+	c                        *Collector
+	index                    int
+	logicalResponse          bool
+	firstReasoningRecorded   atomic.Bool
+	firstToolContentRecorded atomic.Bool
+	firstVisibleTextRecorded atomic.Bool
 }
 
 func StartAttempt(req *http.Request, accountID, proxyID int64) (*http.Request, *Trace) {

@@ -8,8 +8,9 @@
       <div v-if="loading" class="flex items-center justify-center py-12">
         <LoadingSpinner size="lg" />
       </div>
-      <div v-else-if="data.length === 0" class="py-8">
+      <div v-else-if="data.length === 0" class="signal-recent-empty py-8">
         <EmptyState :title="t('dashboard.noUsageRecords')" :description="t('dashboard.startUsingApi')" />
+        <RouterLink to="/keys" class="btn btn-primary mt-3">{{ t('nav.apiKeys') }}</RouterLink>
       </div>
       <div v-else class="space-y-3">
         <div v-for="log in data" :key="log.id" class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 py-3 last:border-0 dark:border-dark-700">

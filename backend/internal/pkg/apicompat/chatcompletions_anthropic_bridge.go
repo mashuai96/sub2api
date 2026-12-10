@@ -504,10 +504,11 @@ func chatMessageToAnthropicBlocks(message ChatMessage) []AnthropicContentBlock {
 //	"tool_calls" → "tool_use"
 //	other        → "end_turn" (or "tool_use" if tool_use blocks present)
 //
-// "stop", "content_filter", and unknown reasons all map to a completed response
-// in the double-conversion path, which then derives stop_reason from the blocks.
+// content_filter is terminal refusal even when partial text or tools exist.
 func chatFinishReasonToAnthropicStopReason(reason string, blocks []AnthropicContentBlock) string {
 	switch reason {
+	case "content_filter":
+		return "refusal"
 	case "length":
 		return "max_tokens"
 	case "tool_calls":
@@ -947,6 +948,8 @@ func closeCCAnthropicBlock(state *ChatCompletionsToAnthropicStreamState) []Anthr
 // (captured during streaming) to an Anthropic stop_reason for message_delta.
 func ccFinishReasonToAnthropicStopReason(reason string, hasToolCall bool) string {
 	switch reason {
+	case "content_filter":
+		return "refusal"
 	case "length":
 		return "max_tokens"
 	case "tool_calls":

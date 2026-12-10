@@ -8,9 +8,8 @@ import (
 
 func TestCatalogueChanges(t *testing.T) {
 	price := 0.6
-	reference := true
 	factor := 1.5
-	groups := []PlazaGroup{{ID: 62, Name: "Video", Platform: "openai", RateMultiplier: 1, Models: []PlazaModel{{Name: "seedance2.5", Platform: "openai", Pricing: &ChannelModelPricing{VideoPriceRules: []VideoPriceRule{{Model: "seedance2.5", Resolution: "720p", Mode: VideoPricingPerSecond, UnitPrice: price}, {Model: "seedance2.5", Resolution: "720p", Mode: VideoPricingPerSecond, UnitPrice: price, HasReferenceVideo: &reference, PriceMultiplier: &factor}}}}}}}
+	groups := []PlazaGroup{{ID: 62, Name: "Video", Platform: "openai", RateMultiplier: 1, Models: []PlazaModel{{Name: "sora-2", Platform: "openai", Pricing: &ChannelModelPricing{BillingMode: BillingModeVideo, PerRequestPrice: &price, FastMultiplier: &factor}}}}}
 	baseline := BuildCatalogueSnapshot(groups)
 	t.Run("unchanged_and_private_roundtrip", func(t *testing.T) {
 		baseline[0].Private = true
@@ -22,7 +21,7 @@ func TestCatalogueChanges(t *testing.T) {
 		require.Empty(t, DiffCatalogue(baseline, loaded))
 		require.True(t, loaded[1].Private)
 	})
-	t.Run("reference_multiplier", func(t *testing.T) {
+	t.Run("official_video_multiplier", func(t *testing.T) {
 		before := BuildCatalogueSnapshot(groups)
 		factor = 1.8
 		after := BuildCatalogueSnapshot(groups)
@@ -78,7 +77,7 @@ func TestCatalogueModelKindKeepsMediaPricesVisible(t *testing.T) {
 		{PlazaModel{Name: "gpt-image-fixture", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "image"},
 		{PlazaModel{Name: "image-alias", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken, ImageOutputPrice: &value}}, "image"},
 		{PlazaModel{Name: "custom-picture", Pricing: &ChannelModelPricing{BillingMode: BillingModeImage}}, "image"},
-		{PlazaModel{Name: "custom-movie", Pricing: &ChannelModelPricing{VideoPriceRules: []VideoPriceRule{{UnitPrice: 1}}}}, "video"},
+		{PlazaModel{Name: "custom-movie", Pricing: &ChannelModelPricing{BillingMode: BillingModeVideo, PerRequestPrice: &value}}, "video"},
 		{PlazaModel{Name: "gpt-audio", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "audio"},
 		{PlazaModel{Name: "whisper-1", Pricing: &ChannelModelPricing{BillingMode: BillingModeToken}}, "audio"},
 		{PlazaModel{Name: "unknown"}, "other"},

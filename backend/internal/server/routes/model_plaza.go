@@ -26,9 +26,6 @@ func RegisterModelPlazaRoutes(
 	plaza.Use(middleware.BackendModeUserGuard(settingService))
 	{
 		plaza.GET("", h.ModelPlaza.Get)
-		plaza.GET("/video-docs", h.ModelPlaza.VideoDocs)
-		plaza.GET("/navigation", h.ModelPlaza.VideoNavigation)
-	plaza.GET("/status", h.ModelPlaza.Status)
 		plaza.GET("/changes", h.ModelPlaza.Changes)
 		plaza.POST("/changes/read", h.ModelPlaza.ReadChanges)
 	}

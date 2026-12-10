@@ -201,18 +201,6 @@ const routes: RouteRecordRaw[] = [
 
   // ==================== User Routes ====================
   {
-    path: '/channel-status',
-    name: 'ChannelOverview',
-    component: () => import('@/views/ChannelOverviewView.vue'),
-    meta: { requiresAuth: false, title: 'Channel Status', titleKey: 'nav.channelStatus' }
-  },
-  {
-    path: '/video-docs',
-    name: 'VideoDocs',
-    component: () => import('@/views/VideoDocsView.vue'),
-    meta: { requiresAuth: false, title: 'Video Docs', titleKey: 'channelHelp.docs' }
-  },
-  {
     path: '/',
     redirect: '/home'
   },
@@ -436,6 +424,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/payment/binance',
+    name: 'BinancePayment',
+    component: () => import('@/views/user/BinancePaymentView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, requiresPayment: true, title: 'Binance UID', titleKey: 'payment.binancePay.title' }
+  },
+  {
+    path: '/payment/okx',
+    name: 'OKXPayment',
+    component: () => import('@/views/user/OKXPaymentView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, requiresPayment: true, title: 'OKX UID', titleKey: 'payment.okxPay.title' }
+  },
+  {
     path: '/payment/qrcode',
     name: 'PaymentQRCode',
     component: () => import('@/views/user/PaymentQRCodeView.vue'),
@@ -576,6 +576,12 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'admin.users.title',
       descriptionKey: 'admin.users.description'
     }
+  },
+  {
+    path: '/admin/media-generation',
+    name: 'AdminMediaGeneration',
+    component: () => import('@/views/admin/MediaGenerationView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'mediaGeneration.title', descriptionKey: 'mediaGeneration.description' }
   },
   {
     path: '/admin/groups',
@@ -846,18 +852,6 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/admin/video-tasks',
-    name: 'AdminVideoTasks',
-    component: () => import('@/views/admin/VideoTasksView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'Video Tasks', titleKey: 'video.tasks.title' }
-  },
-  {
-    path: '/admin/video-adaptations',
-    name: 'AdminVideoAdaptations',
-    component: () => import('@/views/admin/VideoAdaptationsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'Video Model Adapters', titleKey: 'videoAdaptation.title' }
-  },
-  {
     path: '/admin/usage',
     name: 'AdminUsage',
     component: () => import('@/views/admin/UsageView.vue'),
@@ -872,6 +866,12 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/admin/affiliates',
     redirect: '/admin/affiliates/invites'
+  },
+  {
+    path: '/admin/affiliates/agents',
+    name: 'AdminAgentReseller',
+    component: () => import('@/views/admin/affiliates/AdminAgentResellerView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Agent Reseller', titleKey: 'nav.agentReseller' }
   },
   {
     path: '/admin/affiliates/invites',
@@ -1092,7 +1092,7 @@ router.beforeEach(async (to, _from, next) => {
       return
     }
     // Model Plaza:公开路由但受「启用开关 + 可选强制登录」双重控制(后端同口径 fail-closed)
-    if (['/model-plaza', '/channel-status', '/video-docs'].includes(to.path)) {
+    if (to.path === '/model-plaza') {
       if (!appStore.publicSettingsLoaded) {
         try {
           await appStore.fetchPublicSettings()

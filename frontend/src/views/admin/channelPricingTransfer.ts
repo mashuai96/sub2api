@@ -1,6 +1,5 @@
 import type { PricingFormEntry, IntervalFormEntry } from '@/components/admin/channel/types'
 import { findModelConflict, validateIntervals, validateReasoningEffortMultipliers, validateTimePricing } from '@/components/admin/channel/types'
-import { validVideoPriceRules } from '@/utils/videoPricing'
 
 export const MAX_PRICING_FILE_BYTES = 2 * 1024 * 1024
 const FORMAT = 'sub2api-channel-pricing'
@@ -32,8 +31,7 @@ function integer(value: unknown): number {
 }
 
 function entry(value: unknown, t: Translate): PricingFormEntry {
-  const row = object(value, [...priceFields, 'models', 'billing_mode', 'fast_multiplier', 'flex_multiplier', 'ultrafast_multiplier', 'reasoning_effort_multipliers', 'image_input_price', 'image_output_price', 'intervals', 'time_pricing', 'video_price_rules', 'video_rules_valid'])
-  if (row.video_rules_valid === false || !validVideoPriceRules(row.video_price_rules ?? [])) return invalid()
+  const row = object(value, [...priceFields, 'models', 'billing_mode', 'fast_multiplier', 'flex_multiplier', 'ultrafast_multiplier', 'reasoning_effort_multipliers', 'image_input_price', 'image_output_price', 'intervals', 'time_pricing'])
   if (!Array.isArray(row.models) || !row.models.length || row.models.some(m => typeof m !== 'string' || !m.trim())) return invalid()
   if (!['token', 'per_request', 'image', 'video'].includes(String(row.billing_mode))) return invalid()
   if (!Array.isArray(row.intervals)) return invalid()
@@ -64,7 +62,6 @@ function entry(value: unknown, t: Translate): PricingFormEntry {
     ...Object.fromEntries(priceFields.map(key => [key, number(row[key])])),
     models: row.models.map(m => (m as string).trim()),
     billing_mode: row.billing_mode as PricingFormEntry['billing_mode'],
-    ...(row.video_price_rules ? { video_price_rules: row.video_price_rules as PricingFormEntry['video_price_rules'] } : {}),
     image_input_price: number(row.image_input_price),
     image_output_price: number(row.image_output_price),
     fast_multiplier: number(row.fast_multiplier, true),

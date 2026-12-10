@@ -130,6 +130,9 @@ func classifyUpstreamErrorPresentation(status int, body []byte) (upstreamErrorPr
 }
 
 func openAIClassifiedFailure(account *Account, status int, headers http.Header, body []byte) (failure *UpstreamFailoverError) {
+	if rejection := upstreamReasonFailure(status, headers, body); rejection != nil {
+		return rejection
+	}
 	defer func() { applyACXRecoveryV1(failure, body) }()
 	if status == 0 && structuredUpstreamError(body).IsObject() {
 		for _, path := range openAIStreamErrorStatusPaths {
@@ -251,6 +254,13 @@ func restrictIncompleteErrorReplay(f *UpstreamFailoverError, complete bool) {
 func classifiedErrorEnvelope(f *UpstreamFailoverError) gin.H {
 	status, code, message, _ := f.ACXRecoveryClientResponse()
 	v := gin.H{"type": classifiedUpstreamErrorType(status), "code": code, "message": message, "status_code": status}
+	if f.Reason == upstreamReasonRejection {
+		errorValue := structuredUpstreamError(f.ResponseBody)
+		v["reason"] = errorValue.Get("reason").String()
+		if typ := errorValue.Get("type").String(); validUpstreamReason(typ) {
+			v["type"] = typ
+		}
+	}
 	if isUpstreamPolicyCooldownCode(code) {
 		v["details"] = gin.H{"retryable": false}
 	}

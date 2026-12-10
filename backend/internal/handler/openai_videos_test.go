@@ -67,13 +67,6 @@ func TestOpenAIVideoLifecycle(t *testing.T) {
 			},
 		})
 	}
-	accounts[0].Credentials["model_mapping"].(map[string]any)["legacy-video"] = "native-overlap"
-	accounts = append(accounts, service.Account{
-		ID: 4, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
-		Status: service.StatusActive, Schedulable: true, GroupIDs: []int64{groupID}, Concurrency: 5,
-		Credentials: map[string]any{"base_url": "https://legacy.example", "api_key": "fixture-only",
-			"video_protocol": "openai_video", "model_mapping": map[string]any{"legacy-video": "legacy-upstream"}},
-	})
 	bindings := &openAIVideoBindings{tasks: map[string]int64{}}
 	upstream := &grokMediaSlotUpstream{call: func(req *http.Request, accountID int64) (*http.Response, error) {
 		require.LessOrEqual(t, accountID, int64(2))
@@ -132,13 +125,7 @@ func TestOpenAIVideoLifecycle(t *testing.T) {
 		c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 10, Concurrency: 5})
 		c.Next()
 	})
-	router.POST("/v1/videos", func(c *gin.Context) {
-		if !h.TryOpenAIVideoGeneration(c) {
-			body, err := io.ReadAll(c.Request.Body)
-			require.NoError(t, err)
-			c.Data(http.StatusTeapot, "application/octet-stream", body)
-		}
-	})
+	router.POST("/v1/videos", func(c *gin.Context) { require.True(t, h.TryOpenAIVideoGeneration(c)) })
 	router.GET("/v1/videos/:request_id", h.OpenAIVideoLookup)
 	router.GET("/v1/videos/:request_id/content", h.OpenAIVideoLookup)
 	request := func(method, path, contentType string, body io.Reader, key string) *httptest.ResponseRecorder {
@@ -150,26 +137,6 @@ func TestOpenAIVideoLifecycle(t *testing.T) {
 		router.ServeHTTP(w, req)
 		return w
 	}
-
-	legacyJSON := []byte(`{"model":"legacy-video","first_frame":"fixture","generate_audio":false}`)
-	fallback := request(http.MethodPost, "/v1/videos", "application/json", bytes.NewReader(legacyJSON), "20")
-	require.Equal(t, http.StatusTeapot, fallback.Code)
-	require.Equal(t, legacyJSON, fallback.Body.Bytes())
-	var legacyForm bytes.Buffer
-	legacyMP := multipart.NewWriter(&legacyForm)
-	require.NoError(t, legacyMP.WriteField("model", "legacy-video"))
-	for _, field := range []string{"first_frame", "images"} {
-		part, err := legacyMP.CreateFormFile(field, "frame.png")
-		require.NoError(t, err)
-		_, err = io.WriteString(part, "identical-reference")
-		require.NoError(t, err)
-	}
-	require.NoError(t, legacyMP.Close())
-	legacyBytes := append([]byte(nil), legacyForm.Bytes()...)
-	fallback = request(http.MethodPost, "/v1/videos", legacyMP.FormDataContentType(), bytes.NewReader(legacyBytes), "20")
-	require.Equal(t, http.StatusTeapot, fallback.Code)
-	require.Equal(t, legacyBytes, fallback.Body.Bytes(), "fallback must retain every uploaded byte")
-	require.Zero(t, upstream.calls, "a native account must not steal an existing adapter model")
 
 	for _, body := range []string{
 		`{"model":"video-a","seconds":5,"prompt":"waves","prompt":"other"}`,

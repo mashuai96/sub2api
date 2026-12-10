@@ -84,7 +84,6 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		service.NewGeminiCachedContentService(nil, nil, cfg),
 		&service.BatchImageCleanupService{},
 		nil, // batchImageWorker
-		nil, // video task worker retained by sub_ms
 		pricingSvc,
 		emailQueueSvc,
 		billingCacheSvc,

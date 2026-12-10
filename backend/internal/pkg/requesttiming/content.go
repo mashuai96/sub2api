@@ -14,6 +14,10 @@ func Content(ctx context.Context, data []byte, eventTypes ...string) {
 	if From(ctx) == nil {
 		return
 	}
+	t, _ := ctx.Value(attemptKey{}).(*Trace)
+	if t != nil && t.firstReasoningRecorded.Load() && t.firstVisibleTextRecorded.Load() && t.firstToolContentRecorded.Load() {
+		return
+	}
 	kind := gjson.GetBytes(data, "type")
 	if kind.Exists() && kind.Type != gjson.String && kind.Type != gjson.Null {
 		return
@@ -82,12 +86,21 @@ func Content(ctx context.Context, data []byte, eventTypes ...string) {
 	}
 	if reasoning {
 		Stage(ctx, "first_reasoning")
+		if t != nil {
+			t.firstReasoningRecorded.Store(true)
+		}
 	}
 	if visibleText {
 		Stage(ctx, "first_visible_text")
+		if t != nil {
+			t.firstVisibleTextRecorded.Store(true)
+		}
 	}
 	if toolContent {
 		Stage(ctx, "first_tool_content")
+		if t != nil {
+			t.firstToolContentRecorded.Store(true)
+		}
 	}
 }
 

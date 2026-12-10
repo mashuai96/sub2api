@@ -103,7 +103,10 @@ func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fall
 }
 
 type UsageLog struct {
-	SLAExcluded             bool `json:"-"`
+	VideoQuality *string // Historical read-only metadata; the legacy video writer is retired.
+	// Internal billing evidence; public DTOs exclude agent purchase terms.
+	AgentPricing            *AgentBillingSnapshot `json:"AgentPricing,omitempty"`
+	SLAExcluded             bool                  `json:"-"`
 	ProcurementCostSnapshot *ProcurementCostSnapshot
 	CustomerCostDetails     *CustomerCostDetails
 	// Platform snapshots the concrete upstream provider at request time. Gateway
@@ -222,12 +225,6 @@ type UsageLog struct {
 	VideoCount           int
 	VideoResolution      *string
 	VideoDurationSeconds *int
-	VideoQuality         *string
-	// VideoStorageKey 视频转存对象 key：列表展示时由 handler 实时换取临时下载地址，
-	// 不落 usage_logs 表，仅在水合阶段从 video_tasks 带出。
-	VideoStorageKey *string
-	// VideoURL 视频临时下载地址（读取时生成，带签名过期时间）
-	VideoURL *string
 
 	CreatedAt time.Time
 

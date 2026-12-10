@@ -1,6 +1,5 @@
 import type { BillingMode, ChannelTimePricing, PricingInterval } from '@/api/admin/channels'
 import { REASONING_EFFORT_LEVELS } from '@/constants/channel'
-import type { VideoPriceRule } from '@/types'
 
 type TranslateFn = (key: string, params?: Record<string, unknown>) => string
 
@@ -23,8 +22,6 @@ export interface IntervalFormEntry {
 }
 
 export interface PricingFormEntry {
-  video_price_rules?: VideoPriceRule[]
-  video_rules_valid?: boolean
   image_minimum_charge?: number | string | null
   models: string[]
   billing_mode: BillingMode

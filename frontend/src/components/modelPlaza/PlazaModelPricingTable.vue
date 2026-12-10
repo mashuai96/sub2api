@@ -1,6 +1,5 @@
 <template>
-  <PlazaVideoPricingTable v-if="videoModels.length" :models="videoModels" :show-admin-verification="showAdminVerification" :rate="videoRateIndependent ? Math.max(0, videoRateMultiplier ?? 1) : effectiveRate" />
-  <div v-if="sortedModels.length" class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
+  <div class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
     <table class="w-full min-w-[1000px] table-auto border-collapse text-sm tabular-nums">
       <colgroup>
         <col class="w-[25%]" />
@@ -67,7 +66,7 @@
           <td class="border-r border-gray-100 py-2.5 pl-5 pr-4 align-middle dark:border-dark-700/60">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="inline-flex min-w-0 items-center gap-1">
-                <span class="min-w-0 break-words font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
+                <span data-model-name class="min-w-0 break-words font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
                 <button
                   type="button"
                   class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-primary-400"
@@ -125,6 +124,23 @@
               >
                 {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
               </span>
+            </div>
+            <div
+              v-if="basePriceMultipliers.get(m)?.length"
+              class="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] leading-4"
+              data-base-price-multipliers
+              :title="t('modelPlaza.table.basePriceMultiplierHint')"
+            >
+              <span class="font-medium text-amber-700 dark:text-amber-300">{{ t('modelPlaza.table.separatePricing') }}</span>
+              <span
+                v-for="adjustment in basePriceMultipliers.get(m)"
+                :key="adjustment.field"
+                class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
+                :data-price-field="adjustment.field"
+              >
+                {{ t(`modelPlaza.table.basePriceFields.${adjustment.field}`) }} {{ multiplierText(adjustment) }}×
+              </span>
+              <span class="basis-full text-gray-500 dark:text-dark-400">{{ t('modelPlaza.table.basePriceMultiplierBasis') }}</span>
             </div>
           </td>
 
@@ -340,6 +356,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { resolveIntervalPrices } from '@/utils/pricing'
+import { plazaPriceMultipliers, type PlazaPriceMultiplier } from '@/utils/plazaPriceMultipliers'
 import { formatPlazaPrice, plazaOfficialCurrency, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {
@@ -351,7 +368,6 @@ import {
 } from '@/constants/channel'
 import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
-import PlazaVideoPricingTable from './PlazaVideoPricingTable.vue'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
   const multipliers = model.pricing?.reasoning_effort_multipliers
@@ -366,7 +382,6 @@ function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
 const props = defineProps<{
   priceDisplay?: PlazaPriceDisplay
   models: PlazaModel[]
-  showAdminVerification?: boolean
   /** 分组平台;实付分区底色随平台着色,未知平台回退品牌青。 */
   platform?: string
   /** 分组默认倍率。 */
@@ -395,7 +410,6 @@ const { copyToClipboard } = useClipboard()
 const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 
 const PER_MILLION = 1_000_000
-const videoModels = computed(() => props.models.filter(m => m.pricing?.video_price_rules?.length || m.video_capabilities?.length))
 
 /**
  * 展示顺序:
@@ -406,7 +420,7 @@ const videoModels = computed(() => props.models.filter(m => m.pricing?.video_pri
 const hasTokenPricing = computed(() => props.models.some(m => billingMode(m) === BILLING_MODE_TOKEN))
 
 const sortedModels = computed(() => {
-  return props.models.filter(m => !m.pricing?.video_price_rules?.length && !m.video_capabilities?.length).sort((a, b) => {
+  return [...props.models].sort((a, b) => {
     const ta = billingMode(a) === BILLING_MODE_TOKEN
     const tb = billingMode(b) === BILLING_MODE_TOKEN
     if (ta !== tb) return ta ? -1 : 1
@@ -418,6 +432,16 @@ const sortedModels = computed(() => {
     return b.name.localeCompare(a.name)
   })
 })
+
+// Rates/currency do not enter this comparison; the existing paid cells already
+// apply them. Key by model object to keep equal names on different platforms apart.
+const basePriceMultipliers = computed(() => new Map(props.models.map(m => [m, plazaPriceMultipliers(m)])))
+function multiplierText(value: PlazaPriceMultiplier): string {
+  const format = (n: number) => Number(n.toPrecision(6)).toString()
+  return Math.abs(value.max - value.min) < 0.0001
+    ? format(value.min)
+    : `${format(value.min)}–${format(value.max)}`
+}
 
 const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
 const hasCustomRate = computed(

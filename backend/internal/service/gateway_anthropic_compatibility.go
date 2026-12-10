@@ -96,6 +96,12 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 
 		recoveryRequest, recoveryWire = upstreamReq, wireBody
 		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+		if err == nil {
+			if failure := peekUpstreamReasonFailure(resp); failure != nil {
+				_ = resp.Body.Close()
+				return nil, failure
+			}
+		}
 		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -177,6 +183,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer beginUpstreamProbeObservation(c, resp)()
 
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
@@ -317,7 +324,11 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyCompatibility(
 		if err != nil {
 			return nil, nil, err
 		}
-		targetURL = buildAnthropicMessagesURL(validatedURL)
+		if account.GetAnthropicProtocolBaseURL() != "" {
+			targetURL = anthropicProtocolEndpointURL(account, validatedURL, "/v1/messages")
+		} else {
+			targetURL = buildAnthropicMessagesURL(validatedURL)
+		}
 	}
 
 	stripClaudeCodeIdentity := account != nil && account.IsAnthropicStripClaudeCodeIdentityEnabled()

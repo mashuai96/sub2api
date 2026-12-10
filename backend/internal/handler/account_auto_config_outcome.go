@@ -13,6 +13,9 @@ func autoConfigSuccessfulFrame(frame []byte) bool {
 	return service.IsSuccessfulStreamTerminal(data)
 }
 func observeAutoConfigRequest(c *gin.Context, ops *service.OpsService, w *opsCaptureWriter, started time.Time) {
+	if service.IsUpstreamProbeGuard(c.Writer.Header()) || c.Writer.Header().Get(http.TrailerPrefix+"X-Sub2-Probe-Guard") != "" {
+		return
+	}
 	if ops == nil || c.Request.Method != http.MethodPost || isCountTokensRequest(c) {
 		return
 	}

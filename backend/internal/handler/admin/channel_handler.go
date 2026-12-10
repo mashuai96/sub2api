@@ -70,7 +70,6 @@ type channelModelPricingRequest struct {
 	Platform                   string                     `json:"platform" binding:"omitempty,max=50"`
 	Models                     []string                   `json:"models" binding:"required,min=1,max=100"`
 	BillingMode                string                     `json:"billing_mode" binding:"omitempty,oneof=token per_request image video"`
-	VideoPriceRules            []service.VideoPriceRule   `json:"video_price_rules"`
 	InputPrice                 *float64                   `json:"input_price" binding:"omitempty,min=0"`
 	OutputPrice                *float64                   `json:"output_price" binding:"omitempty,min=0"`
 	CacheWritePrice            *float64                   `json:"cache_write_price" binding:"omitempty,min=0"`
@@ -144,7 +143,6 @@ type channelResponse struct {
 }
 
 type channelModelPricingResponse struct {
-	VideoPriceRules            []service.VideoPriceRule    `json:"video_price_rules"`
 	ID                         int64                       `json:"id"`
 	Platform                   string                      `json:"platform"`
 	Models                     []string                    `json:"models"`
@@ -278,7 +276,6 @@ func pricingToResponse(p *service.ChannelModelPricing) channelModelPricingRespon
 		intervals = append(intervals, intervalToResponse(iv))
 	}
 	return channelModelPricingResponse{
-		VideoPriceRules:            service.CloneVideoPriceRules(p.VideoPriceRules),
 		ID:                         p.ID,
 		Platform:                   platform,
 		Models:                     models,
@@ -401,7 +398,6 @@ func pricingRequestToService(reqs []channelModelPricingRequest, allowChannelMult
 			PerRequestPrice:            r.PerRequestPrice,
 			Intervals:                  intervals,
 			TimePricing:                timePricingRequestToService(r.TimePricing),
-			VideoPriceRules:            service.CloneVideoPriceRules(r.VideoPriceRules),
 		})
 	}
 	return result

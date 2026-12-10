@@ -185,6 +185,14 @@ func (s *RateLimitService) observeQualityResponse(ctx context.Context, account *
 	if s == nil || err != nil || response == nil {
 		return
 	}
+	if IsUpstreamProbeGuard(response.Header) || peekUpstreamReasonFailure(response) != nil {
+		return
+	}
+	if _, pendingProbe := response.Trailer["X-Sub2-Probe-Guard"]; pendingProbe {
+		// Status 200 alone is not evidence that a model was reached when a
+		// probe decision is pending in the transport trailers.
+		return
+	}
 	s.observeQualityStatus(ctx, account, response.StatusCode)
 }
 

@@ -37,32 +37,6 @@ type BuildInfo struct {
 	BuildType string
 }
 
-func ProvideVideoResultUploader(settings *ImageStorageSettingService) *VideoResultUploader {
-	return NewVideoResultUploaderWithResolver(func() (ImageStorage, bool) {
-		uploader, enabled := settings.resolve()
-		if !enabled || uploader == nil || uploader.storage == nil {
-			return nil, false
-		}
-		return uploader.storage, true
-	}, "video/", defaultVideoMaxDownloadBytes, nil)
-}
-
-// ProvideVideoTaskService 构造异步视频任务编排服务。
-func ProvideVideoTaskService(
-	repo VideoTaskRepository,
-	pricing VideoGroupPricingRepository,
-	accounts AccountRepository,
-	billing *BillingService,
-	uploader *VideoResultUploader,
-	httpUpstream HTTPUpstream,
-	cfg *config.Config,
-	settings *SettingService,
-) *VideoTaskService {
-	svc := NewVideoTaskService(repo, pricing, accounts, billing, uploader, httpUpstream, cfg)
-	svc.adaptations = settings
-	return svc
-}
-
 // ProvidePricingService creates and initializes PricingService
 func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient) (*PricingService, error) {
 	svc := NewPricingService(cfg, remoteClient)
@@ -363,29 +337,7 @@ func ProvideAccountTestService(
 	service.SetOpenAIGatewayService(openAIGatewayService)
 	service.SetSettingService(settingService)
 	service.SetPluginManager(pluginManager)
-	if p, ok := httpUpstream.(AstraGatewayRuntimeProvider); ok {
-		p.SetAstraGatewayPreparer(service.prepareAstraGatewaySource)
-	}
-	settingService.SetAstraRoutingOnSaved(service.StartAstraAutomaticSetup)
-	if recorder, ok := httpUpstream.(AstraGatewayHistoryRecorder); ok {
-		if history, ok := settingService.settingRepo.(AstraGatewayHistoryRepository); ok {
-			recorder.SetAstraGatewayHistoryRecorder(func(row AstraGatewayHistoryRecord, passed bool) {
-				if row.Gateway == "" {
-					return
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer cancel()
-				if err := history.RecordAstraGateway(ctx, row, passed); err != nil {
-					logger.L().Warn("astra gateway history persistence failed")
-				}
-			})
-		}
-	}
-	stopScheduling := service.startAstraAccountScheduling()
-	openAIGatewayService.stopAstraSetup = func() {
-		stopScheduling()
-		service.StopAstraAutomaticSetup()
-	}
+	openAIGatewayService.stopAstraSetup = service.startAstraAccountScheduling()
 	return service
 }
 
@@ -1124,8 +1076,6 @@ var ProviderSet = wire.NewSet(
 	ProvideCodexHarvestService,
 	ProvideImageStorageSettingService,
 	ProvideImageTaskService,
-	ProvideVideoResultUploader,
-	ProvideVideoTaskService,
 	ProvideBatchImageModelPricingResolver,
 	NewBatchImagePublicService,
 	NewBatchImageDownloadService,
@@ -1229,7 +1179,6 @@ var ProviderSet = wire.NewSet(
 	NewModelPricingResolver,
 	NewModelPlazaService,
 	NewCatalogueChangesService,
-	NewPlazaStatusService,
 	ProvideContentModerationService,
 	NewAffiliateService,
 	ProvidePaymentConfigService,

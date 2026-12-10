@@ -121,6 +121,7 @@ func (s *GatewayService) forwardBedrock(
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer beginUpstreamProbeObservation(c, resp)()
 
 	// 将 Bedrock 的 x-amzn-requestid 映射到 x-request-id，
 	// 使通用错误处理函数（handleErrorResponse、handleRetryExhaustedError）能正确提取 AWS request ID。

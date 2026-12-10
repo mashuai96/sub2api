@@ -302,7 +302,7 @@ func TestGatewayRoutesCompositeChatCompletionsWithGrokModelUsesOpenAIGateway(t *
 	}
 }
 
-func TestGatewayRoutesNonGrokVideoCreationUsesAsyncButNativeIDsStayGated(t *testing.T) {
+func TestGatewayRoutesNonGrokVideoEndpointsStayGated(t *testing.T) {
 	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
 
 	for _, tc := range []struct {
@@ -340,34 +340,8 @@ func TestGatewayRoutesNonGrokVideoCreationUsesAsyncButNativeIDsStayGated(t *test
 		w := httptest.NewRecorder()
 
 		router.ServeHTTP(w, req)
-		if tc.method == http.MethodPost && !strings.Contains(tc.path, "/edits") && !strings.Contains(tc.path, "/extensions") {
-			require.Equal(t, http.StatusServiceUnavailable, w.Code, "path=%s", tc.path)
-			require.Contains(t, w.Body.String(), "VIDEO_STORAGE_UNAVAILABLE")
-			continue
-		}
 		require.Equal(t, http.StatusNotFound, w.Code, "method=%s path=%s", tc.method, tc.path)
 		require.Contains(t, w.Body.String(), "Videos API is not supported for this platform")
-	}
-}
-
-func TestGatewayRoutesAsyncVideoTasksAndAliases(t *testing.T) {
-	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
-	for _, prefix := range []string{"/v1", ""} {
-		for _, tc := range []struct{ method, path string }{
-			{http.MethodPost, "/videos/tasks"},
-			{http.MethodGet, "/videos/tasks"},
-			{http.MethodGet, "/videos/tasks/vidtask_test"},
-			{http.MethodGet, "/videos/tasks/vidtask_test/content"},
-			{http.MethodPost, "/videos/tasks/vidtask_test/cancel"},
-			{http.MethodPost, "/videos/tasks/vidtask_test/retry-storage"},
-			{http.MethodGet, "/videos/vidtask_test"},
-			{http.MethodGet, "/videos/vidtask_test/content"},
-		} {
-			w := httptest.NewRecorder()
-			router.ServeHTTP(w, httptest.NewRequest(tc.method, prefix+tc.path, nil))
-			require.Equal(t, http.StatusServiceUnavailable, w.Code, "%s %s", tc.method, prefix+tc.path)
-			require.Contains(t, w.Body.String(), "VIDEO_STORAGE_UNAVAILABLE")
-		}
 	}
 }
 

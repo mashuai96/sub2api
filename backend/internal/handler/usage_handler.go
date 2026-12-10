@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,30 +51,6 @@ type UsageHandler struct {
 	opsService     *service.OpsService
 	settingService *service.SettingService
 	channelService *service.ChannelService
-	videoTasks     *service.VideoTaskService
-}
-
-// SetVideoTasks 注入视频任务服务：用量列表里的视频行用它把 storage key
-// 实时换成带签名的临时下载地址。由 ProvideHandlers 装配时调用。
-func (h *UsageHandler) SetVideoTasks(tasks *service.VideoTaskService) {
-	h.videoTasks = tasks
-}
-
-// hydrateVideoURLs 为视频用量行生成临时下载地址。失败不阻塞列表返回。
-func (h *UsageHandler) hydrateVideoURLs(ctx context.Context, records []service.UsageLog) {
-	if h.videoTasks == nil {
-		return
-	}
-	for i := range records {
-		key := records[i].VideoStorageKey
-		if key == nil || *key == "" {
-			continue
-		}
-		if url, err := h.videoTasks.PresignByStorageKey(ctx, *key); err == nil && url != "" {
-			u := url
-			records[i].VideoURL = &u
-		}
-	}
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -348,7 +323,6 @@ func (h *UsageHandler) List(c *gin.Context) {
 	}
 
 	h.usageService.EnrichContentTiming(c.Request.Context(), records)
-	h.hydrateVideoURLs(c.Request.Context(), records)
 	if isObserverUsageRequest(c) {
 		out := make([]dto.AdminUsageLog, 0, len(records))
 		for i := range records {

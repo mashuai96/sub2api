@@ -139,7 +139,7 @@ func BuildCatalogueSnapshot(groups []PlazaGroup) []CatalogueSnapshotItem {
 // Classification is display metadata only; it never changes pricing or billing.
 func catalogueModelKind(m PlazaModel) string {
 	p := m.Pricing
-	if p != nil && (len(p.VideoPriceRules) > 0 || p.BillingMode == "video") {
+	if p != nil && p.BillingMode == BillingModeVideo {
 		return "video"
 	}
 	if isOpenAIImageModel(m.Name) || isImageGenerationModel(m.Name) || (p != nil && (p.BillingMode == BillingModeImage || p.ImageOutputPrice != nil)) {
@@ -195,27 +195,6 @@ func cataloguePrices(m PlazaModel) map[string]CataloguePrice {
 		add("output_factor", spec, "multiplier", tier.OutputMultiplier)
 		add("cache_read_factor", spec, "multiplier", tier.CacheReadMultiplier)
 		add("cache_write_factor", spec, "multiplier", tier.CacheWriteMultiplier)
-	}
-	for i, r := range p.VideoPriceRules {
-		// Include conditions and order: first matching video rule determines billing.
-		spec := fmt.Sprintf("#%d %s %s %ds-%ds %s", i+1, r.Resolution, r.Quality, r.MinDuration, r.MaxDuration, r.InputMode)
-		if r.HasReferenceVideo != nil {
-			spec += fmt.Sprintf(" ref=%t", *r.HasReferenceVideo)
-		}
-		if r.GenerateAudio != nil {
-			spec += fmt.Sprintf(" audio=%t", *r.GenerateAudio)
-		}
-		spec = strings.TrimSpace(spec)
-		unit := "second"
-		if r.Mode == VideoPricingPerRequest {
-			unit = "request"
-		}
-		add("video", spec, unit, &r.UnitPrice)
-		multiplier := 1.0
-		if r.PriceMultiplier != nil {
-			multiplier = *r.PriceMultiplier
-		}
-		add("video_factor", spec, "multiplier", &multiplier)
 	}
 	if m.TimePricing != nil {
 		for _, period := range m.TimePricing.Periods {
