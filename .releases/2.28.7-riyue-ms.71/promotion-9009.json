@@ -1,0 +1,18 @@
+{
+  "deployment": "9009",
+  "role": "writer",
+  "version": "2.28.7-riyue-ms.71",
+  "source_revision": "be901521380f46e299ef791ddb1a6ad6f8ffa627",
+  "complete_source_commit": "a384b235b5397314cf55f2caea837ddb8855eab6",
+  "binary_sha256": "934864870ae74a5405fd996c2694c118d9e637fafef6983309c7e5e3f0d8c6a1",
+  "source_files": 10633,
+  "deployed_at": "2026-12-12T08:40:36.631544573Z",
+  "schema_changes": 0,
+  "load_balancer": "read-only Compose observer",
+  "verified": [
+    "writer rollback with MS.71 reader",
+    "health and readiness",
+    "two monitored nodes",
+    "embedded assets"
+  ]
+}
