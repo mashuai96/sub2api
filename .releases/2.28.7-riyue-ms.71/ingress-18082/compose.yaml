@@ -1,0 +1,32 @@
+name: subms-readyz-18082
+services:
+  ingress:
+    image: haproxy@sha256:7816a9801a6846b912bc37e48529808e2fa87c3c47992441940f68e393ebcfeb
+    pull_policy: never
+    container_name: subms-readyz-18082
+    network_mode: host
+    restart: unless-stopped
+    stop_signal: SIGUSR1
+    stop_grace_period: 15m
+    user: haproxy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777
+    volumes:
+      - type: bind
+        source: ./haproxy.cfg
+        target: /usr/local/etc/haproxy/haproxy.cfg
+        read_only: true
+        bind:
+          create_host_path: false
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '3'

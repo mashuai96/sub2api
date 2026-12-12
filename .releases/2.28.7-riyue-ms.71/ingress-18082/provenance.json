@@ -1,0 +1,18 @@
+{
+  "application_source_commit": "50b881a802567195bf8245ee23c8523e0cec48aa",
+  "backup": 9009,
+  "external_route_changed": false,
+  "image": "sha256:7816a9801a6846b912bc37e48529808e2fa87c3c47992441940f68e393ebcfeb",
+  "listen": [
+    "127.0.0.1:18082"
+  ],
+  "primary": 9010,
+  "service": "subms-readyz-18082",
+  "source_sha256": {
+    "README.md": "911081307132c79cc7e697089cd35e5012a902914b45d27919c4535f5562d9d5",
+    "compose.yaml": "8458037a21d0224bc4ab290e6dac2920d29acb5efe0d3fb9dc9fea6d8ec8b909",
+    "haproxy.cfg": "9d2b78796cd9e362147fcc7f0e7f999086be246e00410459e714b06cd34bae72",
+    "test_failover.py": "7a4964f98ee0332f11ecc10518d6702d2454d755e0a46cd2ac25b8c744ced2b2"
+  },
+  "verified_at": "2026-12-12T17:02:50.024188+08:00"
+}
