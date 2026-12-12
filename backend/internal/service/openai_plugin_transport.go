@@ -171,8 +171,14 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 	}()
 	// Keep ticket observation/strict validation around the final response,
 	// while every egress attempt retains its own plugin routing and trace.
+	if request.Header.Get(acxRecoveryVersionHeader) == "1" {
+		request = request.WithContext(WithHTTPUpstreamRedirectsDisabled(request.Context()))
+	}
+	finishProgress := s.prepareACXProgress(request, account)
 	guardsDone()
-	return s.doUpstreamWithProxyFallback(request.Context(), request, account, proxyURL)
+	result, resultErr = s.doUpstreamWithProxyFallback(request.Context(), request, account, proxyURL)
+	finishProgress(result, resultErr)
+	return result, resultErr
 }
 
 // doOpenAIAccountTestUpstream applies the same stored ticket and transport lifecycle

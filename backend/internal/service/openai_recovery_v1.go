@@ -105,8 +105,7 @@ func incomingACXDeadline(headers http.Header, current time.Time) time.Time {
 // and account header overrides cannot replace the request-local deadline.
 func applyOpenAIRecoveryHeaders(req *http.Request, account *Account, deadline time.Time, origins ...string) *http.Request {
 	copy := req.Clone(req.Context())
-	copy.Header.Del(acxRecoveryVersionHeader)
-	copy.Header.Del(acxRecoveryDeadlineHeader)
+	stripACX(copy.Header)
 	if account == nil || account.Platform != PlatformOpenAI || account.Type != AccountTypeAPIKey || copy.URL == nil ||
 		copy.Method != http.MethodPost || !strings.HasSuffix(strings.TrimRight(copy.URL.Path, "/"), "/responses") || deadline.IsZero() {
 		return copy
@@ -126,7 +125,7 @@ func applyOpenAIRecoveryHeaders(req *http.Request, account *Account, deadline ti
 			break
 		}
 	}
-	if !allowed || copy.URL.User != nil {
+	if !allowed || !sameACXOrigin(copy, origins) {
 		return copy
 	}
 	copy.Header.Set(acxRecoveryVersionHeader, "1")

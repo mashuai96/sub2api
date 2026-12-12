@@ -38,6 +38,7 @@
           <div>
             <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.backup.s3.secretAccessKey') }}</label>
             <input v-model="s3Form.secret_access_key" type="password" class="input w-full" :placeholder="s3SecretConfigured ? t('admin.backup.s3.secretConfigured') : ''" />
+            <p v-if="s3SecretNeedsUpdate" role="alert" class="mt-2 text-sm text-amber-700 dark:text-amber-300">{{ t('admin.backup.s3.secretNeedsUpdate') }}</p>
           </div>
           <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 md:col-span-2">
             <input v-model="s3Form.force_path_style" type="checkbox" />
@@ -45,10 +46,10 @@
           </label>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="testingS3" @click="testS3">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="testingS3 || (s3SecretNeedsUpdate && !s3Form.secret_access_key)" @click="testS3">
             {{ testingS3 ? t('common.loading') : t('admin.backup.s3.testConnection') }}
           </button>
-          <button type="button" class="btn btn-primary btn-sm" :disabled="savingS3" @click="saveS3Config">
+          <button type="button" class="btn btn-primary btn-sm" :disabled="savingS3 || (s3SecretNeedsUpdate && !s3Form.secret_access_key)" @click="saveS3Config">
             {{ savingS3 ? t('common.loading') : t('common.save') }}
           </button>
         </div>
@@ -456,6 +457,7 @@ const s3Form = ref<BackupS3Config>({
   force_path_style: false,
 })
 const s3SecretConfigured = ref(false)
+const s3SecretNeedsUpdate = ref(false)
 const savingS3 = ref(false)
 const testingS3 = ref(false)
 
@@ -665,7 +667,8 @@ async function loadS3Config() {
       prefix: cfg.prefix || 'backups/',
       force_path_style: cfg.force_path_style,
     }
-    s3SecretConfigured.value = Boolean(cfg.access_key_id)
+    s3SecretNeedsUpdate.value = Boolean(cfg.secret_needs_update)
+    s3SecretConfigured.value = Boolean(cfg.access_key_id) && !s3SecretNeedsUpdate.value
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
   }

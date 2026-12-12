@@ -130,6 +130,9 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 		if failure := s.anthropicModelNotFoundFailover(c, account, resp); failure != nil {
 			return nil, failure
 		}
+		if s.stopUnfundedAttempt(ctx, c, account, resp) {
+			return nil, errProviderUnfunded
+		}
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
 				elapsed := time.Since(retryStart)

@@ -18,6 +18,7 @@ const maxAPIKeyGroups = 20
 // APIKeyGroupAvailability describes a snapshot, not a reservation. The selected
 // group's normal admission and account scheduler still own the final checks.
 type APIKeyGroupAvailability struct {
+	Reason    string `json:"reason,omitempty"`
 	Available bool
 	Busy      bool
 	Load      float64
@@ -345,6 +346,7 @@ func (s *APIKeyService) SelectRequestGroup(ctx context.Context, key *APIKey, mod
 	rand.Shuffle(len(candidates), func(i, j int) { candidates[i], candidates[j] = candidates[j], candidates[i] })
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].rate < candidates[j].rate })
 	var best *apiKeyGroupCandidate
+	unsupported := 0
 	for i := range candidates {
 		candidate := &candidates[i]
 		model := ""
@@ -357,6 +359,9 @@ func (s *APIKeyService) SelectRequestGroup(ctx context.Context, key *APIKey, mod
 			continue
 		}
 		if !availability.Available {
+			if availability.Reason == "model_unsupported" {
+				unsupported++
+			}
 			continue
 		}
 		candidate.availability = availability
@@ -369,6 +374,9 @@ func (s *APIKeyService) SelectRequestGroup(ctx context.Context, key *APIKey, mod
 		}
 	}
 	if best == nil {
+		if len(models) > 0 && unsupported == len(candidates) && lastErr == nil {
+			return nil, infraerrors.NotFound("model_not_found", "None of the authorized groups supports this model")
+		}
 		if lastErr != nil {
 			return nil, lastErr
 		}

@@ -40,6 +40,7 @@ type Attempt struct {
 	Events           map[string]float64  `json:"events"`
 }
 type Snapshot struct {
+	StreamTail           *StreamTail              `json:"stream_tail,omitempty"`
 	IO                   map[string]IOCount       `json:"io,omitempty"`
 	BodyWork             map[string]BodyWorkCount `json:"body_work,omitempty"`
 	PayloadShape         *PayloadShape            `json:"payload_shape,omitempty"`
@@ -76,12 +77,13 @@ type Snapshot struct {
 	Attempts          []Attempt          `json:"attempts"`
 }
 type Collector struct {
-	mu        sync.Mutex
-	start     time.Time
-	now       func() time.Time
-	data      Snapshot
-	finished  bool
-	callbacks []func(Snapshot)
+	toolCatalog [32]byte
+	mu          sync.Mutex
+	start       time.Time
+	now         func() time.Time
+	data        Snapshot
+	finished    bool
+	callbacks   []func(Snapshot)
 }
 
 func New(start time.Time, expected int64) *Collector {
@@ -207,6 +209,10 @@ func Mode(ctx context.Context, mode string) {
 }
 func (c *Collector) snapshot() Snapshot {
 	d := c.data
+	if d.StreamTail != nil {
+		t := *d.StreamTail
+		d.StreamTail = &t
+	}
 	if d.IO != nil {
 		d.IO = make(map[string]IOCount, len(c.data.IO))
 		for key, value := range c.data.IO {

@@ -691,6 +691,12 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	forceHTTPBridge := account.Platform == PlatformGrok ||
 		(s.pluginManager != nil && s.pluginManager.ShouldRouteOpenAIOAuth(account))
 
+	if bridgeGroup, ok := ctx.Value(acxBridgeGroupKey{}).(int64); ok {
+		if bridgeGroup <= 0 || !s.openAIWSHTTPBridgeEnabled() || !s.trustedACXAccount(account) || account.IsOpenAIWSForceHTTPEnabled() || s.wsNodeOwnerEnabled() {
+			return NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "authorized HTTP bridge unavailable", nil)
+		}
+		forceHTTPBridge = true
+	}
 	// Resolve exactly once before dispatching passthrough/native/bridge. Legacy
 	// forced bridges retain precedence; shadow never changes the active path.
 	var smartSession *openAISmartProtocolSession
@@ -736,6 +742,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	}
 	modeRouterV2Enabled := s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.ModeRouterV2Enabled
 	ingressMode := OpenAIWSIngressModeCtxPool
+	if _, ok := ctx.Value(acxBridgeGroupKey{}).(int64); ok {
+		ingressMode = OpenAIWSIngressModeHTTPBridge
+	}
 	if modeRouterV2Enabled && !forceHTTPBridge {
 		ingressMode = account.ResolveOpenAIResponsesWebSocketV2Mode(s.cfg.Gateway.OpenAIWS.IngressModeDefault)
 		if ingressMode == OpenAIWSIngressModeOff {

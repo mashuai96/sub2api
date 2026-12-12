@@ -952,6 +952,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	}
 	service.SetOpenAIHTTPResponseOwner(c, subject.UserID, apiKey.ID)
 	if openAICompatibleRequestPlatform(c.Request.Context(), apiKey) == service.PlatformOpenAI {
+		if reqStream {
+			c.Request = c.Request.WithContext(h.gatewayService.WithACXProgress(c.Request.Context(), c.Request.Header, apiKey, reqModel))
+		}
 		shadowCtx, restored := h.gatewayService.RestoreOpenAIReadableShadow(c.Request.Context(), c, body, h.gatewayService.GenerateSessionHash(c, sessionHashBody))
 		c.Request = c.Request.WithContext(shadowCtx)
 		body = restored
@@ -3456,6 +3459,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	requestPlatform := openAICompatibleRequestPlatform(ctx, apiKey)
 	requiredTransport := service.OpenAIUpstreamTransportResponsesWebsocketV2Ingress
+	if next, bridge := h.gatewayService.ACXBridgeIngress(ctx, apiKey); bridge && requestPlatform == service.PlatformOpenAI {
+		ctx = next
+		requiredTransport = service.OpenAIACXBridgeIngress
+	}
 	if requestPlatform == service.PlatformGrok {
 		requiredTransport = service.OpenAIUpstreamTransportHTTPSSE
 	}
@@ -3715,12 +3722,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "OpenAI OAuth RPM protection is temporarily unavailable; retry later")
 				return
 			}
-			reqLog.Warn("openai.websocket_account_select_failed",
+			reqLog.Warn("openai.websocket_account_select_failed", zap.String("requested_model", reqModel), zap.String("required_transport", string(requiredTransport)),
 				zap.Error(openAICompatibleSelectionErrorForLog(err, requestPlatform)),
 				zap.Int("excluded_account_count", len(failedAccountIDs)),
 			)
 			if lastFailoverErr != nil {
 				closeOpenAIWSFailoverExhausted(c, wsConn, lastFailoverErr)
+			} else if strings.Contains(strings.ToLower(err.Error()), "transport") || requiredTransport == service.OpenAIACXBridgeIngress {
+				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "transport_unavailable: no eligible Responses WS route; check group/model transport")
 			} else {
 				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "no available account")
 			}

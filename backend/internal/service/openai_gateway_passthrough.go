@@ -454,6 +454,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				c.Data(resp.StatusCode, "application/json", probeBody)
 				return nil, fmt.Errorf("copilot sidecar rejected request: %d", resp.StatusCode)
 			}
+			if failure := s.acxFinalFailure(c, account, resp, probeBody, errorBodyComplete); failure != nil {
+				return nil, failure
+			}
 			if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, probeBody); classifiedFailureStopsCompatibility(failure, errorBodyComplete) {
 				restrictIncompleteErrorReplay(failure, errorBodyComplete)
 				recordACXRiskUnavailable(c, account, resp.Header, failure)

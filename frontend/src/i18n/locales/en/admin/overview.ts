@@ -98,6 +98,7 @@ export default {
         prefix: 'Key Prefix',
         accessKeyId: 'Access Key ID',
         secretAccessKey: 'Secret Access Key',
+        secretNeedsUpdate: 'The stored S3 secret cannot be decrypted. Restore the original encryption configuration or enter the secret again, test the connection and save.',
         secretConfigured: 'Already configured, leave empty to keep',
         forcePathStyle: 'Force Path Style',
         testConnection: 'Test Connection',

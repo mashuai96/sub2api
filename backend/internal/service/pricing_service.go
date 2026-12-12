@@ -310,12 +310,14 @@ type LiteLLMRawEntry struct {
 
 // PricingService 动态价格服务
 type PricingService struct {
-	cfg          *config.Config
-	remoteClient PricingRemoteClient
-	mu           sync.RWMutex
-	pricingData  map[string]*LiteLLMModelPricing
-	lastUpdated  time.Time
-	localHash    string
+	fallbackLogMu sync.Mutex
+	fallbackLog   map[string]time.Time
+	cfg           *config.Config
+	remoteClient  PricingRemoteClient
+	mu            sync.RWMutex
+	pricingData   map[string]*LiteLLMModelPricing
+	lastUpdated   time.Time
+	localHash     string
 	// fallback/override 文件在最近一次成功重建时的内容指纹，定时器据此判断是否
 	// 需要从本地目录缓存重建叠加层。
 	customFilesHash string
@@ -1820,7 +1822,7 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 	if isOpenAIImageGenerationModel(model) {
 		for _, candidate := range []string{"gpt-image-2", "gpt-image-1.5", "gpt-image-1"} {
 			if pricing, ok := s.pricingData[candidate]; ok {
-				logger.LegacyPrintf("service.pricing", "[Pricing] OpenAI image fallback matched %s -> %s", model, candidate)
+				s.reportFallbackPrice(model, candidate, true)
 				return pricing
 			}
 		}
@@ -1830,7 +1832,7 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 	// Preserve the existing billing fallback independently of account probes.
 	const fallbackModel = "gpt-5.4"
 	if pricing, ok := s.pricingData[fallbackModel]; ok {
-		logger.LegacyPrintf("service.pricing", "[Pricing] OpenAI fallback to default model %s -> %s", model, fallbackModel)
+		s.reportFallbackPrice(model, fallbackModel, false)
 		return pricing
 	}
 
@@ -1946,4 +1948,37 @@ func (s *PricingService) ListModelNamesByProvider(provider string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Called with the current catalog under the existing pricing read lock.
+func (s *PricingService) reportFallbackPrice(model, target string, image bool) {
+	if len(model) > 128 {
+		model = "other"
+	}
+	key := s.lastUpdated.UTC().Format(time.RFC3339Nano) + "/" + model + "/" + target
+	now := time.Now()
+	s.fallbackLogMu.Lock()
+	defer s.fallbackLogMu.Unlock()
+	if now.Before(s.fallbackLog[key]) {
+		return
+	}
+	if s.fallbackLog == nil {
+		s.fallbackLog = make(map[string]time.Time)
+	}
+	if len(s.fallbackLog) >= 512 {
+		for k, v := range s.fallbackLog {
+			if now.After(v) {
+				delete(s.fallbackLog, k)
+			}
+		}
+		if len(s.fallbackLog) >= 512 {
+			return
+		}
+	}
+	s.fallbackLog[key] = now.Add(15 * time.Minute)
+	if image {
+		logger.LegacyPrintf("service.pricing", "[Pricing] Image fallback price %q -> %q (aggregated)", model, target)
+		return
+	}
+	logger.LegacyPrintf("service.pricing", "[Pricing] Warning: model fallback price %q -> %q (aggregated)", model, target)
 }

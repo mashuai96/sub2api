@@ -1618,7 +1618,8 @@ func (s *GatewayService) listModelCatalogAccounts(ctx context.Context, groupID *
 	return s.accountRepo.ListSchedulable(ctx)
 }
 
-func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
+func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) (result []string) {
+	defer func() { result = s.filterACXListing(ctx, groupID, platform, result) }()
 	legacy := s.cachedAvailableModels(ctx, groupID, platform)
 	catalog, err := s.readGatewayModelCatalog(ctx, groupID, platform)
 	if err != nil {

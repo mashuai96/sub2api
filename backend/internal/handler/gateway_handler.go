@@ -1263,7 +1263,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 				if result.UsageUnavailable || result.UsageIncomplete || (result.UpstreamHTTPStatus != 0 && (result.UpstreamHTTPStatus < 200 || result.UpstreamHTTPStatus >= 300)) {
 					service.InflightReservationFromContext(c.Request.Context()).HoldUntilExpiry()
-					reqLog.Error("gateway.upstream_usage_unsettled", zap.Int64("account_id", account.ID), zap.String("upstream_request_id", result.RequestID), zap.Int("upstream_status", result.UpstreamHTTPStatus), zap.Any("observed_usage", result.PassthroughUsage), zap.Bool("usage_incomplete", result.UsageIncomplete))
+					reqLog.Error("gateway.upstream_usage_unsettled", zap.Int64("account_id", account.ID), zap.String("upstream_request_id", result.RequestID), zap.Int("upstream_status", result.UpstreamHTTPStatus), zap.Bool("usage_unavailable", result.UsageUnavailable), zap.Bool("usage_incomplete", result.UsageIncomplete), zap.Bool("upstream_accepted", result.UpstreamHTTPStatus >= 200 && result.UpstreamHTTPStatus < 300), zap.String("settlement_action", "verify_provider_receipt_no_automatic_charge"))
 					return
 				}
 

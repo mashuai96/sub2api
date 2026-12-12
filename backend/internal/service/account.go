@@ -865,12 +865,12 @@ func (a *Account) GetModelMapping() map[string]string {
 		a.modelMappingCacheMode == mode &&
 		a.modelMappingCacheRuntimeVersion == runtimeVersion {
 		if a.modelMappingCacheShared {
-			return a.modelMappingCache
+			return acxEffectiveMapping(a, a.modelMappingCache)
 		}
 		rawSig = modelMappingSignature(rawMapping)
 		rawSigReady = true
 		if a.modelMappingCacheRawSig == rawSig {
-			return a.modelMappingCache
+			return acxEffectiveMapping(a, a.modelMappingCache)
 		}
 	}
 
@@ -897,7 +897,7 @@ func (a *Account) GetModelMapping() map[string]string {
 	a.modelMappingCacheRuntimeVersion = runtimeVersion
 	a.modelMappingCacheMode = mode
 	a.modelMappingCacheShared = false
-	return mapping
+	return acxEffectiveMapping(a, mapping)
 }
 
 // PrepareSharedSnapshot 预解析模型映射，并把账号标记为只读共享母本。
@@ -1250,6 +1250,9 @@ func (a *Account) IsModelSupported(requestedModel string) bool {
 }
 
 func (a *Account) isModelMappingSupported(requestedModel string) bool {
+	if remote, _ := acxCatalogFor(a); remote != nil && !remote[a.GetMappedModel(requestedModel)] {
+		return false
+	}
 	if !a.oauthInitialSelectionAllows(requestedModel) || !a.oauthInitialSelectionAllows(a.GetMappedModel(requestedModel)) {
 		return false
 	}

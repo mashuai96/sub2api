@@ -32,9 +32,21 @@ func RequestTiming(recorders ...ConnectionTraceRecorder) gin.HandlerFunc {
 		stopCancellation := collector.WatchCancellation(c.Request.Context())
 		c.Request = c.Request.WithContext(requesttiming.With(c.Request.Context(), collector))
 		c.Request.Body = collector.WrapBody(c.Request.Body)
-		writer := &timingWriter{ResponseWriter: c.Writer, collector: collector}
+		var encoder *sseEncoder
+		underlying := c.Writer
+		if strings.HasSuffix(path, "/responses") {
+			encoder = &sseEncoder{ResponseWriter: underlying, ctx: c}
+			underlying = encoder
+		}
+		writer := &timingWriter{ResponseWriter: underlying, collector: collector}
 		c.Writer = writer
 		defer func() {
+			if encoder != nil && encoder.gz != nil {
+				start := time.Now()
+				err := encoder.finish()
+				collector.Written(start, 0, err, true)
+				collector.EncodedBytes("gzip", encoder.bytes)
+			}
 			stopCancellation()
 			// Copy bounded metadata even before authentication. Never retain headers,
 			// bodies, credential values or gin.Context in the async writer.

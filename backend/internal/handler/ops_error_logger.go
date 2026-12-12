@@ -20,6 +20,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/serverless"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -1429,7 +1430,15 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	entry.IsCountTokens = isCountTokensRequest(c)
 	entry.CreatedAt = time.Now()
 	entry.ErrorMessage = "Recovered upstream error"
-	if lastStage == string(service.GatewayFailureStageAccountAuth) {
+	if state, failed := requesttiming.DeliveryState(c.Request.Context()); failed {
+		entry.ErrorMessage = "Delivery failed after HTTP headers: " + state
+		entry.ErrorPhase = "response"
+		entry.ErrorSource = "gateway"
+		entry.ErrorOwner = "platform"
+		entry.ErrorType = "delivery_error"
+	} else if state == "upstream_terminal_delivery_unknown" || (state == "unknown" && c.GetBool(opsStreamKey) && requesttiming.From(c.Request.Context()) != nil) {
+		entry.ErrorMessage = "Upstream attempt ended; terminal delivery unconfirmed"
+	} else if lastStage == string(service.GatewayFailureStageAccountAuth) {
 		entry.ErrorPhase = string(service.GatewayFailureStageAccountAuth)
 		entry.ErrorMessage = "Recovered account authentication failure"
 	} else if lastStatus > 0 {

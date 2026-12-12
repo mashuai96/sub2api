@@ -1687,6 +1687,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			respBody = s.redactAgentIdentitySensitiveBody(ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
+			if failure := s.acxFinalFailure(c, account, resp, respBody, errorBodyComplete); failure != nil {
+				return nil, failure
+			}
 			if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, respBody); classifiedFailureStopsCompatibility(failure, errorBodyComplete) {
 				// An incomplete rejection never grants replay permission.
 				restrictIncompleteErrorReplay(failure, errorBodyComplete)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -54,6 +55,7 @@ var (
 	ErrBackupInProgress       = infraerrors.Conflict("BACKUP_IN_PROGRESS", "a backup is already in progress")
 	ErrRestoreInProgress      = infraerrors.Conflict("RESTORE_IN_PROGRESS", "a restore is already in progress")
 	ErrBackupRecordsCorrupt   = infraerrors.InternalServer("BACKUP_RECORDS_CORRUPT", "backup records data is corrupted")
+	ErrBackupSecretUnreadable = infraerrors.Conflict("BACKUP_S3_SECRET_UNREADABLE", "Cannot decrypt the saved S3 secret. Restore the original encryption key or enter the S3 secret again.")
 	ErrBackupS3ConfigCorrupt  = infraerrors.InternalServer("BACKUP_S3_CONFIG_CORRUPT", "backup S3 config data is corrupted")
 	ErrBackupArchiveProtected = infraerrors.Conflict("BACKUP_ARCHIVE_PROTECTED", "explicit confirmation is required to delete an archived backup")
 
@@ -95,13 +97,15 @@ type BackupObjectStoreFactory func(ctx context.Context, cfg *BackupS3Config) (Ba
 
 // BackupS3Config S3 兼容存储配置（支持 Cloudflare R2）
 type BackupS3Config struct {
-	Endpoint        string `json:"endpoint"` // e.g. https://<account_id>.r2.cloudflarestorage.com
-	Region          string `json:"region"`   // R2 用 "auto"
-	Bucket          string `json:"bucket"`
-	AccessKeyID     string `json:"access_key_id"`
-	SecretAccessKey string `json:"secret_access_key,omitempty"` //nolint:revive // field name follows AWS convention
-	Prefix          string `json:"prefix"`                      // S3 key 前缀，如 "backups/"
-	ForcePathStyle  bool   `json:"force_path_style"`
+	SecretEncoding    string `json:"secret_encoding,omitempty"`
+	SecretNeedsUpdate bool   `json:"secret_needs_update,omitempty"`
+	Endpoint          string `json:"endpoint"` // e.g. https://<account_id>.r2.cloudflarestorage.com
+	Region            string `json:"region"`   // R2 用 "auto"
+	Bucket            string `json:"bucket"`
+	AccessKeyID       string `json:"access_key_id"`
+	SecretAccessKey   string `json:"secret_access_key,omitempty"` //nolint:revive // field name follows AWS convention
+	Prefix            string `json:"prefix"`                      // S3 key 前缀，如 "backups/"
+	ForcePathStyle    bool   `json:"force_path_style"`
 }
 
 // IsConfigured 检查必要字段是否已配置
@@ -380,6 +384,11 @@ func (s *BackupService) EncryptionKeyConfigured() bool {
 
 func (s *BackupService) GetS3Config(ctx context.Context) (*BackupS3Config, error) {
 	cfg, err := s.loadS3Config(ctx)
+	if errors.Is(err, ErrBackupSecretUnreadable) && cfg != nil {
+		cfg.SecretAccessKey = ""
+		cfg.SecretNeedsUpdate = true
+		return cfg, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +404,10 @@ func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) 
 	// 如果没提供 secret，保留原有值。loadS3Config 会解密，所以这里拿到的是明文，
 	// 和调用方新填的 secret 一样，都必须走下面的加密再落库。
 	if cfg.SecretAccessKey == "" {
-		old, _ := s.loadS3Config(ctx)
+		old, err := s.loadS3Config(ctx)
+		if err != nil {
+			return nil, err
+		}
 		if old != nil {
 			cfg.SecretAccessKey = old.SecretAccessKey
 		}
@@ -416,6 +428,8 @@ func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) 
 			return nil, fmt.Errorf("encrypt secret: %w", err)
 		}
 		cfg.SecretAccessKey = encrypted
+		cfg.SecretEncoding = "aes-gcm-v1"
+		cfg.SecretNeedsUpdate = false
 	}
 
 	data, err := json.Marshal(cfg)
@@ -439,7 +453,10 @@ func (s *BackupService) UpdateS3Config(ctx context.Context, cfg BackupS3Config) 
 func (s *BackupService) TestS3Connection(ctx context.Context, cfg BackupS3Config) error {
 	// 如果没提供 secret，用已保存的
 	if cfg.SecretAccessKey == "" {
-		old, _ := s.loadS3Config(ctx)
+		old, err := s.loadS3Config(ctx)
+		if err != nil {
+			return err
+		}
 		if old != nil {
 			cfg.SecretAccessKey = old.SecretAccessKey
 		}
@@ -1346,8 +1363,17 @@ func (s *BackupService) loadS3Config(ctx context.Context) (*BackupS3Config, erro
 	if cfg.SecretAccessKey != "" {
 		decrypted, err := s.encryptor.Decrypt(cfg.SecretAccessKey)
 		if err != nil {
-			// 兼容未加密的旧数据：如果解密失败，保持原值
-			logger.LegacyPrintf("service.backup", "[Backup] S3 SecretAccessKey 解密失败（可能是旧的未加密数据）: %v", err)
+			// A wrong key and an ambiguous legacy value must never be sent
+			// to object storage as an access key. Never log secret material.
+			decoded, decodeErr := base64.StdEncoding.DecodeString(cfg.SecretAccessKey)
+			if cfg.SecretEncoding != "" || (decodeErr == nil && len(decoded) >= 28) || strings.Contains(strings.ToLower(err.Error()), "authentication failed") {
+				cfg.SecretAccessKey = ""
+				cfg.SecretNeedsUpdate = true
+				return &cfg, ErrBackupSecretUnreadable
+			}
+			// The earlier unversioned plaintext format is only accepted
+			// when it cannot be a complete GCM envelope.
+
 		} else {
 			cfg.SecretAccessKey = decrypted
 		}

@@ -703,6 +703,9 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 ) (*OpenAIForwardResult, error) {
 	body, complete := s.readUpstreamErrorBodyWithIntegrity(resp)
 	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
+	if failure := s.acxFinalFailure(c, account, resp, body, complete); failure != nil {
+		return nil, failure
+	}
 	if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, body); failure != nil {
 		restrictIncompleteErrorReplay(failure, complete)
 		recordACXRiskUnavailable(c, account, resp.Header, failure)
@@ -865,12 +868,11 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": gin.H{
-				"type":    "upstream_error",
-				"message": "Upstream gateway error",
-			},
-		})
+		clientStatus, clientType, clientMsg := rejectedInputStatus(resp.StatusCode, body)
+		if clientStatus == 500 {
+			clientType = "upstream_error"
+		}
+		c.JSON(clientStatus, gin.H{"error": gin.H{"type": clientType, "message": clientMsg}})
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}
@@ -1015,6 +1017,9 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 ) (*OpenAIForwardResult, error) {
 	body, complete := s.readUpstreamErrorBodyWithIntegrity(resp)
 	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
+	if failure := s.acxFinalFailure(c, account, resp, body, complete); failure != nil {
+		return nil, failure
+	}
 	if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, body); failure != nil {
 		restrictIncompleteErrorReplay(failure, complete)
 		recordACXRiskUnavailable(c, account, resp.Header, failure)
@@ -1127,7 +1132,8 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
-		writeError(c, http.StatusInternalServerError, "api_error", "Upstream gateway error")
+		clientStatus, clientType, clientMsg := rejectedInputStatus(resp.StatusCode, body)
+		writeError(c, clientStatus, clientType, clientMsg)
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}

@@ -15,9 +15,6 @@ func Content(ctx context.Context, data []byte, eventTypes ...string) {
 		return
 	}
 	t, _ := ctx.Value(attemptKey{}).(*Trace)
-	if t != nil && t.firstReasoningRecorded.Load() && t.firstVisibleTextRecorded.Load() && t.firstToolContentRecorded.Load() {
-		return
-	}
 	kind := gjson.GetBytes(data, "type")
 	if kind.Exists() && kind.Type != gjson.String && kind.Type != gjson.Null {
 		return
@@ -25,6 +22,10 @@ func Content(ctx context.Context, data []byte, eventTypes ...string) {
 	eventType := kind.String()
 	if eventType == "" && len(eventTypes) > 0 {
 		eventType = strings.TrimSpace(eventTypes[0])
+	}
+	ObserveFrame(ctx, data, eventType)
+	if t != nil && t.firstReasoningRecorded.Load() && t.firstVisibleTextRecorded.Load() && t.firstToolContentRecorded.Load() {
+		return
 	}
 	// Most frames (notably large terminal history copies) cannot establish a
 	// typed first content time. Do not decode/copy their text just for telemetry.

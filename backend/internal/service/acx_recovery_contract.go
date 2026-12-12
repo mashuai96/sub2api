@@ -30,6 +30,22 @@ func recordACXRiskUnavailable(c *gin.Context, account *Account, headers http.Hea
 		event.ProxyID, event.ProxyName = opsUpstreamProxyID(account), opsUpstreamProxyName(account)
 		event.UpstreamRequestID = upstreamErrorRequestID(account, headers)
 	}
+	if failure.RecoveryReplayDenied && failure.Reason == "upstream_classified_response" {
+		v := structuredUpstreamError(failure.ResponseBody)
+		event.Reason = failure.ClientErrorCode
+		event.Scope = "request"
+		if failure.Recovery != nil && failure.Recovery.Execution == "not_started" {
+			event.Stage = "pre_dispatch"
+		}
+		for _, path := range []string{"details.reason", "details.message", "details.owner_reason", "details.item.predicate"} {
+			if value := acxSafeDetail(v.Get(path).String()); value != "" {
+				if event.Detail != "" {
+					event.Detail += ", "
+				}
+				event.Detail += value
+			}
+		}
+	}
 	appendOpsUpstreamError(c, event)
 }
 

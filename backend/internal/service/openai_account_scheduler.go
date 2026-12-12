@@ -3420,6 +3420,9 @@ func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Accou
 	if len(requestedModels) > 0 && account.IsPrismBrowserEnabledForModel(requestedModels[0]) {
 		return false
 	}
+	if requiredTransport == OpenAIACXBridgeIngress {
+		return s.trustedACXAccount(account) && !account.IsOpenAIWSForceHTTPEnabled() && s.openAIWSHTTPBridgeEnabled() && !s.wsNodeOwnerEnabled()
+	}
 	if requiredTransport == OpenAIUpstreamTransportResponsesWebsocketV2Ingress {
 		if account.Platform == PlatformGrok {
 			return true

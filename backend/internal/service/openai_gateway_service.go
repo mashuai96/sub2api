@@ -252,7 +252,7 @@ type OpenAIUsage struct {
 // OpenAIForwardResult represents the result of forwarding
 type OpenAIForwardResult struct {
 	cacheReadProjection *cacheReadDownstreamProjection
-	FundingLeaseID string `json:"-"`
+	FundingLeaseID      string `json:"-"`
 	// Populated only by server-side asynchronous task settlement.
 	AgentPricing         *AgentBillingSnapshot `json:"-"`
 	AgentPricingCaptured bool                  `json:"-"`
@@ -537,6 +537,7 @@ var ErrNoAvailableCompactAccounts = errors.New("no available accounts support /r
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
+	acxCaps                 acxCapabilityCache
 	agentMessageRecovery    openAIAgentRecoveryState
 	groupAntiDistillation   *GroupAntiDistillationService
 	smartProtocolHistory    openAISmartProtocolHistory
@@ -762,6 +763,7 @@ func NewOpenAIGatewayService(
 		option(svc)
 	}
 
+	svc.registerACXCatalogs()
 	svc.logOpenAIWSModeBootstrap()
 	svc.StartOpenAICodexTicketHarvester()
 	return svc

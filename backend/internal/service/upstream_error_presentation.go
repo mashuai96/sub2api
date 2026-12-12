@@ -200,9 +200,6 @@ func classifiedFailureStopsCompatibility(f *UpstreamFailoverError, complete bool
 	if f.RecoveryReplayDenied {
 		return true
 	}
-	if f.RecoveryReplayDenied {
-		return true
-	}
 	if !complete || f.Reason != "upstream_classified_response" {
 		return true
 	}

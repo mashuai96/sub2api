@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,15 +26,18 @@ func (s *OpenAIGatewayService) ProjectOptionalImageTool(ctx context.Context, key
 	}
 	index, ok := optionalHostedImageIndex(model, body)
 	if !ok {
+		requesttiming.Mark(ctx, "image_gate_"+optionalImageVeto(model, body))
 		return body, false
 	}
 	accounts, err := s.listSchedulableAccounts(ctx, key.GroupID, PlatformOpenAI)
 	if err != nil || len(accounts) == 0 || ctx.Err() != nil {
+		requesttiming.Mark(ctx, "image_gate_pool_unverified")
 		return body, false
 	}
 	for i := range accounts {
 		a := &accounts[i]
 		if !a.IsOpenAI() || a.IsModelSupported("gpt-image-2") || extraImagesAccountRejected(ctx, a) {
+			requesttiming.Mark(ctx, "image_gate_retain_capability")
 			return body, false
 		}
 	}
@@ -52,6 +56,7 @@ func (s *OpenAIGatewayService) ProjectOptionalImageTool(ctx context.Context, key
 		IsExplicitImageGenerationIntentValidated(openAIResponsesEndpoint, model, projected) {
 		return body, false
 	}
+	requesttiming.Mark(ctx, "image_gate_optional_omitted")
 	return projected, true
 }
 
@@ -130,7 +135,21 @@ func optionalHostedImageIndex(model string, body []byte) (int, bool) {
 			index = pos
 			fields := make(map[string]bool)
 			tool.ForEach(func(k, v gjson.Result) bool {
-				if fields[k.Str] || v.Type != gjson.String {
+				if fields[k.Str] {
+					safe = false
+					return false
+				}
+				// Older clients serialize unused optional fields as null and
+				// explicitly send the documented zero partial-image count.
+				if v.Type == gjson.Null && (k.Str == "size" || k.Str == "quality" || k.Str == "background" || k.Str == "output_format" || k.Str == "moderation" || k.Str == "partial_images" || k.Str == "input_fidelity") {
+					fields[k.Str] = true
+					return true
+				}
+				if k.Str == "partial_images" && v.Type == gjson.Number && v.Raw == "0" {
+					fields[k.Str] = true
+					return true
+				}
+				if v.Type != gjson.String {
 					safe = false
 					return false
 				}
@@ -197,4 +216,23 @@ func optionalImageTextTurn(input gjson.Result, disabled bool) bool {
 		return valid
 	})
 	return text && valid
+}
+
+func optionalImageVeto(model string, body []byte) string {
+	if isOpenAIImageGenerationModel(model) {
+		return "image_model"
+	}
+	r := parseRawJSONView(body)
+	ch := r.Get("tool_choice")
+	if ch.Exists() && ch.Str != "auto" && ch.Str != "none" {
+		return "explicit_tool"
+	}
+	in := r.Get("input")
+	if openAIJSONInputContainsImageGenTool(in) {
+		return "image_history"
+	}
+	if !optionalImageTextTurn(in, ch.Str == "none") {
+		return "nontext_or_ambiguous"
+	}
+	return "declaration_or_options"
 }

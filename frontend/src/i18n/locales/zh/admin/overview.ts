@@ -98,6 +98,7 @@ export default {
         prefix: 'Key 前缀',
         accessKeyId: 'Access Key ID',
         secretAccessKey: 'Secret Access Key',
+        secretNeedsUpdate: '无法解密已保存的 S3 密钥。请恢复原加密配置，或重新输入 S3 密钥后测试连接并保存。',
         secretConfigured: '已配置，留空保持不变',
         forcePathStyle: '强制路径风格',
         testConnection: '测试连接',

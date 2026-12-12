@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -133,6 +134,9 @@ func selectAPIKeyRequestGroup(c *gin.Context, keys *service.APIKeyService, subsc
 	if !toolsRoute && service.IsAPIKeyModelPolicyPath(c.Request.URL.Path) {
 		models = service.APIKeyModelCandidates(key, models)
 	}
+	if len(models) > 0 && len(models[0]) <= 256 && !strings.ContainsAny(models[0], "\r\n") {
+		c.Set("ops_model", models[0])
+	}
 	kind := "token"
 	if toolsRoute {
 		kind = service.DeepseekToolsGroupKind
@@ -262,6 +266,7 @@ func selectAPIKeyRequestGroup(c *gin.Context, keys *service.APIKeyService, subsc
 		message, reason := infraerrors.Message(err), infraerrors.Reason(err)
 		if status >= 500 {
 			message = "No selected group is currently available for this request"
+			slog.WarnContext(ctx, "gateway.group_selection_failed", "model", c.GetString("ops_model"), "groups", len(key.ConfiguredGroupIDs()), "reason", reason, "kind", kind)
 		}
 		if toolsRoute && strings.HasPrefix(path, "/v1/files") && service.IsDeepseekFilesAnthropicRequest(c) {
 			c.AbortWithStatusJSON(status, gin.H{"type": "error", "error": gin.H{"type": reason, "message": message}})
