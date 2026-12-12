@@ -216,7 +216,56 @@ func copyClientTool(tool map[string]any) map[string]any {
 	return copy
 }
 
+// Decide from the original history before changing either side. A compacted
+// conversation may still contain a custom tool no longer in today's tools.
+// Never use the item id (ctc_*, fc_*) or a normalized/guessed pairing key.
+func customHistoryLowering(value any, adapter *ResponsesClientToolMapping) map[string]bool {
+	type pair struct {
+		call, output, blocked, declared bool
+	}
+	pairs := make(map[string]pair)
+	var index func(any)
+	index = func(v any) {
+		switch item := v.(type) {
+		case []any:
+			for _, child := range item {
+				index(child)
+			}
+		case map[string]any:
+			id := stringValue(item["call_id"])
+			p := pairs[id]
+			switch strings.TrimSpace(stringValue(item["type"])) {
+			case "custom_tool_call":
+				p.blocked = p.blocked || p.call
+				p.call = true
+				p.declared = adapter.CustomTools[strings.TrimSpace(stringValue(item["name"]))]
+			case "custom_tool_call_output":
+				p.blocked = p.blocked || p.output
+				p.output = true
+			case "function_call", "function_call_output", "tool_search_call", "tool_search_output":
+				p.blocked = true
+			default:
+				for _, child := range item {
+					index(child)
+				}
+				return
+			}
+			if strings.TrimSpace(id) != "" {
+				pairs[id] = p
+			}
+		}
+	}
+	index(value)
+	lower := make(map[string]bool, len(pairs))
+	for id, p := range pairs {
+		// Output-only continuations may refer to a previously lowered call.
+		lower[id] = !p.blocked && (p.declared || (!p.call && p.output && len(adapter.CustomTools) > 0))
+	}
+	return lower
+}
+
 func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (bool, error) {
+	lower := customHistoryLowering(value, adapter)
 	changed := false
 	var visit func(any) error
 	visit = func(value any) error {
@@ -231,7 +280,7 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 			typ := strings.TrimSpace(stringValue(typed["type"]))
 			switch typ {
 			case "custom_tool_call":
-				if adapter.CustomTools[strings.TrimSpace(stringValue(typed["name"]))] {
+				if lower[stringValue(typed["call_id"])] {
 					typed["type"] = "function_call"
 					typed["arguments"] = customToolCallArguments(stringValue(typed["input"]))
 					delete(typed, "input")
@@ -239,6 +288,9 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 					changed = true
 				}
 			case "custom_tool_call_output":
+				if !lower[stringValue(typed["call_id"])] {
+					return nil
+				}
 				typed["type"] = "function_call_output"
 				normalizeLoweredFunctionItemID(typed)
 				normalizeClientToolOutput(typed)
@@ -265,10 +317,14 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 					}
 					changed = true
 				}
-			}
-			for _, child := range typed {
-				if err := visit(child); err != nil {
-					return err
+			case "function_call", "function_call_output":
+				// Arguments and output are opaque payloads, not nested history.
+				return nil
+			default:
+				for _, child := range typed {
+					if err := visit(child); err != nil {
+						return err
+					}
 				}
 			}
 		}

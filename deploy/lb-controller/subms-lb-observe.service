@@ -1,0 +1,31 @@
+[Unit]
+Description=Sub MS fixed Compose nodes - read-only status collector
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /var/lib/subms-lb-observe/compose_observer.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+KillMode=control-group
+MemoryMax=256M
+TasksMax=64
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/var/lib/subms-lb-observe/socket
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
