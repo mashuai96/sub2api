@@ -1,13 +1,11 @@
 <template>
   <nav class="flex shrink-0 items-center gap-0.5" :aria-label="t('channelHelp.navigation')">
-    <RouterLink v-if="!embedded" to="/model-plaza" class="help-link" active-class="help-link-active"><Icon name="grid" size="sm" /><span class="hidden xl:inline">{{ t('nav.modelPlaza') }}</span></RouterLink>
-    <a href="/docs/" target="_blank" rel="noopener noreferrer" class="help-link"><Icon name="book" size="sm" /><span class="hidden xl:inline">{{ t('channelHelp.docs') }}</span></a>
+    <RouterLink to="/model-plaza" class="help-link" active-class="help-link-active"><Icon name="grid" size="sm" /><span class="hidden xl:inline">{{ t('nav.modelPlaza') }}</span></RouterLink>
   </nav>
 </template>
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-defineProps<{ embedded?: boolean }>()
 const { t } = useI18n()
 </script>
 <style scoped>

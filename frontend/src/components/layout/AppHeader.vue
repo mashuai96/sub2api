@@ -55,7 +55,6 @@
         <div class="hidden sm:block"><ThemePicker /></div>
 
         <!-- Language Switcher -->
-        <HelpLinks v-if="modelPlazaEnabled" embedded />
         <CatalogueChanges v-if="modelPlazaEnabled" />
         <LocaleSwitcher />
 
@@ -275,7 +274,6 @@
 </template>
 
 <script setup lang="ts">
-import HelpLinks from '@/components/modelPlaza/HelpLinks.vue'
 import CatalogueChanges from '@/components/modelPlaza/CatalogueChanges.vue'
 import ThemePicker from './ThemePicker.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'

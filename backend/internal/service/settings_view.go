@@ -399,6 +399,9 @@ type DefaultSubscriptionSetting struct {
 }
 
 type PublicSettings struct {
+	TeamsEnabled                        bool
+	SubsitesEnabled                     bool
+	SubsiteID                           *int64
 	RegistrationEnabled                 bool
 	EmailVerifyEnabled                  bool
 	ForceEmailOnThirdPartySignup        bool

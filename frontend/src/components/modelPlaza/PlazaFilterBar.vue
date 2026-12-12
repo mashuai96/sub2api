@@ -1,7 +1,7 @@
 <template>
   <div class="plaza-filters space-y-2.5 border-b border-gray-200 pb-4 dark:border-dark-700">
     <div class="filter-row" role="group" :aria-label="t('modelPlaza.filters.platformLabel')" data-filter="platform">
-      <span class="filter-label">{{ t('modelPlaza.filters.platformLabel') }}</span>
+      <span class="filter-label whitespace-nowrap">{{ t('modelPlaza.filters.platformLabel') }}</span>
       <div class="filter-options">
         <button v-for="p in ['all', ...platforms]" :key="p" type="button" class="filter-option"
           :aria-pressed="platform === p" :disabled="p !== 'all' && !platformEnabled(p)" @click="$emit('update:platform', p)">
@@ -12,7 +12,7 @@
       </div>
     </div>
     <div class="filter-row" role="group" :aria-label="t('modelPlaza.filters.groupLabel')" data-filter="group">
-      <span class="filter-label">{{ t('modelPlaza.filters.groupLabel') }}</span>
+      <span class="filter-label whitespace-nowrap">{{ t('modelPlaza.filters.groupLabel') }}</span>
       <div class="filter-options">
         <button type="button" class="filter-option" :aria-pressed="groupId === 'all'" @click="$emit('update:groupId', 'all')">{{ t('modelPlaza.filters.all') }}</button>
         <button v-for="g in groups" :key="g.id" type="button" class="filter-option" :aria-pressed="groupId === g.id"
@@ -20,7 +20,7 @@
       </div>
     </div>
     <div class="filter-row" role="group" :aria-label="t('modelPlaza.filters.rateLabel')" data-filter="rate">
-      <span class="filter-label">{{ t('modelPlaza.filters.rateLabel') }}</span>
+      <span class="filter-label whitespace-nowrap">{{ t('modelPlaza.filters.rateLabel') }}</span>
       <div class="filter-options">
         <button type="button" class="filter-option" :aria-pressed="rate === 'all'" @click="$emit('update:rate', 'all')">{{ t('modelPlaza.filters.all') }}</button>
         <button v-for="r in rates" :key="r" type="button" class="filter-option font-mono tabular-nums" :aria-pressed="rate === r"
@@ -28,7 +28,7 @@
       </div>
     </div>
     <div class="filter-row" data-filter="search">
-      <span class="filter-label" aria-hidden="true">{{ t('modelPlaza.filters.modelLabel') }}</span>
+      <span class="filter-label whitespace-nowrap" aria-hidden="true">{{ t('modelPlaza.filters.modelLabel') }}</span>
       <label class="relative w-full min-w-0 max-w-80">
       <span class="sr-only">{{ t('modelPlaza.filters.modelLabel') }}</span>
       <Icon name="search" size="sm" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
