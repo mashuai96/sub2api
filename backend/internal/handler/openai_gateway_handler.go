@@ -972,6 +972,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// Codex 在所有请求中被动声明 image_gen namespace，宽泛检测会导致禁了生图的
 	// 分组中所有 Codex 请求被 403（#4447），并误占生图并发槽位。
 	imageIntent := service.IsExplicitImageGenerationIntentValidated("/v1/responses", reqModel, body)
+	if imageIntent && !legacyCompact && !nativeV2 {
+		if textBody, projected := h.gatewayService.ProjectOptionalImageTool(c.Request.Context(), apiKey, reqModel, body); projected {
+			body, imageIntent = textBody, false
+			reqLog.Info("openai.optional_image_tool_omitted", zap.String("reason", "text_only_pool"))
+		}
+	}
 	if imageIntent {
 		c.Request = c.Request.WithContext(service.WithOpenAIImageGenerationRequest(c.Request.Context(), reqModel, body))
 	}
@@ -3329,6 +3335,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	}
 
 	imageIntent := firstTurnQueuePermissions.Capabilities&service.APIKeyQueueCapabilityImageGeneration != 0
+	if imageIntent {
+		if textFrame, projected := h.gatewayService.ProjectOptionalImageTool(ctx, apiKey, reqModel, firstMessage); projected {
+			firstMessage, imageIntent = textFrame, false
+			firstTurnQueuePermissions.Capabilities &^= service.APIKeyQueueCapabilityImageGeneration
+			reqLog.Info("openai.optional_image_tool_omitted", zap.String("reason", "text_only_pool"))
+		}
+	}
 	if imageIntent {
 		ctx = service.WithOpenAIImageGenerationRequest(ctx, reqModel, firstMessage)
 		c.Request = c.Request.WithContext(ctx)

@@ -1084,6 +1084,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			normalized = litePayload
 		}
 		apiKey := getAPIKeyFromContext(c)
+		// The first frame is projected before account selection in the handler.
+		// Follow-ups keep clientPayloadRaw for audit and use their own catalog.
+		if turn > 1 && mayContainExplicitImageGenerationIntent(normalized) && account.IsOpenAI() && !account.IsModelSupported("gpt-image-2") {
+			normalized, _ = s.ProjectOptionalImageTool(ctx, apiKey, originalModel, normalized)
+		}
 		imageGenerationAllowed := GroupAllowsImageGenerationLatest(ctx, apiKeyGroup(apiKey))
 		codexImageGenerationExplicitToolPolicy := codexImageGenerationExplicitToolPolicyAllow
 		if isCodexCLI {

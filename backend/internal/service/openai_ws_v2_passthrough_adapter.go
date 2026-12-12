@@ -1350,6 +1350,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				if requestModelForThisFrame == "" {
 					requestModelForThisFrame = capturedSessionModel
 				}
+				if mayContainExplicitImageGenerationIntent(payload) && account.IsOpenAI() && !account.IsModelSupported("gpt-image-2") {
+					payload, _ = s.ProjectOptionalImageTool(ctx, getAPIKeyFromContext(c), requestModelForThisFrame, payload)
+				}
 				if hooks != nil {
 					if err := hooks.beforeRequest(turnNo, payload, clientPayload, requestModelForThisFrame); err != nil {
 						s.invalidateOpenAIWSTurnStateAfterAdmissionFailureForRequest(
