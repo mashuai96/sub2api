@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
 // Experimental policy adapted from kiss-kedaya/sub2api #633. It runs only AFTER
@@ -87,6 +89,7 @@ func (s *APIKeyService) qualityRouteGroup(ctx context.Context, key *APIKey, cand
 	quality := s.groupRouteQuality.Current(ctx)
 	ready := make([]apiKeyGroupCandidate, 0, len(candidates))
 	var lastErr error
+	unsupported := 0
 	for _, candidate := range candidates {
 		if probeCtx.Err() != nil {
 			return nil, false, nil
@@ -97,6 +100,9 @@ func (s *APIKeyService) qualityRouteGroup(ctx context.Context, key *APIKey, cand
 			continue
 		}
 		if !availability.Available {
+			if availability.Reason == "model_unsupported" {
+				unsupported++
+			}
 			continue
 		}
 		candidate.availability = availability
@@ -106,6 +112,11 @@ func (s *APIKeyService) qualityRouteGroup(ctx context.Context, key *APIKey, cand
 		return nil, false, nil
 	}
 	if len(ready) == 0 {
+		// A definite model mismatch on every authorized route is permanent,
+		// unlike a cooldown or missing probe. Do not invite a 503 retry loop.
+		if lastErr == nil && unsupported > 0 && unsupported == len(candidates) {
+			return nil, true, infraerrors.NotFound("model_not_found", "None of the authorized groups supports this model")
+		}
 		return nil, true, lastErr
 	}
 	// Capacity precedes all scores, including sticky bindings.
