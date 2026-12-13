@@ -2211,7 +2211,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				forwardResult.cacheReadProjection = projection
 			}
 		}()
-		responseModelObserver := &upstreamResponseModelObserver{}
+		responseModelObserver := &upstreamResponseModelObserver{search: newNativeSearchObservation(account)}
+		defer responseModelObserver.search.emit(ctx)
 		if lease == nil {
 			return nil, errors.New("upstream websocket lease is nil")
 		}
