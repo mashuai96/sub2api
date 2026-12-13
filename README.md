@@ -18,10 +18,10 @@
 | --- | --- |
 | 本仓库 | `mashuai96/sub2api` |
 | 默认分支 | `main` |
-| 本次源码版本 | `2.22.0-riyue-ms.44`，对应已验收的 9009 发布 |
+| 本次源码版本 | `2.29.1-riyue-ms.76`，对应已验收的 9009 发布 |
 | 未发布开发 | 视频与渠道管家后续改动保留在本地工作区，不属于本次源码提交 |
-| 上游基线 | [`ranxi2001/sub2api v2.22.0`](https://github.com/ranxi2001/sub2api/releases/tag/v2.22.0) |
-| 基线提交 | `4ba33f8713cbf6c6406e0f2639ffcc2ef1e31c87` |
+| 上游基线 | [`ranxi2001/sub2api v2.29.1`](https://github.com/ranxi2001/sub2api/releases/tag/v2.29.1) |
+| 基线提交 | `731bac249b282db7e05adcefbc908e3c6792cf5e` |
 | 计时兼容参考 | `v2.19.4`，`7c57360065e6b181fbc0d5eb52cd037e7f437f1e` |
 
 本仓库不是上游官方发布渠道。上游历史、许可证和第三方声明保留；具体差异以本仓库的代码、测试及版本说明为准。

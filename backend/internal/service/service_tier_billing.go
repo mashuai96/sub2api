@@ -14,6 +14,10 @@ const OpenAIResponseTierBillingEnabledKey = "openai_response_tier_billing_enable
 // contract from the provider URL or account name. Other tiers keep their rules.
 const OpenAIOAuthRelayFastBillingKey = "openai_oauth_relay_fast_billing"
 
+// A relay opt-in cleared on an endpoint change must not silently fall back
+// to the legacy Fast rule when the address is edited a second time.
+const relayTierResetKey = "riyue_relay_service_tier_reset"
+
 // ServiceTierBillingResolution describes how the billable service tier of one
 // request was settled between the tier the client asked for and the tier the
 // upstream reports having used.
@@ -97,6 +101,11 @@ func ResolveOpenAIServiceTierBilling(account *Account, requested, observed strin
 		}
 		return resolution
 	}
+	if account != nil && account.IsOpenAIApiKey() && codexOAuthResponseTierIsNonAuthoritative(observed) &&
+		(account.Extra[relayTierResetKey] == true || account.Extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true) &&
+		!account.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled() {
+		return ResolveBillingServiceTier(requested, observed)
+	}
 	if account != nil && account.IsOpenAIApiKey() && account.Extra[OpenAIOAuthRelayFastBillingKey] == true &&
 		codexOAuthResponseTierIsNonAuthoritative(observed) {
 		tier := normalizeBillingServiceTier(requested)
@@ -117,7 +126,7 @@ func ResolveOpenAIServiceTierBilling(account *Account, requested, observed strin
 			RequestBilling: true,
 		}
 	}
-	if account != nil && account.IsOpenAIOAuthLike() && codexOAuthResponseTierIsNonAuthoritative(observed) {
+	if account != nil && account.IgnoresOpenAIDefaultServiceTierDowngrade() && codexOAuthResponseTierIsNonAuthoritative(observed) {
 		return ServiceTierBillingResolution{
 			Requested: normalizeBillingServiceTier(requested),
 			Observed:  normalizeBillingServiceTier(observed),
