@@ -236,30 +236,30 @@ func openAI409ReadableText(value gjson.Result) bool {
 }
 
 func openAI409HasReadableIntent(body []byte) bool {
-	return openAI409InputHasReadableIntent(body, parseRawJSONView(body).Get("input"))
+	input := gjson.GetBytes(body, "input")
+	return openAI409InputHasReadableIntent(body, input, input.Array())
 }
 
 // The input must belong to this exact, unchanged body. Keep instructions lazy:
 // a string input still returns before considering an instructions-only task.
-func openAI409InputHasReadableIntent(body []byte, input gjson.Result) bool {
+func openAI409InputHasReadableIntent(body []byte, input gjson.Result, items []gjson.Result) bool {
 	if input.Type == gjson.String {
 		return openAI409ReadableText(input)
 	}
 	var latestUser gjson.Result
 	summaryIntent := false
-	for _, item := range input.Array() {
-		fields := item.Map()
-		kind, role := fields["type"].String(), fields["role"].String()
-		if (kind == "message" || kind == "") && role == "user" {
-			content := fields["content"]
+	for _, item := range items {
+		kind := item.Get("type").String()
+		if (kind == "message" || kind == "") && item.Get("role").String() == "user" {
+			content := item.Get("content")
 			empty := openAI409EmptyTextPlaceholder(content)
-			if !empty || openAI409ReadableText(fields["summary"]) {
+			if !empty || openAI409ReadableText(item.Get("summary")) {
 				latestUser = item
 				summaryIntent = false
 			}
 		}
 		if kind == "agent_message" {
-			summaryIntent = summaryIntent || openAI409ReadableText(fields["summary"])
+			summaryIntent = summaryIntent || openAI409ReadableText(item.Get("summary"))
 		}
 	}
 	if latestUser.Exists() {

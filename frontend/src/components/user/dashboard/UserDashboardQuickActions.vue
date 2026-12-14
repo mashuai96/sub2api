@@ -34,6 +34,7 @@
         />
       </button>
 
+      <button v-if="hasYesterdayRank" type="button" class="btn btn-secondary w-full gap-2" aria-controls="dashboard-yesterday-rank" :aria-expanded="rankExpanded" @click="emit('toggle-yesterday-rank')"><Icon name="trophy" size="sm" /><span>{{ t('usageDiscount.viewYesterday') }}</span></button>
       <button v-if="canUseBatchImage" @click="router.push('/batch-image')" class="group flex w-full items-center gap-4 rounded-xl bg-gray-50 p-4 text-left transition-all duration-200 hover:bg-gray-100 dark:bg-dark-800/50 dark:hover:bg-dark-800">
         <div class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-sky-100 transition-transform group-hover:scale-105 dark:bg-sky-900/30">
           <Icon name="sparkles" size="lg" class="text-sky-600 dark:text-sky-400" />
@@ -73,6 +74,8 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
+defineProps<{ hasYesterdayRank?: boolean; rankExpanded?: boolean }>()
+const emit = defineEmits<{ (e: 'toggle-yesterday-rank'): void }>()
 const router = useRouter()
 const { t } = useI18n()
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()

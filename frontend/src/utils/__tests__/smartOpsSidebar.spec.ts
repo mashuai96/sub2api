@@ -12,9 +12,11 @@ describe('smart operations sidebar visibility', () => {
       '/admin/auto-config',
       '/admin/priority-scheduling',
       '/admin/channel-config',
+      '/admin/upstream-response-policy',
       '/admin/account-quality',
       '/admin/token-guard-v2',
       '/admin/pelican-tests',
+      '/admin/usage-discount',
       '/admin/load-balancer',
       '/admin/collaboration',
     ])

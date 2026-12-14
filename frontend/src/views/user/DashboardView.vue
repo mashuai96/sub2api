@@ -24,7 +24,10 @@
     </section>
     <WorkspaceOverviewData :trend="trendData" :models="modelStats" :rows="recentUsage" :loading="loadingCharts||loadingUsage" :days="days" :start-date="startDate" :end-date="endDate" @range="setRange" />
     <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多趋势图与日期范围','More charts and date ranges') }}</summary><UserDashboardCharts class="pt-5" v-model:startDate="startDate" v-model:endDate="endDate" v-model:granularity="granularity" :loading="loadingCharts" :trend="trendData" :models="modelStats" @refresh="refreshAll" /></details>
-    <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多用量统计与账户操作','More usage details and account actions') }}</summary><div v-if="stats" class="space-y-5 pt-5"><UserDashboardStats :stats="stats" :balance="user?.balance || 0" :is-simple="authStore.isSimpleMode" :platform-quotas="platformQuotas"/><UserDashboardQuickActions /></div></details>
+    <details class="ws-panel ws-section"><summary class="cursor-pointer font-semibold">{{ w('更多用量统计与账户操作','More usage details and account actions') }}</summary><div v-if="stats" class="space-y-5 pt-5"><UserDashboardStats :stats="stats" :balance="user?.balance || 0" :is-simple="authStore.isSimpleMode" :platform-quotas="platformQuotas"/><UserDashboardQuickActions :has-yesterday-rank="yesterdayRanks.length > 0" :rank-expanded="rankExpanded" @toggle-yesterday-rank="rankExpanded = !rankExpanded" />
+      <section v-if="yesterdayRanks.length" v-show="rankExpanded" id="dashboard-yesterday-rank" :aria-label="t('usageDiscount.viewYesterday')" class="space-y-2">
+        <PrivateUsageRankStrip v-for="rank in yesterdayRanks" :key="`${rank.group_id}:${rank.day}`" :snapshot="rank" />
+      </section></div></details>
   </AppLayout>
 </template>
 <script setup lang="ts">
@@ -32,6 +35,8 @@ import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { usageAPI } from '@/api/usage'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PrivateUsageRankStrip from '@/components/user/dashboard/PrivateUsageRankStrip.vue'
+import { useI18n } from 'vue-i18n'
 import WorkspaceHeading from '@/components/workspace/WorkspaceHeading.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserDashboardStats from '@/components/user/dashboard/UserDashboardStats.vue'
@@ -48,6 +53,10 @@ const {w}=useWorkspaceLabels(),authStore=useAuthStore(),user=computed(()=>authSt
 const greeting=computed(()=>w((new Date().getHours()<12?'上午好':new Date().getHours()<18?'下午好':'晚上好')+'，欢迎回来','Welcome back'))
 const todayLabel=computed(()=>new Date().toLocaleDateString(w('zh-CN','en-US'),{year:'numeric',month:'long',day:'numeric',weekday:'long'}))
 const {stats,loading,error:summaryError,refresh}=useCustomerSummary()
+const { t } = useI18n()
+const rankExpanded = ref(false)
+const yesterdayRanks = computed(() => (stats.value?.usage_discount_ranks ?? []).filter(rank => Number.isSafeInteger(rank.rank) && rank.rank > 0))
+watch(() => user.value?.id, () => { rankExpanded.value = false }, { flush: 'sync' })
 const startDate=ref(formatDateLocalInput(new Date(Date.now()-6*86400000))),endDate=ref(formatDateLocalInput(new Date())),granularity=ref('day')
 const days=ref(7)
 const chartRequest=useDashboardRequest(async(signal)=>{

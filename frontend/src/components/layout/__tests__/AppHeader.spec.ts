@@ -6,6 +6,9 @@ import en from '@/i18n/locales/en/common'
 import zh from '@/i18n/locales/zh/common'
 import AppHeader from '../AppHeader.vue'
 
+const summary = ref<{ yesterday_site_rank?: {day:string;rank:number}; usage_discount_ranks?: unknown[] } | null>(null)
+vi.mock('@/composables/useCustomerSummary', () => ({ useCustomerSummary: () => ({ stats: summary }) }))
+
 const copyToClipboard = vi.fn().mockResolvedValue(true)
 const layoutState = vi.hoisted(() => ({ featureEnabled: false, docUrl: '' }))
 const authStore = reactive({
@@ -67,6 +70,7 @@ describe('AppHeader user ID', () => {
     vi.clearAllMocks()
     layoutState.featureEnabled = false
     layoutState.docUrl = ''
+    summary.value = null
     authStore.user = {
       id: 42,
       username: 'Example',
@@ -93,6 +97,26 @@ describe('AppHeader user ID', () => {
       expect(badge.props('noticeId')).toBe('user-id-copy-initial-announcement')
       expect(badge.props('userId')).toBe(42)
     }
+  })
+
+  it('shows only a current personal site rank below API keys, never a group rank or cost', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-13T17:00:00Z'))
+      const wrapper = mountHeader()
+      await wrapper.get('button[aria-label="用户菜单"]').trigger('click')
+      const selector = '[data-testid="yesterday-site-rank"]'
+      summary.value = { usage_discount_ranks: [{ rank: 1 }] }
+      await flushPromises()
+      expect(wrapper.find(selector).exists()).toBe(false)
+      summary.value = { yesterday_site_rank: { day: '2026-12-13', rank: 7 } }
+      await flushPromises()
+      expect(wrapper.get(selector).text()).toBe('昨日消费：全站第 7 名')
+      expect(wrapper.get(selector).element.previousElementSibling?.getAttribute('to')).toBe('/keys')
+      summary.value = { yesterday_site_rank: { day: '2026-12-12', rank: 3 } }
+      await flushPromises()
+      expect(wrapper.find(selector).exists()).toBe(false)
+    } finally { vi.useRealTimers() }
   })
 
   it('copies only the ID and leaves the menu open', async () => {
@@ -148,7 +172,8 @@ describe('AppHeader user ID', () => {
     layoutState.featureEnabled = true
     layoutState.docUrl = 'https://docs.example.invalid/'
     const wrapper = mountHeader('zh', true)
-    const tools = ['announcement-bell-stub', 'help-links-stub', 'catalogue-changes-stub', 'locale-switcher-stub', 'subscription-progress-mini-stub']
+    expect(wrapper.find('help-links-stub').exists()).toBe(false)
+    const tools = ['announcement-bell-stub', 'theme-picker-stub', 'catalogue-changes-stub', 'locale-switcher-stub', 'subscription-progress-mini-stub']
     for (const selector of tools) {
       expect(wrapper.findAll(selector)).toHaveLength(1)
       expect(wrapper.get(selector).element.closest('.dropdown')).toBeNull()
