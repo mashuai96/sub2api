@@ -1923,6 +1923,7 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		"openai_excel_bps_mihomo",
 		"openai_excel_bps_models",
 		"openai_passthrough_model_filter",
+		"openai_encrypted_content_409_compat",
 		// ollama_cloud 空 mapping 的出站白名单必须进投影：候选过滤的
 		// Account.IsModelSupported 以它为白名单（无清单即 deny-all）。
 		// 裁掉它，白名单账号会在选号阶段被整体误判为 model_not_supported，

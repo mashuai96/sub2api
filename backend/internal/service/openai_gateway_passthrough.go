@@ -390,6 +390,8 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 
 	agentTaskRecoveryTried := false
 	compactModelFallbackRetried := false
+	compat409 := newOpenAI409Compat(ctx, c, account, body)
+	attempts409 := 0
 	rejectedFieldRetryState := openAIResponsesRejectedFieldRetryStateForRequest(c, body)
 	var resp *http.Response
 	var usage *OpenAIUsage
@@ -414,6 +416,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			return nil, admissionErr
 		}
 		account = latest
+		if compat409 != nil && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
+			body = compat409.filter(s, ctx, body)
+		}
 		token, _, err := s.GetAccessToken(ctx, account)
 		if err != nil {
 			return nil, err
@@ -434,6 +439,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			return nil, err
 		}
 		upstreamStart := time.Now()
+		attempts409++
 		resp, err = func() (*http.Response, error) {
 			stop := s.startOpenAIHeaderWaitKeepalive(c, reqStream)
 			defer stop()
@@ -462,6 +468,13 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				// reason to fail over or rewrite fields and retry the request.
 				c.Data(resp.StatusCode, "application/json", probeBody)
 				return nil, fmt.Errorf("copilot sidecar rejected request: %d", resp.StatusCode)
+			}
+			if attempts409 == 1 {
+				if next, retry := compat409.recover(s, ctx, c, account, resp, probeBody, body, errorBodyComplete); retry {
+					body = next
+					rejectedFieldRetryState.remember(body)
+					continue
+				}
 			}
 			if failure := s.acxFinalFailure(c, account, resp, probeBody, errorBodyComplete); failure != nil {
 				return nil, failure

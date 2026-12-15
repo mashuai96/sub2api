@@ -95,6 +95,9 @@ func prismBrowserResponsesURL(baseURL string) string {
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, resultErr error) {
+	if c != nil && account != nil && account.Platform == PlatformOpenAI && account.Extra[openAI409CompatExtra] == true {
+		c.Set("openai_409_client_prompt_cache_key", strings.TrimSpace(gjson.GetBytes(body, "prompt_cache_key").Str))
+	}
 	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
 	s.configureCacheReadProjection(usageProjection, ctx, c, account, body)
 	defer func() {
@@ -1536,6 +1539,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 
 	httpInvalidEncryptedContentRetryTried := false
+	compat409 := newOpenAI409Compat(ctx, c, account, body)
 	nativeHTTPAttempts := 0
 	compactModelFallbackRetried := false
 	agentTaskRecoveryTried := false
@@ -1568,6 +1572,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		requestView = newOpenAIRequestView(body)
 		reqBody = nil
 		httpInvalidEncryptedContentRetryTried = true
+		if c != nil {
+			c.Set(openAIHTTPEncryptedRetryUsed, true)
+		}
 		rejectedFieldRetryState.remember(body)
 		if resp.Body != nil {
 			_ = resp.Body.Close()
@@ -1592,6 +1599,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return nil, admissionErr
 		}
 		account = latest
+		if compat409 != nil && !compat409.retried && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
+			if filtered := compat409.filter(s, ctx, body); len(filtered) != len(body) || !bytes.Equal(filtered, body) {
+				body, requestView, reqBody = filtered, newOpenAIRequestView(filtered), nil
+				rejectedFieldRetryState.remember(body)
+			}
+		}
 		tokenDone := requesttiming.Observe(ctx, "http_credential_prepare")
 		token, _, err = s.GetAccessToken(ctx, account)
 		tokenDone()
@@ -1732,6 +1745,15 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			respBody = s.redactAgentIdentitySensitiveBody(ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
+			if !httpInvalidEncryptedContentRetryTried && nativeHTTPAttempts == 1 {
+				if next, retry := compat409.recover(s, ctx, c, account, resp, respBody, body, errorBodyComplete); retry {
+					httpInvalidEncryptedContentRetryTried = true
+					body, requestView, reqBody = next, newOpenAIRequestView(next), nil
+					rejectedFieldRetryState.remember(body)
+					completeAgentRecovery(false)
+					continue
+				}
+			}
 			if failure := s.acxFinalFailure(c, account, resp, respBody, errorBodyComplete); failure != nil {
 				return nil, failure
 			}
@@ -1748,7 +1770,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				} else if retry {
 					continue
 				}
+				if compat409 != nil && compat409.retried {
+					return s.handleErrorResponse(ctx, resp, c, account, body, resolveOpenAIErrorSchedulingModel(billingModel, upstreamModel))
+				}
 				if next, clean, changed := s.prepareOpenAI400HistoryRecovery(ctx, c, account, body, nativeHTTPAttempts); changed && !acxRecoveryV1DeniesReplay(respBody) {
+					if c != nil {
+						c.Set(openAIHTTPEncryptedRetryUsed, true)
+					}
 					ctx, body = next, clean
 					c.Request = c.Request.WithContext(next)
 					requestView, reqBody = newOpenAIRequestView(body), nil

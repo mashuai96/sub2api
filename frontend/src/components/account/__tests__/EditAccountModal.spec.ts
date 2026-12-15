@@ -1522,6 +1522,39 @@ describe('EditAccountModal', () => {
     wrapper.unmount()
   })
 
+  it.each(['apikey', 'oauth', 'setup-token'])('saves 409 compatibility independently on %s accounts', async (type) => {
+    const account = buildAccount()
+    account.type = type
+    account.extra = { openai_passthrough: true, unrelated_flag: 'keep' }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const selector = '[data-testid="edit-openai-409-compat"]'
+    for (const enabled of [true, false]) {
+      const wrapper = mountModal(account)
+      const control = wrapper.get(selector)
+      expect(control.attributes('aria-checked')).toBe(String(!enabled))
+      await control.trigger('click')
+      expect(control.attributes('aria-checked')).toBe(String(enabled))
+      await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+      await flushPromises()
+      expect(updateAccountMock).toHaveBeenCalledTimes(1)
+      const saved = updateAccountMock.mock.calls[0][1].extra
+      expect(saved.unrelated_flag).toBe('keep')
+      expect(saved.openai_passthrough).toBe(true)
+      if (enabled) expect(saved.openai_encrypted_content_409_compat).toBe(true)
+      else expect(saved).not.toHaveProperty('openai_encrypted_content_409_compat')
+      account.extra = saved
+      updateAccountMock.mockClear()
+      wrapper.unmount()
+    }
+  })
+
+  it('hides OpenAI 409 compatibility for other platforms', () => {
+    const wrapper = mountModal({ ...buildAccount(), platform: 'anthropic' })
+    expect(wrapper.find('[data-testid="edit-openai-409-compat"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it.each(['apikey', 'oauth'])('can opt a passthrough %s account into model filtering without changing groups', async (type) => {
     const account = buildAccount()
     account.type = type

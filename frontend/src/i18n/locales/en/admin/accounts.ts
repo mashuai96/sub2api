@@ -1066,6 +1066,8 @@ export default {
         autoBPSCreateFailed: 'The accounts were created, but {count} of them did not get the auto-BPS rule: {error}. Add it under Smart operations → Quality operations.',
         autoBPSUnsupportedSkipped: 'Codex PAT and Agent Identity accounts do not support BPS, so no auto-BPS rule was added for them.',
         copilotSDKDesc: 'Preserve native Codex tools and cancel SDK turns on disconnect. Use a dedicated group with one sidecar account; Base URL and API Key belong to the sidecar.',
+        encryptedContent409Compat: '409 encrypted content compatibility',
+        encryptedContent409CompatDesc: 'HTTP Responses only. If the upstream rejects ciphertext on a readable message before execution, keep the text and retry once on this account. Some encrypted history may be lost.',
         oauthPassthroughDesc:
           'When enabled, this OpenAI account uses automatic passthrough: the gateway forwards request/response as-is and only swaps auth, while keeping billing/concurrency/audit and necessary safety filtering.',
         passthroughModelFilter: 'Filter passthrough accounts by model',

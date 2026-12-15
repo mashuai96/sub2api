@@ -2450,6 +2450,32 @@
         :loading="autoBPS.loading.value" :load-error="autoBPS.loadError.value" :has-rule="!!autoBPS.rule.value"
         :conflicting-rule-id="autoBPS.conflictingRule.value?.id" />
 
+      <div
+        v-if="editingAccount?.platform === 'openai' && (editingAccount.type === 'oauth' || editingAccount.type === 'setup-token' || editingAccount.type === 'apikey')"
+        class="flex items-center justify-between gap-4 border-t border-gray-200 pt-4 dark:border-dark-600"
+      >
+        <div>
+          <label for="edit-openai-409-compat" class="input-label mb-0">{{ t('admin.accounts.openai.encryptedContent409Compat') }}</label>
+          <p id="edit-openai-409-help" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.openai.encryptedContent409CompatDesc') }}
+          </p>
+        </div>
+        <button
+          id="edit-openai-409-compat"
+          type="button"
+          role="switch"
+          :aria-checked="encryptedContent409Compat"
+          aria-describedby="edit-openai-409-help"
+          data-testid="edit-openai-409-compat"
+          class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:ring-2 focus-visible:ring-primary-500"
+          :class="encryptedContent409Compat ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'"
+          @click="encryptedContent409Compat = !encryptedContent409Compat"
+        >
+          <span class="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform"
+            :class="encryptedContent409Compat ? 'translate-x-5' : 'translate-x-0'" />
+        </button>
+      </div>
+
       <!-- OpenAI 自动透传开关（OAuth/API Key） -->
       <div
         v-if="editingAccount?.platform === 'openai' && (editingAccount?.type === 'oauth' || editingAccount?.type === 'setup-token' || editingAccount?.type === 'apikey')"
@@ -5030,6 +5056,7 @@ const openAIRequestTimezone = ref('Asia/Singapore')
 const extraImageModels = ref('')
 const extraImageModelPrefixes = ref('')
 const openaiPassthroughEnabled = ref(false)
+const encryptedContent409Compat = ref(false)
 const openaiPassthroughModelFilterEnabled = ref(false)
 // OpenAI Codex namespace 工具摊平兼容开关（仅 OAuth），缺省关闭即原样保留
 const openaiFlattenNamespacesEnabled = ref(false)
@@ -5669,6 +5696,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   extraImageModels.value = ''
   extraImageModelPrefixes.value = ''
   openaiPassthroughEnabled.value = false
+  encryptedContent409Compat.value = false
   openaiPassthroughModelFilterEnabled.value = false
   openaiFlattenNamespacesEnabled.value = false
   openAILongContextBillingEnabled.value = false
@@ -5734,6 +5762,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
     extraImageModels.value = readExtraImageModels(extra?.extra_image_models)
     extraImageModelPrefixes.value = readExtraImageModels(extra?.extra_image_model_prefixes)
     openaiPassthroughEnabled.value = extra?.openai_passthrough === true || extra?.openai_oauth_passthrough === true
+    encryptedContent409Compat.value = extra?.openai_encrypted_content_409_compat === true
     openaiPassthroughModelFilterEnabled.value = extra?.openai_passthrough_model_filter === true
     openaiFlattenNamespacesEnabled.value =
       newAccount.type === 'oauth' && extra?.openai_responses_flatten_namespaces === true
@@ -7575,6 +7604,11 @@ const handleSubmit = async () => {
     if (editingAccount.value.platform === 'openai' && (editingAccount.value.type === 'oauth' || editingAccount.value.type === 'setup-token' || editingAccount.value.type === 'apikey')) {
       const currentExtra = (editingAccount.value.extra as Record<string, unknown>) || {}
       const newExtra: Record<string, unknown> = { ...currentExtra }
+      if (encryptedContent409Compat.value) {
+        newExtra.openai_encrypted_content_409_compat = true
+      } else {
+        delete newExtra.openai_encrypted_content_409_compat
+      }
       if (editingAccount.value.type === 'oauth' && !isSparkShadow.value) newExtra.openai_siwc = siwcEnabled.value
       newExtra.openai_request_timezone = openAIRequestTimezone.value
       if (editingAccount.value.type === 'apikey') {
