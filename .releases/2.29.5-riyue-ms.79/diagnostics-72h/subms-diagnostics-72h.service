@@ -1,0 +1,19 @@
+[Unit]
+Description=Sub MS request tracing and timing retention (72 hours)
+After=docker.service
+ConditionPathExists=/run/docker.sock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/sub2api-maintenance/diagnostics-72h/retention.py apply
+TimeoutStartSec=27min
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+StateDirectory=subms-diagnostics-72h
+StateDirectoryMode=0700
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/subms-diagnostics-72h

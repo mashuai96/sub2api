@@ -1,0 +1,11 @@
+[Unit]
+Description=Enforce Sub MS 72-hour request diagnostics retention
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=2s
+Persistent=true
+Unit=subms-diagnostics-72h.service
+
+[Install]
+WantedBy=timers.target
