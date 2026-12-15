@@ -165,6 +165,9 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 	}
 	return func(resp *http.Response, err error) {
 		if resp != nil {
+			if resp.StatusCode == http.StatusConflict {
+				logACXToolConflict(r)
+			}
 			gateway := resp.Header.Get("X-Codex2API-Request-ID")
 			requesttiming.Correlate(r.Context(), resp.Header.Get("X-Request-ID"), gateway)
 			supported := len(resp.Header.Values("X-ACX-Progress-Version")) == 1 && resp.Header.Get("X-ACX-Progress-Version") == "1"

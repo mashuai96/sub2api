@@ -368,11 +368,18 @@ func (d *openAIAgentRecoveryDelivery) observeTools(body []byte, nested bool) {
 			continue
 		}
 		id := item.Get("call_id")
-		if id.Type != gjson.String || id.String() == "" || len(d.tools) >= 64 {
+		if id.Type != gjson.String || id.String() == "" {
 			d.toolInvalid = true
 			continue
 		}
 		key := r.toolKey(id.String())
+		// Count identities, not events: item.done and response.completed
+		// normally repeat a call reserved by item.added.
+		old, exists := d.tools[key]
+		if !exists && len(d.tools) >= 64 {
+			d.toolInvalid = true
+			continue
+		}
 		if seen[key] {
 			d.toolInvalid = true
 		}
@@ -380,7 +387,6 @@ func (d *openAIAgentRecoveryDelivery) observeTools(body []byte, nested bool) {
 		if terminal && d.toolFinal != nil {
 			d.toolFinal[key] = true
 		}
-		old, exists := d.tools[key]
 		if !exists {
 			if d.service.toolProofReserve(storeCtx, key, d.pending) != nil {
 				d.toolInvalid = true
@@ -521,8 +527,14 @@ func (s *OpenAIGatewayService) verifyOpenAIToolInputProofs(ctx context.Context, 
 			continue
 		}
 		fingerprint, ok := openAIToolFingerprint(item)
-		if !ok || r.userID <= 0 {
-			return openAIToolProvenanceRefusal(ctx, r, "invalid_call_or_principal")
+		if r.userID <= 0 {
+			return openAIToolProvenanceRefusal(ctx, r, "principal_missing")
+		}
+		if !ok {
+			if kind == "tool_search_call" {
+				return openAIToolProvenanceRefusal(ctx, r, "discovery_call_invalid")
+			}
+			return openAIToolProvenanceRefusal(ctx, r, "tool_call_invalid")
 		}
 		key := r.toolKey(item.Get("call_id").String())
 		raw, err := s.toolProofGet(ctx, key)
@@ -549,7 +561,16 @@ func (s *OpenAIGatewayService) verifyOpenAIToolInputProofs(ctx context.Context, 
 		if raw == "" {
 			return openAIToolProvenanceRefusal(ctx, r, "record_missing")
 		}
-		if len(raw) > OpenAIToolProvenanceMaxBytes || json.Unmarshal([]byte(raw), &proof) != nil {
+		switch raw {
+		case "conflict":
+			return openAIToolProvenanceRefusal(ctx, r, "record_conflicted")
+		case "failed":
+			return openAIToolProvenanceRefusal(ctx, r, "record_not_committed")
+		}
+		if len(raw) > OpenAIToolProvenanceMaxBytes {
+			return openAIToolProvenanceRefusal(ctx, r, "record_too_large")
+		}
+		if json.Unmarshal([]byte(raw), &proof) != nil {
 			return openAIToolProvenanceRefusal(ctx, r, "record_unusable")
 		}
 		if proof.Call != fingerprint {
@@ -622,8 +643,26 @@ func openAIDiscoveryFingerprint(item gjson.Result, result bool) (string, bool) {
 		want = "tool_search_output"
 	}
 	if !item.IsObject() || item.Get("type").String() != want || item.Get("call_id").Type != gjson.String || strings.TrimSpace(item.Get("call_id").String()) == "" ||
-		(item.Get("status").Exists() && item.Get("status").String() != "completed") || openAIWSHasOpaqueField(item, 0) {
+		(item.Get("status").Exists() && item.Get("status").String() != "completed") || openAIWSHasOpaqueField(item, 0) ||
+		!openAIEncryptedJSONUnambiguous([]byte(item.Raw)) {
 		return "", false
+	}
+	// Some Responses adapters emit discovery arguments as JSON text, and
+	// client replay may unwrap them. Only compare unambiguous object payloads.
+	// Do not alter the wire, mint a receipt, or decode a second string layer.
+	var wrapped map[string]any
+	if !result {
+		args := item.Get("arguments")
+		if args.Type == gjson.String {
+			raw := []byte(args.Str)
+			if len(raw) > 64<<10 || !openAIEncryptedJSONUnambiguous(raw) ||
+				!gjson.ParseBytes(raw).IsObject() || openAIWSHasOpaqueField(gjson.ParseBytes(raw), 0) ||
+				decodeOpenAIJSONUseNumber(raw, &wrapped) != nil || wrapped == nil {
+				return "", false
+			}
+		} else if !args.IsObject() {
+			return "", false
+		}
 	}
 	valid := true
 	item.ForEach(func(key, value gjson.Result) bool {
@@ -633,7 +672,7 @@ func openAIDiscoveryFingerprint(item gjson.Result, result bool) (string, bool) {
 		case "execution":
 			valid = value.Type == gjson.String && (value.String() == "client" || value.String() == "server")
 		case "arguments":
-			valid = !result && value.IsObject()
+			valid = !result && (value.IsObject() || wrapped != nil)
 		case "tools":
 			valid = result && value.IsArray()
 		case "output":
@@ -643,7 +682,7 @@ func openAIDiscoveryFingerprint(item gjson.Result, result bool) (string, bool) {
 		}
 		return valid
 	})
-	if !valid || (!result && !item.Get("arguments").IsObject()) || (result && !item.Get("tools").IsArray() && !item.Get("output").Exists()) {
+	if !valid || (result && !item.Get("tools").IsArray() && !item.Get("output").Exists()) {
 		return "", false
 	}
 	var fields map[string]any
@@ -652,6 +691,9 @@ func openAIDiscoveryFingerprint(item gjson.Result, result bool) (string, bool) {
 	}
 	delete(fields, "id")
 	delete(fields, "status")
+	if wrapped != nil {
+		fields["arguments"] = wrapped
+	}
 	return openAIToolHash(fields), true
 }
 

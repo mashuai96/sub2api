@@ -844,6 +844,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	finishPhase()
 	finishPhase = requesttiming.Observe(c.Request.Context(), "handler_normalize")
 	ingressBodyChanged := false
+	if !legacyCompact && !nativeV2 && openAICompatibleRequestPlatform(c.Request.Context(), apiKey) == service.PlatformOpenAI {
+		echoCtx, normalized := service.NormalizeOpenAIToolEcho(c.Request.Context(), body)
+		c.Request = c.Request.WithContext(echoCtx)
+		body = normalized
+	}
 	if cappedBody, changed, err := applyOpenAIReasoningEffortPolicyForRequestWithFields(
 		c, apiKey, body, reqModel,
 		ingressFields.ReasoningEffort, ingressFields.ReasoningEffortTop, ingressFields.OutputConfigEffort,

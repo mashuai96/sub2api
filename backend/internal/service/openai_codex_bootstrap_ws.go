@@ -23,6 +23,7 @@ func NormalizeOpenAIWSBootstrapContext(body []byte) ([]byte, *OpenAIWSClientClos
 	if kind != "" && kind != "response.create" {
 		return body, nil
 	}
+	body, _ = inspectToolEcho(body, true)
 	normalized, _ := NormalizeCodexBootstrapContext(body)
 	if ValidateFunctionCallOutputContextBytes(normalized).HasFunctionCallOutputMissingCallID {
 		return normalized, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation,

@@ -398,8 +398,17 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 			if !found {
 				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_missing")
 			}
-			if !valid || observed.conflicted || observed.fingerprint != fingerprint || observed.accountID != account.ID || observed.config != openAIAgentRecoveryConfig(account, r.request.model) {
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_mismatch")
+			switch {
+			case !valid:
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_call_invalid")
+			case observed.conflicted:
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_conflicted")
+			case observed.fingerprint != fingerprint:
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_call_changed")
+			case observed.accountID != account.ID:
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_account_changed")
+			case observed.config != openAIAgentRecoveryConfig(account, r.request.model):
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_config_changed")
 			}
 		}
 		handoff := &openAIWSDiscoveryHandoff{scope: *r.request, input: cachedOpenAIInputDigest(ctx, proof.history), controls: openAI409ControlsDigest(proof.history), proofs: make(map[string]openAIToolProofSnapshot)}
