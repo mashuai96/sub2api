@@ -963,11 +963,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	}
 	service.SetOpenAIHTTPResponseOwner(c, subject.UserID, apiKey.ID)
 	if openAICompatibleRequestPlatform(c.Request.Context(), apiKey) == service.PlatformOpenAI {
-		if reqStream {
-			c.Request = c.Request.WithContext(h.gatewayService.WithACXProgress(c.Request.Context(), c.Request.Header, apiKey, reqModel))
-		} else {
-			c.Request = c.Request.WithContext(h.gatewayService.WithACXConflictIdentity(c.Request.Context(), c.Request.Header, apiKey, reqModel))
-		}
+		c.Request = c.Request.WithContext(h.gatewayService.WithACXHistoryIdentity(c.Request.Context(), c.Request.Header, apiKey, reqModel, body, reqStream))
 		shadowCtx, restored := h.gatewayService.RestoreOpenAIReadableShadow(c.Request.Context(), c, body, h.gatewayService.GenerateSessionHash(c, sessionHashBody))
 		c.Request = c.Request.WithContext(shadowCtx)
 		body = restored

@@ -42,9 +42,9 @@ func acxClarificationKind(f *UpstreamFailoverError, e gjson.Result) string {
 func clarificationText(kind string) string {
 	switch kind {
 	case "task":
-		return "【会话提示】部分历史上下文已失效。请在这里补充当前要完成的任务和必要约束，即可继续。本次未执行、未计费。"
+		return "请在这里用一句话告诉我接下来要做什么，并带上必须保留的要求。无需重发整段对话。本次未执行、未计费。"
 	case "tool":
-		return "【会话提示】无法确认上一步工具的执行结果。请在这里补充已确认的结果和下一步目标，不要重复执行已完成的操作。本次未执行、未计费。"
+		return "请在这里补充上一步已确认的工具结果和下一步目标。不要重复执行已完成的操作。本次未执行、未计费。"
 	}
 	return ""
 }

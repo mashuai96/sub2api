@@ -142,7 +142,7 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 		return noop
 	}
 	scope, _ := r.Context().Value(acxScopeKey{}).(acxScope)
-	if scope.principal != "" && s.trustedACXAccount(account) && account.ProxyID == nil && !account.OpenAIRequestProxyEnabled() {
+	if scope.principal != "" && s.acxRecoveryRequest(account, r) && account.ProxyID == nil && !account.OpenAIRequestProxyEnabled() {
 		r.Header.Set("X-ACX-History-Scope", keyedACX(secret, "history/v1:"+scope.principal))
 	}
 	origin := r.URL.Scheme + "://" + r.URL.Host
