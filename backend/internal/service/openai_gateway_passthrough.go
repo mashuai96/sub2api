@@ -416,7 +416,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			return nil, admissionErr
 		}
 		account = latest
-		if compat409 != nil && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
+		if !s.trustedACXAccount(account) && compat409 != nil && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
 			body = compat409.filter(s, ctx, body)
 		}
 		token, _, err := s.GetAccessToken(ctx, account)
@@ -438,6 +438,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		if err := s.applyOpenAICodexTicket(ctx, account, actualModel, upstreamReq.Header); err != nil {
 			return nil, err
 		}
+		upstreamReq, conflict := withACXConflictAttempt(upstreamReq)
 		upstreamStart := time.Now()
 		attempts409++
 		resp, err = func() (*http.Response, error) {
@@ -445,6 +446,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			defer stop()
 			return s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		}()
+		if conflict.stop != nil {
+			return nil, conflict.stop
+		}
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		if err != nil {
 			if account.IsCopilotSDKEnabled() {
@@ -477,6 +481,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				}
 			}
 			if failure := s.acxFinalFailure(c, account, resp, probeBody, errorBodyComplete); failure != nil {
+				s.acxCaps.noteConflict(conflict.key, resp, failure)
 				return nil, failure
 			}
 			if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, probeBody); classifiedFailureStopsCompatibility(failure, errorBodyComplete) {

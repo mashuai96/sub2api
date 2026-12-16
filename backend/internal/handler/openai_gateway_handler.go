@@ -965,6 +965,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if openAICompatibleRequestPlatform(c.Request.Context(), apiKey) == service.PlatformOpenAI {
 		if reqStream {
 			c.Request = c.Request.WithContext(h.gatewayService.WithACXProgress(c.Request.Context(), c.Request.Header, apiKey, reqModel))
+		} else {
+			c.Request = c.Request.WithContext(h.gatewayService.WithACXConflictIdentity(c.Request.Context(), c.Request.Header, apiKey, reqModel))
 		}
 		shadowCtx, restored := h.gatewayService.RestoreOpenAIReadableShadow(c.Request.Context(), c, body, h.gatewayService.GenerateSessionHash(c, sessionHashBody))
 		c.Request = c.Request.WithContext(shadowCtx)
@@ -2565,7 +2567,9 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 			} else if status >= 400 && status < 500 {
 				errType = "invalid_request_error"
 			}
-			service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+			if failoverErr.Reason != service.ACXDuplicateConflict {
+				service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+			}
 			if streamStarted || c.Writer.Written() {
 				streamStarted = true
 				service.MarkOpsStreamFailure(c, errType, code, message, status)
@@ -4951,7 +4955,9 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		} else if status >= 400 && status < 500 {
 			errType = "invalid_request_error"
 		}
-		service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+		if failoverErr.Reason != service.ACXDuplicateConflict {
+			service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+		}
 		h.handleStreamingAwareErrorWithCode(c, status, errType, code, message, streamStarted, false)
 		return
 	}

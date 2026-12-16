@@ -1599,7 +1599,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return nil, admissionErr
 		}
 		account = latest
-		if compat409 != nil && !compat409.retried && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
+		if !s.trustedACXAccount(account) && compat409 != nil && !compat409.retried && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
 			if filtered := compat409.filter(s, ctx, body); len(filtered) != len(body) || !bytes.Equal(filtered, body) {
 				body, requestView, reqBody = filtered, newOpenAIRequestView(filtered), nil
 				rejectedFieldRetryState.remember(body)
@@ -1647,6 +1647,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			return nil, ticketErr
 		}
+		upstreamReq, conflict := withACXConflictAttempt(upstreamReq)
 		completeAgentRecovery, recoveryErr := s.prepareOpenAIAgentRecoveryAttempt(ctx, account, upstreamReq)
 		if recoveryErr != nil {
 			if headerGuard != nil {
@@ -1667,6 +1668,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			nativeHTTPAttempts++
 			return s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		}()
+		if conflict.stop != nil {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, conflict.stop
+		}
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		var phaseTimeout *openAIHTTPPhaseTimeout
 		if errors.As(err, &phaseTimeout) {
@@ -1755,6 +1762,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				}
 			}
 			if failure := s.acxFinalFailure(c, account, resp, respBody, errorBodyComplete); failure != nil {
+				s.acxCaps.noteConflict(conflict.key, resp, failure)
 				return nil, failure
 			}
 			if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, respBody); classifiedFailureStopsCompatibility(failure, errorBodyComplete) {

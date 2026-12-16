@@ -17,20 +17,33 @@ import (
 // attached. Only collapse a transparent echo, never a differing second result.
 // No successful normalization creates a grant to use another response or tool.
 type toolEchoShape struct {
-	Duplicates int  `json:"duplicates"`
-	Adjacent   int  `json:"adjacent"`
-	Equivalent int  `json:"equivalent"`
-	Different  int  `json:"different_text"`
-	First      int  `json:"first_index"`
-	Second     int  `json:"second_index"`
-	Removed    int  `json:"removed"`
-	Unverified bool `json:"unverified"`
+	Duplicates             int  `json:"duplicates"`
+	Adjacent               int  `json:"adjacent"`
+	Equivalent             int  `json:"equivalent"`
+	Different              int  `json:"different_text"`
+	NotificationCandidates int  `json:"notification_candidates"`
+	Unresolved             int  `json:"unresolved"`
+	First                  int  `json:"first_index"`
+	Second                 int  `json:"second_index"`
+	Removed                int  `json:"removed"`
+	Unverified             bool `json:"unverified"`
 }
 
 type toolEchoContextKey struct{}
 
 func toolEchoReceipt(item gjson.Result, name string) (string, bool) {
-	if item.Get("type").Str != "custom_tool_call_output" || item.Get("output").Type != gjson.String {
+	if item.Get("type").Str != "custom_tool_call_output" {
+		return "", false
+	}
+	out := item.Get("output")
+	if out.IsArray() && len(out.Array()) == 1 {
+		part := out.Get("0")
+		if !part.IsObject() || len(part.Map()) != 2 || part.Get("type").Str != "input_text" {
+			return "", false
+		}
+		out = part.Get("text")
+	}
+	if out.Type != gjson.String || strings.TrimSpace(out.Str) == "" {
 		return "", false
 	}
 	ok := true
@@ -46,7 +59,7 @@ func toolEchoReceipt(item gjson.Result, name string) (string, bool) {
 		}
 		return ok
 	})
-	return item.Get("output").Raw, ok
+	return out.Raw, ok
 }
 
 func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
@@ -111,6 +124,14 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 			if left != "" && right != "" && left != right {
 				d.Different++
 			}
+			// A delivery-shaped notification is diagnostic only. ACX verifies
+			// the delivered call and exact ordered values; never infer a winner.
+			if !r.ambiguous && lok && rok && name.Str == "exec" && !r.first.Get("name").Exists() &&
+				item.Get("name").Str == "exec" && strings.HasPrefix(gjson.Parse(left).Str, "Script ") &&
+				strings.Contains(gjson.Parse(left).Str, "\nOutput:\n") && !strings.HasPrefix(gjson.Parse(right).Str, "Script ") {
+				d.NotificationCandidates++
+				return true
+			}
 			if r.count != 2 || r.index+1 != index || r.ambiguous || !lok || !rok || left != right ||
 				name.Type != gjson.String || strings.TrimSpace(name.Str) == "" ||
 				r.call.Get("input").Type != gjson.String || openAIWSHasOpaqueField(r.call, 0) {
@@ -126,6 +147,7 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 		}
 		return true
 	})
+	d.Unresolved = d.Duplicates - d.Equivalent - d.NotificationCandidates
 	if !repair || d.Unverified || d.Duplicates == 0 || d.Duplicates != len(remove) || openAI409HasProviderState(body) {
 		return body, d
 	}

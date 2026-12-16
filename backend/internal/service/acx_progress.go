@@ -84,8 +84,9 @@ func acxHeadValid(id string) bool {
 }
 
 type acxCapabilityCache struct {
-	mu      sync.Mutex
-	entries map[string]time.Time
+	mu        sync.Mutex
+	entries   map[string]time.Time
+	conflicts map[string]time.Time
 }
 
 func (a *acxCapabilityCache) supports(k string) bool {

@@ -148,6 +148,7 @@ func (r *openAI409Compat) filter(s *OpenAIGatewayService, ctx context.Context, b
 
 func (r *openAI409Compat) recover(s *OpenAIGatewayService, ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rejection, body []byte, complete bool) ([]byte, bool) {
 	if r == nil || r.retried || !complete || resp == nil || account == nil || account.ID != r.accountID || account.Extra[openAI409CompatExtra] != true ||
+		s.acxRecoveryRequest(account, resp.Request) ||
 		(resp.ContentLength > 0 && resp.ContentLength != int64(len(rejection))) ||
 		c.GetBool(openAIHTTPEncryptedRetryUsed) || ctx.Err() != nil || c.Request.Context().Err() != nil ||
 		c.Writer == nil || c.Writer.Written() || !matchesOpenAI409Ciphertext(resp.StatusCode, rejection) {

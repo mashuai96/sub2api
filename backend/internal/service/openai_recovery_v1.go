@@ -101,6 +101,16 @@ func incomingACXDeadline(headers http.Header, current time.Time) time.Time {
 	return current
 }
 
+func (s *OpenAIGatewayService) acxRecoveryRequest(a *Account, r *http.Request) bool {
+	if !s.trustedACXAccount(a) || !sameACXOrigin(r, s.cfg.Gateway.ACXRecoveryOrigins) ||
+		r.Method != http.MethodPost || !strings.HasSuffix(strings.TrimRight(r.URL.Path, "/"), "/responses") ||
+		len(r.Header.Values(acxRecoveryVersionHeader)) != 1 || r.Header.Get(acxRecoveryVersionHeader) != "1" {
+		return false
+	}
+	u, err := url.Parse(a.GetOpenAIBaseURL())
+	return err == nil && u.Scheme == r.URL.Scheme && strings.EqualFold(u.Host, r.URL.Host)
+}
+
 // Internal hop metadata never leaks to native provider endpoints. Caller input
 // and account header overrides cannot replace the request-local deadline.
 func applyOpenAIRecoveryHeaders(req *http.Request, account *Account, deadline time.Time, origins ...string) *http.Request {

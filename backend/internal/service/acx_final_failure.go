@@ -26,6 +26,13 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	}
 	legacy := strings.TrimSpace(v.Get("message").String())
 	switch {
+	case st == http.StatusBadRequest && code == "invalid_encrypted_content" &&
+		(v.Get("details.retryable").Type == gjson.False || v.Get("retryable").Type == gjson.False ||
+			s.acxRecoveryRequest(a, resp.Request) || acxRecoveryV1DeniesReplay(body)):
+		msg = "The upstream could not verify encrypted conversation history. Continue from the last confirmed result using readable context or start a new conversation. Do not repeat completed tool actions."
+	case st == http.StatusBadRequest && code == "upstream_400":
+		// A generic wrapper does not prove which input item, if any, failed.
+		msg = "Upstream rejected the request; contact the administrator with the request ID."
 	case st == 403 && (code == "model_not_allowed" || strings.HasPrefix(legacy, `Model "`) && strings.HasSuffix(legacy, `" is not allowed for this API key`)):
 		invalidateACXModel(a)
 		code = "model_not_allowed"

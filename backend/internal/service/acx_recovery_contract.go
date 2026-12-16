@@ -55,7 +55,7 @@ func (failure *UpstreamFailoverError) ACXRecoveryClientResponse() (int, string, 
 	}
 	code := ""
 	switch failure.Reason {
-	case "upstream_classified_response", upstreamReasonRejection:
+	case "upstream_classified_response", upstreamReasonRejection, ACXDuplicateConflict:
 		return failure.ClientStatusCode, failure.ClientErrorCode, failure.ClientMessage, true
 	case "acx_automatic_retry_exhausted":
 		return failure.ClientStatusCode, "upstream_retry_exhausted", failure.ClientMessage, true

@@ -176,6 +176,10 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 	}
 	finishProgress := s.prepareACXProgress(request, account)
 	guardsDone()
+	if stop := s.checkACXConflict(request, account); stop != nil {
+		finishProgress(nil, stop)
+		return nil, &openAIHTTPNotDispatchedError{cause: stop}
+	}
 	result, resultErr = s.doUpstreamWithProxyFallback(request.Context(), request, account, proxyURL)
 	finishProgress(result, resultErr)
 	return result, resultErr
