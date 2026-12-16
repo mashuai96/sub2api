@@ -45,6 +45,9 @@ type openAIToolAnchor struct {
 }
 
 type openAIToolProof struct {
+	// An eviction hint only, never consulted by the verifier. Keep first so
+	// Redis can identify it without fetching or decoding the full record.
+	CatalogCall     bool                        `json:"catalog_call,omitempty"`
 	Discovery       *openAIDiscoveryReceipt     `json:"discovery,omitempty"`
 	Version         int                         `json:"version"`
 	Call            string                      `json:"call"`
@@ -60,6 +63,7 @@ type openAIToolProof struct {
 type openAIToolObservation struct {
 	fingerprint string
 	complete    bool
+	catalog     bool
 }
 
 type openAIToolProofSnapshot struct {
@@ -401,7 +405,7 @@ func (d *openAIAgentRecoveryDelivery) observeTools(body []byte, nested bool) {
 			d.toolInvalid = true
 		}
 		if complete {
-			old = openAIToolObservation{fingerprint: fingerprint, complete: valid}
+			old = openAIToolObservation{fingerprint: fingerprint, complete: valid, catalog: kind == "tool_search_call"}
 		}
 		d.tools[key] = old
 	}
@@ -446,7 +450,7 @@ func (d *openAIAgentRecoveryDelivery) finishTools(ctx context.Context, completed
 		_, _ = d.service.compareAndSwapToolProof(ctx, key, snapshot.raw, string(raw))
 	}
 	for key, call := range d.tools {
-		proof := openAIToolProof{Version: 1, Call: call.fingerprint, Producer: encodeOpenAIAgentRecoveryBinding(d.binding), Delivery: openAIToolHash(d.pending), Anchors: anchors}
+		proof := openAIToolProof{Version: 1, CatalogCall: call.catalog, Call: call.fingerprint, Producer: encodeOpenAIAgentRecoveryBinding(d.binding), Delivery: openAIToolHash(d.pending), Anchors: anchors}
 		if shadow := d.request.shadowObservation; shadow != nil {
 			proof.ShadowPrincipal, proof.ShadowTask = shadow.principal, shadow.task
 			proof.ShadowDigest, proof.ShadowEpoch = openAIToolHash(shadow.raw), shadow.epoch
@@ -559,6 +563,14 @@ func (s *OpenAIGatewayService) verifyOpenAIToolInputProofs(ctx context.Context, 
 		}
 		var proof openAIToolProof
 		if raw == "" {
+			// Only the HTTP pre-selection caller can turn this particular miss
+			// into a local request for clarification. Never mint an invocation.
+			if discoveryOnly && kind == "tool_search_call" {
+				logger.FromContext(ctx).Warn("openai.tool_provenance_refused", zap.String("check", "record_missing"), zap.String("item", kind))
+				missing := openAIRecoveryDiagnosticError("owner_conflict", "tool_provenance_unknown", r)
+				missing.(*OpenAIAgentRecoveryError).diagnostic.discoveryMissing = true
+				return missing
+			}
 			return openAIToolProvenanceRefusal(ctx, r, "record_missing")
 		}
 		switch raw {

@@ -116,11 +116,12 @@ func inspectOpenAIWSCompletedToolInput(items []gjson.Result) (openAIRecoveryTool
 type openAIRecoveryShadowStateKey struct{}
 type openAIRecoveryShadowState struct{ lookup, epoch string }
 type openAIRecoveryDiagnostics struct {
-	subreason string
-	owners    openAIRecoveryOwnerCounts
-	tools     openAIRecoveryToolCounts
-	shadow    openAIRecoveryShadowState
-	controls  *OpsRecoveryControls
+	discoveryMissing bool
+	subreason        string
+	owners           openAIRecoveryOwnerCounts
+	tools            openAIRecoveryToolCounts
+	shadow           openAIRecoveryShadowState
+	controls         *OpsRecoveryControls
 }
 
 func openAIRecoveryDiagnosticError(reason, detail string, r *openAIAgentRecoveryRequest) error {

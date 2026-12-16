@@ -1174,6 +1174,10 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if requestPlatform == service.PlatformOpenAI {
 		next, clean, changed, rebuildErr := h.gatewayService.PrepareOpenAI409ReadableContinuation(c.Request.Context(), c, body, sessionHash, forwardModel)
 		if rebuildErr != nil {
+			if !streamStarted && !mustDiscardUnownedPointer && !legacyCompact && !nativeV2 &&
+				service.WriteMissingCatalogNotice(c, rebuildErr, reqModel, reqStream) {
+				return
+			}
 			h.handleOpenAIAgentRecoveryError(c, rebuildErr, streamStarted)
 			return
 		}
@@ -3747,6 +3751,16 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			if errors.Is(err, service.ErrOpenAIRPMUnavailable) {
 				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "OpenAI OAuth RPM protection is temporarily unavailable; retry later")
 				return
+			}
+			if requiredTransport == service.OpenAIUpstreamTransportResponsesWebsocketV2Ingress && requestPlatform == service.PlatformOpenAI &&
+				!initialDispatchStarted && selection == nil && switchCount == 0 && len(failedAccountIDs) == 0 && previousResponseID == "" && lastFailoverErr == nil && !imageIntent {
+				if next, ok := h.gatewayService.ACXBridgeFallback(ctx, apiKey, wsAttemptMessage, err); ok {
+					ctx = next
+					c.Request = c.Request.WithContext(next)
+					requiredTransport = service.OpenAIACXBridgeIngress
+					reqLog.Info("openai.websocket_acx_bridge_preselection")
+					continue
+				}
 			}
 			reqLog.Warn("openai.websocket_account_select_failed", zap.String("requested_model", reqModel), zap.String("required_transport", string(requiredTransport)),
 				zap.Error(openAICompatibleSelectionErrorForLog(err, requestPlatform)),

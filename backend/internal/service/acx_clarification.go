@@ -16,13 +16,19 @@ import (
 // Only acxFinalFailure calls this, after validating both the configured origin
 // and the final wire request. Never infer a local decision from error text.
 func acxClarificationKind(f *UpstreamFailoverError, e gjson.Result) string {
-	if f.StatusCode != 409 || f.ClientErrorCode != "continuation_context_unavailable" || f.Recovery == nil ||
+	if f.StatusCode != 409 || f.Recovery == nil ||
 		f.Recovery.Version != 1 || f.Recovery.Execution != "not_started" || f.Recovery.ReplaySafe ||
 		!f.RecoveryReplayDenied || e.Get("details.retryable").Type != gjson.False ||
 		e.Get("details.phase").Str != "pre_dispatch" || !openAIEncryptedJSONUnambiguous(f.ResponseBody) {
 		return ""
 	}
 	kind := e.Get("details.clarification_required").Str
+	if f.ClientErrorCode == "previous_response_not_found" && e.Get("details.reason").Str == "ambiguous_tool_history" && kind == "tool" {
+		return kind
+	}
+	if f.ClientErrorCode != "continuation_context_unavailable" {
+		return ""
+	}
 	switch e.Get("details.reason").Str {
 	case "continuation_nonportable_history", "continuation_nonportable_task_or_tool", "continuation_readable_task_missing",
 		"conflicting_context_tool_call", "continuation_incomplete_tool_context", "unknown_context_tool_call":
@@ -51,19 +57,34 @@ func WriteACXClarification(c *gin.Context, f *UpstreamFailoverError, model strin
 		f.Reason != ACXDuplicateConflict && f.Reason != "upstream_classified_response" {
 		return false
 	}
+	return writeHistoryNotice(c, f.HistoryClarification, model, stream, f.Reason == ACXDuplicateConflict)
+}
+
+// Only called at the initial HTTP preselection gate. A missing catalog is
+// neither proof of a completed tool nor permission to submit the turn.
+func WriteMissingCatalogNotice(c *gin.Context, err error, model string, stream bool) bool {
+	e, ok := err.(*OpenAIAgentRecoveryError)
+	if !ok || e == nil || e.Reason != "owner_conflict" || e.diagnostic == nil || !e.diagnostic.discoveryMissing ||
+		c == nil || c.Request == nil || c.Request.Method != http.MethodPost || c.Writer == nil || c.Writer.Written() || c.Request.Context().Err() != nil {
+		return false
+	}
+	return writeHistoryNotice(c, "tool", model, stream, false)
+}
+
+func writeHistoryNotice(c *gin.Context, kind, model string, stream, duplicate bool) bool {
 	switch c.Request.URL.Path {
 	case "/v1/responses", "/responses", "/openai/v1/responses":
 	default:
 		return false
 	}
-	text := clarificationText(f.HistoryClarification)
+	text := clarificationText(kind)
 	if text == "" {
 		return false
 	}
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Sub-Recovery", "clarification_required")
-	c.Set("acx_clarification_required", f.HistoryClarification)
-	logger.FromContext(c.Request.Context()).Warn("openai.clarification_required", zap.String("kind", f.HistoryClarification), zap.Bool("duplicate", f.Reason == ACXDuplicateConflict), zap.Bool("stream", stream))
+	c.Set("acx_clarification_required", kind)
+	logger.FromContext(c.Request.Context()).Warn("openai.clarification_required", zap.String("kind", kind), zap.Bool("duplicate", duplicate), zap.Bool("stream", stream))
 	doc, events := clarificationResponse(model, text)
 	if !stream {
 		c.JSON(http.StatusOK, doc)
