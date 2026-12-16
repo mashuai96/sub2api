@@ -269,6 +269,11 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 			)
 			return
 		}
+		if failoverErr.RecoveryReplayDenied || failoverErr.NextAccountAction == service.NextAccountStop {
+			reqLog.Warn("openai_alpha_search.replay_stopped", zap.Int("upstream_status", failoverErr.StatusCode))
+			h.handleFailoverExhausted(c, failoverErr, false)
+			return
+		}
 		if failoverErr.RetryableOnSameAccount {
 			retryLimit := account.GetPoolModeRetryCount()
 			if sameAccountRetryAllowed(failoverErr, sameAccountRetryCount[account.ID], retryLimit) {

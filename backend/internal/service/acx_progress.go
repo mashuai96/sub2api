@@ -84,9 +84,10 @@ func acxHeadValid(id string) bool {
 }
 
 type acxCapabilityCache struct {
-	mu        sync.Mutex
-	entries   map[string]time.Time
-	conflicts map[string]time.Time
+	mu             sync.Mutex
+	entries        map[string]time.Time
+	conflicts      map[string]time.Time
+	clarifications map[string]string
 }
 
 func (a *acxCapabilityCache) supports(k string) bool {
@@ -141,6 +142,9 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 		return noop
 	}
 	scope, _ := r.Context().Value(acxScopeKey{}).(acxScope)
+	if scope.principal != "" && s.trustedACXAccount(account) && account.ProxyID == nil && !account.OpenAIRequestProxyEnabled() {
+		r.Header.Set("X-ACX-History-Scope", keyedACX(secret, "history/v1:"+scope.principal))
+	}
 	origin := r.URL.Scheme + "://" + r.URL.Host
 	capkey := keyedACX(secret, origin+"\n"+account.GetBaseURL())
 	store, ok := s.cache.(ACXHeadCache)

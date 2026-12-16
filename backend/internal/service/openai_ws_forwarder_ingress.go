@@ -1757,6 +1757,28 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					writeClientMessage,
 				)
 			}
+			if bridgeErr == nil && result != nil && result.UpstreamTerminalEvent == "local.clarification_required" {
+				// Only the service notice was sent. Do not charge it or use it as upstream history.
+				if hooks != nil && hooks.AfterTurn != nil {
+					hooks.AfterTurn(turn, nil, nil)
+				}
+				next, readErr := readClientMessage(turn + 1)
+				if readErr != nil {
+					if isOpenAIWSClientReadDisconnect(readErr) {
+						return nil
+					}
+					return readErr
+				}
+				if err := preflightFollowupPayload(turn+1, next); err != nil {
+					return err
+				}
+				parsed, err := parseClientPayload(turn+1, next)
+				if err != nil {
+					return err
+				}
+				currentBridgePayload = parsed
+				continue
+			}
 			if bridgeErr != nil && isOpenAIWSSessionPreempted(ctx) {
 				return errOpenAIWSSessionPreempted
 			}

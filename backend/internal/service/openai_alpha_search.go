@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -96,7 +98,16 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 	resp, err := s.doOpenAIUpstream(req, proxyURL, account)
 	SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
-		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
+		transportErr := s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
+		if s.trustedACXAccount(account) && !alphaSearchProvenUnsent(err) {
+			var stop *UpstreamFailoverError
+			if errors.As(transportErr, &stop) {
+				stop.RecoveryReplayDenied = true
+				stop.RetryableOnSameAccount = false
+				stop.NextAccountAction = NextAccountStop
+			}
+		}
+		return nil, transportErr
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -128,6 +139,9 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 				ResponseHeaders: resp.Header,
 				Reason:          OpenAIAlphaSearchRejectedReason,
 			}
+		}
+		if failover && s.trustedACXAccount(account) && resp.StatusCode >= 500 {
+			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseHeaders: resp.Header.Clone(), ResponseBody: respBody, RecoveryReplayDenied: true, NextAccountAction: NextAccountStop, SuppressAccountHealth: true, RequestScopedTransient: true, Scope: GatewayFailureScopeRequest}
 		}
 		if failover {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
@@ -206,7 +220,16 @@ func (s *OpenAIGatewayService) forwardAlphaSearchViaResponsesWebSearch(
 	resp, err := s.doOpenAIUpstream(req, proxyURL, account)
 	SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
-		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
+		transportErr := s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
+		if s.trustedACXAccount(account) && !alphaSearchProvenUnsent(err) {
+			var stop *UpstreamFailoverError
+			if errors.As(transportErr, &stop) {
+				stop.RecoveryReplayDenied = true
+				stop.RetryableOnSameAccount = false
+				stop.NextAccountAction = NextAccountStop
+			}
+		}
+		return nil, transportErr
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -772,4 +795,11 @@ func (s *OpenAIGatewayService) openAIAlphaSearchURL(account *Account) (string, e
 	default:
 		return "", fmt.Errorf("unsupported OpenAI account type: %s", account.Type)
 	}
+}
+
+func alphaSearchProvenUnsent(err error) bool {
+	var local *openAIHTTPNotDispatchedError
+	var dial *net.OpError
+	var unknown *openAIHTTPExecutionUnknown
+	return !errors.As(err, &unknown) && (errors.As(err, &local) || errors.As(err, &dial) && dial.Op == "dial")
 }

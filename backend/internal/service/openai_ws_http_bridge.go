@@ -873,9 +873,25 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			break
 		}
 
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
+		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
 		_ = resp.Body.Close()
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
+		if resp.StatusCode == 409 && !statefulSession && !strictSession && ctx.Err() == nil && readErr == nil && len(respBody) < openAIWSHTTPBridgeErrorBodyLimitBytes && (resp.ContentLength <= 0 || int64(len(respBody)) == resp.ContentLength) {
+			if failure := s.acxFinalFailure(c, account, resp, respBody, true); failure != nil && failure.HistoryClarification != "" {
+				_, events := clarificationResponse(originalModel, clarificationText(failure.HistoryClarification))
+				for _, event := range events {
+					b, e := json.Marshal(event)
+					if e != nil {
+						return nil, e
+					}
+					if e = writeClientMessage(b); e != nil {
+						return nil, e
+					}
+				}
+				logOpenAIWSModeInfo("clarification_required kind=%s turn=%d", failure.HistoryClarification, turn)
+				return &OpenAIForwardResult{UpstreamTerminalEvent: "local.clarification_required"}, nil
+			}
+		}
 		if resp.StatusCode == http.StatusBadRequest &&
 			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent {
 			s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(

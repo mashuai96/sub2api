@@ -62,6 +62,9 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	}
 	f := &UpstreamFailoverError{StatusCode: st, ResponseHeaders: resp.Header.Clone(), ResponseBody: body, ClientStatusCode: st, ClientErrorCode: code, ClientMessage: msg, NextAccountAction: NextAccountStop, Scope: GatewayFailureScopeRequest, RequestScopedTransient: true, SuppressAccountHealth: true, Reason: "upstream_classified_response", RecoveryReplayDenied: true}
 	applyACXRecoveryV1(f, body)
+	if s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled() {
+		f.HistoryClarification = acxClarificationKind(f, v)
+	}
 	if st == 429 || st == 503 {
 		applyACXRetryHint(f, v)
 	} else {

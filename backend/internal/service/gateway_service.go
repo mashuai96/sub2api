@@ -834,6 +834,7 @@ type GatewayFailureReason string
 // source-compatible and preserves their legacy retry-next-account behavior.
 type UpstreamFailoverError struct {
 	RecoveryReplayDenied             bool
+	HistoryClarification             string // authenticated ACX pre-dispatch decision, never provider output
 	Recovery                         *ACXRecoveryEvidence
 	openaiWSExplicitAccountRejection bool
 	// QuotaRejectedBeforeExecution is set after any provisional tool receipts are restored.

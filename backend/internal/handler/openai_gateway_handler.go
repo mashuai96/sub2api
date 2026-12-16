@@ -1619,6 +1619,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				var failoverErr *service.UpstreamFailoverError
 				if errors.As(err, &failoverErr) {
 					service.ConstrainOpenAIRecovery(c, failoverErr)
+					if result == nil && !streamStarted && !c.Writer.Written() && service.WriteACXClarification(c, failoverErr, reqModel, reqStream) {
+						return
+					}
 					if failoverErr.Reason == service.OpenAIWSSSEQuotaRejectedReason {
 						submitResponsesUsage(result)
 					}

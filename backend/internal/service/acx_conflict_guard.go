@@ -80,7 +80,7 @@ func (s *OpenAIGatewayService) acxConflictKey(ctx context.Context, req *http.Req
 	if gjson.GetBytes(body, "previous_response_id").Exists() || gjson.GetBytes(body, "conversation").Exists() {
 		return ""
 	}
-	data, _ := json.Marshal([]any{"acx-conflict/v1", a.ID, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), sha256.Sum256(body)})
+	data, _ := json.Marshal([]any{"acx-conflict/v1", a.ID, a.UpdatedAt.UnixNano(), a.Status, a.Schedulable, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), sha256.Sum256(body)})
 	return keyedACX(scope.principal, string(data))
 }
 
@@ -100,16 +100,25 @@ func (a *acxCapabilityCache) noteConflict(key string, resp *http.Response, failu
 		reason = d.Get("reason").Str
 	}
 	switch reason {
+	case "continuation_nonportable_history", "continuation_readable_task_missing":
+		if failure.HistoryClarification == "" {
+			return
+		}
 	case "conflicting_context_tool_call", "continuation_nonportable_task_or_tool", "continuation_incomplete_tool_context":
 	default:
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.conflicts == nil || len(a.conflicts) >= 2048 {
+	if a.conflicts == nil || len(a.conflicts) >= 4096 {
 		a.conflicts = make(map[string]time.Time)
+		a.clarifications = make(map[string]string)
 	}
-	a.conflicts[key] = time.Now().Add(3 * time.Second)
+	if a.clarifications == nil {
+		a.clarifications = make(map[string]string)
+	}
+	a.clarifications[key] = failure.HistoryClarification
+	a.conflicts[key] = time.Now().Add(30 * time.Second)
 }
 
 func (a *acxCapabilityCache) recentConflict(key string) *UpstreamFailoverError {
@@ -120,10 +129,11 @@ func (a *acxCapabilityCache) recentConflict(key string) *UpstreamFailoverError {
 	defer a.mu.Unlock()
 	if !time.Now().Before(a.conflicts[key]) {
 		delete(a.conflicts, key)
+		delete(a.clarifications, key)
 		return nil
 	}
 	return &UpstreamFailoverError{
-		StatusCode: 409, ClientStatusCode: 409, ClientErrorCode: "continuation_context_unavailable",
+		HistoryClarification: a.clarifications[key], StatusCode: 409, ClientStatusCode: 409, ClientErrorCode: "continuation_context_unavailable",
 		ClientMessage: "This exact history was just rejected. Provide the confirmed tool result or continue from the last verified progress. Do not repeat completed actions.",
 		Scope:         GatewayFailureScopeRequest, NextAccountAction: NextAccountStop, SuppressAccountHealth: true,
 		RequestScopedTransient: true, RecoveryReplayDenied: true, Reason: ACXDuplicateConflict,
