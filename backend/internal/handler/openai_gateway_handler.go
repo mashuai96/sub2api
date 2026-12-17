@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -797,7 +798,13 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	}
 
 	// Scope legacy text compatibility to the complete original HTTP request.
-	if mayContainCodexLegacyContext(body) {
+	largeIngress := len(body) >= 64<<10
+	var originalHash [32]byte
+	if largeIngress {
+		originalHash = sha256.Sum256(body)
+	}
+	legacyCandidate := mayContainCodexLegacyContext(body)
+	if legacyCandidate {
 		c.Request = c.Request.WithContext(apicompat.WithCodexLegacyContextSource(c.Request.Context(), body))
 	}
 	service.PreserveOpenAIWSHandshakeClientSource(c, body)
@@ -843,7 +850,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	}
 	finishPhase()
 	finishPhase = requesttiming.Observe(c.Request.Context(), "handler_normalize")
-	ingressBodyChanged := false
+	// Reuse only content-identical results. Even in-place edits by an
+	// intermediate adapter invalidate the original request's negative gate.
+	var fieldsHash [32]byte
+	if largeIngress {
+		fieldsHash = sha256.Sum256(body)
+	}
 	if !legacyCompact && !nativeV2 && openAICompatibleRequestPlatform(c.Request.Context(), apiKey) == service.PlatformOpenAI {
 		echoCtx, normalized := service.NormalizeOpenAIToolEcho(c.Request.Context(), body)
 		c.Request = c.Request.WithContext(echoCtx)
@@ -859,8 +871,10 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		body = cappedBody
 	}
 	// Keep original ingress evidence and session identity before browser projection.
-	if normalized, changed := normalizeCodexBrowserTabsOnly(body); changed {
-		body = normalized
+	if !largeIngress || legacyCandidate || sha256.Sum256(body) != originalHash {
+		if normalized, changed := normalizeCodexBrowserTabsOnly(body); changed {
+			body = normalized
+		}
 	}
 	if next, err := h.gatewayService.BindOpenAIMediaFiles(c.Request.Context(), apiKey.UserID, body); err != nil {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Referenced media file unavailable")
@@ -872,7 +886,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	// File binding may rewrite the input while preserving the routing model.
-	ingressBodyChanged = true
 	if legacyCompact {
 		if normalizedBody, changed := apicompat.ApplyCodexLegacyContext(c.Request.Context(), body); changed {
 			body = normalizedBody
@@ -885,25 +898,27 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			return
 		}
 	}
-	if normalizedBody, changed := normalizeCodexMixedBootstrap(body); changed {
-		body = normalizedBody
-		reqLog.Info("openai.codex_mixed_bootstrap_normalized")
+	// One negative probe covers all three normalizers. On a possible
+	// match keep their ordered checks against each newly rewritten body.
+	if !largeIngress || service.MayContainCodexCallOutputCandidate(body, "automation_update", "create_thread", "send_message_to_thread") {
+		if normalizedBody, changed := normalizeCodexMixedBootstrap(body); changed {
+			body = normalizedBody
+			reqLog.Info("openai.codex_mixed_bootstrap_normalized")
+		}
+		if normalizedBody, changed := normalizeCodexAutomationBootstrap(body); changed {
+			body = normalizedBody
+			reqLog.Info("openai.codex_automation_bootstrap_normalized",
+				zap.String("normalization", "call_output_to_user_message"),
+			)
+		}
+		if normalizedBody, changed := normalizeCodexDelegationBootstrap(body); changed {
+			body = normalizedBody
+			reqLog.Info("openai.codex_delegation_bootstrap_normalized",
+				zap.String("normalization", "call_output_to_user_message"),
+			)
+		}
 	}
-	if normalizedBody, changed := normalizeCodexAutomationBootstrap(body); changed {
-		body = normalizedBody
-		ingressBodyChanged = true
-		reqLog.Info("openai.codex_automation_bootstrap_normalized",
-			zap.String("normalization", "call_output_to_user_message"),
-		)
-	}
-	if normalizedBody, changed := normalizeCodexDelegationBootstrap(body); changed {
-		body = normalizedBody
-		ingressBodyChanged = true
-		reqLog.Info("openai.codex_delegation_bootstrap_normalized",
-			zap.String("normalization", "call_output_to_user_message"),
-		)
-	}
-	if ingressBodyChanged {
+	if !largeIngress || sha256.Sum256(body) != fieldsHash {
 		ingressFields = parseOpenAIResponsesIngressFields(body)
 	}
 

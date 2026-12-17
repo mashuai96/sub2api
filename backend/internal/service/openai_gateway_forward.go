@@ -161,7 +161,8 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			s.attributeRegionalConnectionResult(ctx, c, account, result)
 		}
 	}()
-	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, gjson.GetBytes(body, "model").String())
+	admissionModel := gjson.GetBytes(body, "model").String()
+	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, admissionModel)
 	if admissionErr != nil {
 		return nil, admissionErr
 	}
@@ -171,7 +172,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		endpoint += "/compact"
 	}
 	ctx = WithObservationRequestEffort(ctx, body)
-	ctx, errorScope := withPriorityAttemptScope(ctx, gjson.GetBytes(body, "model").String(), endpoint)
+	ctx, errorScope := withPriorityAttemptScope(ctx, admissionModel, endpoint)
 	defer func() { errorScope.finish(result) }()
 	ctx = s.withOpenAIHTTPBudget(ctx, c, body)
 	var finishMeter func(*OpenAIForwardResult, error) error

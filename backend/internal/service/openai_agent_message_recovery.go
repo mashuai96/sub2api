@@ -134,7 +134,7 @@ func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Contex
 	}
 	// This view is local to the unchanged body in this call. Do not retain it
 	// in the recovery snapshot or reuse it after normalization/rebuilding.
-	input := gjson.GetBytes(body, "input")
+	input := parseRawJSONView(body).Get("input")
 	items := input.Array()
 	request.shadowReadableIntent = openAI409InputHasReadableIntent(body, input, items)
 	request.shadowObservation, _ = ctx.Value(openAIReadableShadowContextKey{}).(*openAIReadableShadowObservation)
@@ -160,10 +160,19 @@ func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Contex
 		request.inputDigest = cachedOpenAIInputDigest(ctx, body)
 		request.replaySource = append([]byte(nil), body...)
 	}
-	input.ForEach(func(_, item gjson.Result) bool {
-		request.toolResult = request.toolResult || isCodexToolCallOutputItemType(item.Get("type").String())
-		return !request.toolResult
-	})
+	if input.IsArray() {
+		for _, item := range items {
+			if isCodexToolCallOutputItemType(item.Get("type").String()) {
+				request.toolResult = true
+				break
+			}
+		}
+	} else {
+		input.ForEach(func(_, item gjson.Result) bool {
+			request.toolResult = isCodexToolCallOutputItemType(item.Get("type").String())
+			return !request.toolResult
+		})
+	}
 	for _, item := range request.items {
 		request.keys = append(request.keys, request.itemKey(item))
 	}
@@ -296,6 +305,9 @@ func openAIAgentRecoveryDigests(body []byte, path string) [][32]byte {
 	}
 	var items [][32]byte
 	visit := func(item gjson.Result) {
+		if !strings.Contains(item.Raw, "agent_message") && !strings.Contains(item.Raw, `\u`) {
+			return
+		}
 		fields := item.Map()
 		if fields["type"].String() != "agent_message" {
 			return

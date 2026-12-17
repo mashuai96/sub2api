@@ -71,7 +71,7 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 	if bytes.Count(body, []byte(`"custom_tool_call_output"`)) < 2 {
 		return body, d
 	}
-	input := gjson.GetBytes(body, "input")
+	input := parseRawJSONView(body).Get("input")
 	if !input.IsArray() {
 		return body, d
 	}

@@ -124,6 +124,9 @@ func cachedOpenAIInputDigest(ctx context.Context, body []byte) [32]byte {
 
 func cachedOpenAIItemDigests(ctx context.Context, body []byte) [][32]byte {
 	defer requesttiming.Observe(ctx, "history_item_digests")()
+	if !bytes.Contains(body, []byte("agent_message")) && !bytes.Contains(body, []byte(`\u`)) {
+		return nil
+	}
 	cache := openAIAnalysisFrom(ctx)
 	if cache == nil || len(body) < 64<<10 {
 		return openAIAgentRecoveryItemDigests(body)
