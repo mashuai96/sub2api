@@ -85,6 +85,7 @@ func acxHeadValid(id string) bool {
 }
 
 type acxCapabilityCache struct {
+	delivered      historyReceipts
 	mu             sync.Mutex
 	entries        map[string]time.Time
 	bodyLimits     map[string]acxBodyHint
@@ -204,8 +205,12 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 		return noop
 	}
 	scope, _ := r.Context().Value(acxScopeKey{}).(acxScope)
+	var finishDelivery func(*http.Response, error)
+	r.Header.Del(acxHistoryAck)
 	if scope.principal != "" && s.acxRecoveryRequest(account, r) && account.ProxyID == nil && !account.OpenAIRequestProxyEnabled() {
-		r.Header.Set("X-ACX-History-Scope", keyedACX(secret, "history/v1:"+scope.principal))
+		history := keyedACX(secret, "history/v1:"+scope.principal)
+		r.Header.Set("X-ACX-History-Scope", history)
+		finishDelivery = s.prepareHistoryReceipt(r, account, secret, history)
 	}
 	origin := r.URL.Scheme + "://" + r.URL.Host
 	capkey := keyedACX(secret, origin+"\n"+account.GetBaseURL())
@@ -235,6 +240,9 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 		}
 	}
 	return func(resp *http.Response, err error) {
+		if finishDelivery != nil {
+			finishDelivery(resp, err)
+		}
 		if resp != nil {
 			if direct && err == nil && (resp.StatusCode == 200 || resp.StatusCode == http.StatusRequestEntityTooLarge) && resp.Request != nil && s.acxRecoveryRequest(account, resp.Request) {
 				s.acxCaps.observeBodyLimit(capkey, resp.Header)

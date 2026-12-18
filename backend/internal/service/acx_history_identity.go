@@ -74,6 +74,15 @@ func (s *OpenAIGatewayService) WithACXHistoryIdentity(ctx context.Context, h htt
 	if (h.Get(openAISubagentHeader) != "" || meta.Get(openAISubagentHeader).Exists()) && branch == "" {
 		return ctx
 	}
+	// The ordinary OpenAI allowlist forwards underscore IDs only. Preserve
+	// the fact that an explicit hyphenated ID would otherwise be lost. Never
+	// derive affinity from the prompt, or override an existing cache owner.
+	if (h.Get("Session-Id") != "" || h.Get("Conversation-Id") != "") &&
+		h.Get("Session_id") == "" && h.Get("Conversation_id") == "" &&
+		!gjson.GetBytes(body, "prompt_cache_key").Exists() &&
+		!gjson.GetBytes(body, "previous_response_id").Exists() && !gjson.GetBytes(body, "conversation").Exists() {
+		ctx = context.WithValue(ctx, acxAliasIdentityKey{}, true)
+	}
 	if session != "" && (conversation == "" || conversation == session) && branch == thread {
 		if stream {
 			return s.WithACXProgress(ctx, h, key, model)
@@ -81,7 +90,7 @@ func (s *OpenAIGatewayService) WithACXHistoryIdentity(ctx context.Context, h htt
 		return s.WithACXConflictIdentity(ctx, h, key, model)
 	}
 	// Use a private copy for scope derivation only. Do not manufacture
-	// outgoing client headers, progress heads, or routing affinity.
+	// outgoing client session headers or progress heads.
 	scoped := h.Clone()
 	if session == "" {
 		scoped.Set("Session-Id", conversation)

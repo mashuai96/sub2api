@@ -224,5 +224,7 @@ func logACXToolConflict(req *http.Request) {
 		}
 	}
 	logger.FromContext(req.Context()).Warn("openai.acx_continuation_conflict",
-		zap.Any("ingress", ingress), zap.Any("egress", wire))
+		zap.Any("ingress", ingress), zap.Any("egress", wire),
+		zap.Bool("history_scoped", req.Header.Get("X-ACX-History-Scope") != ""),
+		zap.Bool("history_acknowledged", len(req.Header.Get(acxHistoryAck)) == 66))
 }

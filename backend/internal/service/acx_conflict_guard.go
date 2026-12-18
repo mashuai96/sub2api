@@ -80,7 +80,7 @@ func (s *OpenAIGatewayService) acxConflictKey(ctx context.Context, req *http.Req
 	if gjson.GetBytes(body, "previous_response_id").Exists() || gjson.GetBytes(body, "conversation").Exists() {
 		return ""
 	}
-	data, _ := json.Marshal([]any{"acx-conflict/v1", a.ID, a.UpdatedAt.UnixNano(), a.Status, a.Schedulable, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), sha256.Sum256(body)})
+	data, _ := json.Marshal([]any{"acx-conflict/v1", a.ID, a.UpdatedAt.UnixNano(), a.Status, a.Schedulable, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), req.Header.Values(acxHistoryAck), sha256.Sum256(body)})
 	return keyedACX(scope.principal, string(data))
 }
 
