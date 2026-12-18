@@ -1,9 +1,11 @@
 package service
 
 import (
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +28,14 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	}
 	legacy := strings.TrimSpace(v.Get("message").String())
 	switch {
+	case st == http.StatusRequestEntityTooLarge && code == "request_too_large" && s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled():
+		limit := v.Get("max_body_bytes")
+		length := v.Get("declared_content_length")
+		if len(resp.Header.Values(acxMaxBodyHeader)) != 1 || limit.Type != gjson.Number || limit.Int() <= 0 || limit.Raw != resp.Header.Get(acxMaxBodyHeader) || limit.Raw != strconv.FormatInt(limit.Int(), 10) ||
+			v.Get("size_stage").Str != "content_length" || length.Type != gjson.Number || length.Raw != strconv.FormatInt(resp.Request.ContentLength, 10) || resp.Request.ContentLength <= limit.Int() || resp.Request.Header.Get("Content-Encoding") != "" {
+			return nil
+		}
+		msg = fmt.Sprintf("请求体过大，上限 %d 字节。请至少减少 %d 字节的会话内容或附件后重试。", limit.Int(), resp.Request.ContentLength-limit.Int())
 	case st == http.StatusBadRequest && code == "invalid_encrypted_content" &&
 		(v.Get("details.retryable").Type == gjson.False || v.Get("retryable").Type == gjson.False ||
 			s.acxRecoveryRequest(a, resp.Request) || acxRecoveryV1DeniesReplay(body)):
@@ -64,6 +74,11 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	applyACXRecoveryV1(f, body)
 	if s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled() {
 		f.HistoryClarification = acxClarificationKind(f, v)
+		if st == http.StatusConflict && code == "continuation_context_unavailable" && f.Recovery != nil && f.Recovery.Version == 1 &&
+			f.Recovery.Execution == "not_started" && !f.Recovery.ReplaySafe && v.Get("details.retryable").Type == gjson.False &&
+			v.Get("details.owner_reason").Str == "owner_route_unavailable" && openAIEncryptedJSONUnambiguous(body) {
+			f.ClientMessage = "当前线路无法继续这段会话。请保留原会话，待线路恢复后再继续，无需重做已完成的操作。本次未执行。"
+		}
 	}
 	if st == 429 || st == 503 {
 		applyACXRetryHint(f, v)

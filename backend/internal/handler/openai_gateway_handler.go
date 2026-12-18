@@ -1071,6 +1071,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	routingStart := time.Now()
 
 	finishPhase()
+	service.MarkACXAdmissionStart(c, routingStart)
 	finishPhase = requesttiming.Observe(c.Request.Context(), "handler_user_admission")
 	userReleaseFunc, acquired := h.acquireResponsesUserSlot(c, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit, reqStream, &streamStarted, reqLog)
 	if !acquired {
@@ -1634,7 +1635,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				var failoverErr *service.UpstreamFailoverError
 				if errors.As(err, &failoverErr) {
 					service.ConstrainOpenAIRecovery(c, failoverErr)
-					if result == nil && !streamStarted && !c.Writer.Written() && service.WriteACXClarification(c, failoverErr, reqModel, reqStream) {
+					if result == nil && (!streamStarted || c.Writer.Written()) && service.WriteACXClarification(c, failoverErr, reqModel, reqStream) {
 						return
 					}
 					if failoverErr.Reason == service.OpenAIWSSSEQuotaRejectedReason {

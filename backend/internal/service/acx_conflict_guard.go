@@ -92,7 +92,9 @@ func (a *acxCapabilityCache) noteConflict(key string, resp *http.Response, failu
 		return
 	}
 	d := structuredUpstreamError(failure.ResponseBody).Get("details")
-	if d.Get("retryable").Type == gjson.True || (!failure.Recovery.AutomaticRetryExhausted && d.Get("retryable").Type != gjson.False) {
+	// Membership and route filters can change as soon as an operator finishes
+	// moving an account. Never let a history stop outlive the route denial.
+	if d.Get("owner_reason").Str == "owner_route_unavailable" || d.Get("retryable").Type == gjson.True || (!failure.Recovery.AutomaticRetryExhausted && d.Get("retryable").Type != gjson.False) {
 		return
 	}
 	reason := d.Get("message").Str
@@ -110,15 +112,27 @@ func (a *acxCapabilityCache) noteConflict(key string, resp *http.Response, failu
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.conflicts == nil || len(a.conflicts) >= 4096 {
+	if a.conflicts == nil {
 		a.conflicts = make(map[string]time.Time)
 		a.clarifications = make(map[string]string)
 	}
 	if a.clarifications == nil {
 		a.clarifications = make(map[string]string)
 	}
+	now := time.Now()
+	if len(a.conflicts) >= 4096 {
+		for k, until := range a.conflicts {
+			if !now.Before(until) {
+				delete(a.conflicts, k)
+				delete(a.clarifications, k)
+			}
+		}
+		if _, exists := a.conflicts[key]; !exists && len(a.conflicts) >= 4096 {
+			return
+		}
+	}
 	a.clarifications[key] = failure.HistoryClarification
-	a.conflicts[key] = time.Now().Add(30 * time.Second)
+	a.conflicts[key] = now.Add(30 * time.Second)
 }
 
 func (a *acxCapabilityCache) recentConflict(key string) *UpstreamFailoverError {

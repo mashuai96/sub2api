@@ -1430,7 +1430,15 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	entry.IsCountTokens = isCountTokensRequest(c)
 	entry.CreatedAt = time.Now()
 	entry.ErrorMessage = "Recovered upstream error"
-	if state, failed := requesttiming.DeliveryState(c.Request.Context()); failed {
+	notice := c.GetString(service.HistoryNoticeOutcomeKey)
+	if state, failed := requesttiming.DeliveryState(c.Request.Context()); notice == "clarification_required" {
+		entry.ErrorPhase, entry.ErrorSource, entry.ErrorOwner = "response", "gateway", "platform"
+		entry.ErrorType = "clarification_required"
+		entry.ErrorMessage = "Local clarification flushed to next hop: " + c.GetString("acx_clarification_required")
+	} else if failed || notice == "clarification_write_failed" {
+		if notice == "clarification_write_failed" {
+			state = notice
+		}
 		entry.ErrorMessage = "Delivery failed after HTTP headers: " + state
 		entry.ErrorPhase = "response"
 		entry.ErrorSource = "gateway"
@@ -1444,7 +1452,7 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	} else if lastStatus > 0 {
 		entry.ErrorMessage += " " + strconv.Itoa(lastStatus)
 	}
-	if entry.UpstreamErrorMessage != nil && strings.TrimSpace(*entry.UpstreamErrorMessage) != "" {
+	if notice == "" && entry.UpstreamErrorMessage != nil && strings.TrimSpace(*entry.UpstreamErrorMessage) != "" {
 		entry.ErrorMessage += ": " + strings.TrimSpace(*entry.UpstreamErrorMessage)
 	}
 	entry.ErrorMessage = truncateString(entry.ErrorMessage, 2048)

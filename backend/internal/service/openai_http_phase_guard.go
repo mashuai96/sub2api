@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,21 +18,35 @@ import (
 
 type openAIHTTPBudgetKey struct{}
 
+const acxAdmissionStartKey = "sub_acx_responses_admission_start"
+
+// Count user and route waits against v1 startup, never the lifetime of a
+// streaming response, and never another provider's request budget.
+func MarkACXAdmissionStart(c *gin.Context, started time.Time) {
+	if c == nil || started.IsZero() {
+		return
+	}
+	if _, ok := c.Get(acxAdmissionStartKey); !ok {
+		c.Set(acxAdmissionStartKey, started)
+	}
+}
+
 const openAIHTTPBudgetGinKey = "openai_http_phase_budget"
 
 // This state belongs to the inbound request, not to a selected account. All
 // Forward calls on the same Gin context therefore consume the same deadlines.
 type openAIHTTPBudget struct {
-	mu              sync.Mutex
-	started         time.Time
-	preOutputLimit  time.Duration
-	uploadDeadline  time.Time
-	startupDeadline time.Time
-	wireDeadline    time.Time // fixed first-dispatch deadline; residual hints only shorten the local guard
-	callerDeadline  time.Time
-	media           bool
-	progress        chan struct{}
-	progressOnce    sync.Once
+	mu                sync.Mutex
+	started           time.Time
+	preOutputLimit    time.Duration
+	uploadDeadline    time.Time
+	startupDeadline   time.Time
+	admissionDeadline time.Time
+	wireDeadline      time.Time // fixed first-dispatch deadline; residual hints only shorten the local guard
+	callerDeadline    time.Time
+	media             bool
+	progress          chan struct{}
+	progressOnce      sync.Once
 }
 
 func (s *OpenAIGatewayService) withOpenAIHTTPBudget(ctx context.Context, c *gin.Context, bodies ...[]byte) context.Context {
@@ -72,6 +87,9 @@ func (s *OpenAIGatewayService) withOpenAIHTTPBudget(ctx context.Context, c *gin.
 		if c != nil {
 			if c.Request != nil && !budget.media {
 				budget.startupDeadline = incomingACXDeadline(c.Request.Header, budget.startupDeadline)
+				if start := c.GetTime(acxAdmissionStartKey); !start.IsZero() && !start.After(budget.started) {
+					budget.admissionDeadline = start.Add(openAIStartupRecoveryLimit)
+				}
 			}
 			c.Set(openAIHTTPBudgetGinKey, budget)
 		}
@@ -216,6 +234,12 @@ func (s *OpenAIGatewayService) guardOpenAIHTTPRequest(req *http.Request, account
 		origins = s.cfg.Gateway.ACXRecoveryOrigins
 	}
 	req = applyOpenAIRecoveryHeaders(req, account, wireDeadline, origins...)
+	if limit := budget.admissionDeadline; !limit.IsZero() && limit.Before(wireDeadline) && s.acxRecoveryRequest(account, req) {
+		if limit.Before(startupDeadline) {
+			startupDeadline = limit
+		}
+		req.Header.Set(acxRecoveryDeadlineHeader, strconv.FormatInt(limit.UnixMilli(), 10))
+	}
 	if uploadLimit <= 0 {
 		uploadDeadline = time.Time{}
 	}

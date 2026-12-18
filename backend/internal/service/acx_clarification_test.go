@@ -15,6 +15,33 @@ import (
 	"time"
 )
 
+type brokenNoticeWriter struct {
+	gin.ResponseWriter
+	stage string
+}
+
+func (w brokenNoticeWriter) Write(p []byte) (int, error) {
+	if w.stage == "short" {
+		return len(p) - 1, nil
+	}
+	if w.stage == "write" {
+		return 0, io.ErrClosedPipe
+	}
+	return w.ResponseWriter.Write(p)
+}
+func (w brokenNoticeWriter) FlushError() error { return io.ErrClosedPipe }
+func TestJointNoticeDoesNotMaskDeliveryFailure(t *testing.T) {
+	for _, stream := range []bool{true, false} {
+		for _, stage := range []string{"short", "write", "flush"} {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+			c.Writer = brokenNoticeWriter{c.Writer, stage}
+			require.True(t, writeHistoryNotice(c, "tool", "model", stream, false))
+			require.Equal(t, "clarification_write_failed", c.GetString(HistoryNoticeOutcomeKey))
+		}
+	}
+}
+
 const clarification83 = `{"error":{"code":"continuation_context_unavailable","details":{"reason":"continuation_nonportable_history","phase":"pre_dispatch","retryable":false,"clarification_required":"task","recovery":{"version":1,"execution":"not_started","replay_safe":false,"automatic_retry_exhausted":false,"remaining_ms":40000}}}}`
 
 func TestOpenAI409Clarification83(t *testing.T) {
@@ -42,6 +69,7 @@ func TestOpenAI409Clarification83(t *testing.T) {
 		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
 		require.True(t, WriteACXClarification(c, again, "model", stream))
 		require.False(t, WriteACXClarification(c, again, "model", stream))
+		require.Equal(t, "clarification_required", c.GetString(HistoryNoticeOutcomeKey))
 		require.Equal(t, 200, w.Code)
 		require.Equal(t, "clarification_required", w.Header().Get("X-Sub-Recovery"))
 		require.NotContains(t, w.Body.String(), "continuation_nonportable")

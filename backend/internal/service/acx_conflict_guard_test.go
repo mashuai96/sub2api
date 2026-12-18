@@ -62,11 +62,41 @@ func TestOpenAI409JointGateway(t *testing.T) {
 	r.Host = "other.example"
 	require.Empty(t, s.acxConflictKey(ctx, r, account, body))
 	require.Empty(t, applyOpenAIRecoveryHeaders(r, account, time.Now(), s.cfg.Gateway.ACXRecoveryOrigins...).Header.Get(acxRecoveryVersionHeader))
+	for i := 0; i < 4095; i++ {
+		s.acxCaps.conflicts[fmt.Sprint(i)] = time.Now().Add(time.Minute)
+	}
+	s.acxCaps.noteConflict("overflow", resp, f)
+	require.NotNil(t, s.acxCaps.recentConflict(key))
+	require.Nil(t, s.acxCaps.recentConflict("overflow"))
+	s.acxCaps.conflicts["1"] = time.Now().Add(-time.Second)
+	s.acxCaps.noteConflict("other", resp, f)
+	require.NotNil(t, s.acxCaps.recentConflict("other"))
 	s.acxCaps.conflicts[key] = time.Now().Add(-time.Second)
 	require.Nil(t, s.acxCaps.recentConflict(key))
 }
 
 const jointStop = `{"error":{"code":"continuation_context_unavailable","details":{"message":"conflicting_context_tool_call","retryable":false,"recovery":{"version":1,"execution":"not_started","remaining_ms":3500,"automatic_retry_exhausted":true,"replay_safe":false}}}}`
+
+func TestJointRouteDenialIsNotAToolConflict(t *testing.T) {
+	s := &OpenAIGatewayService{cfg: &config.Config{}}
+	s.cfg.Gateway.ACXRecoveryOrigins = []string{"https://fixture.example"}
+	a := compat409Account(42, false)
+	r, err := http.NewRequest(http.MethodPost, "https://fixture.example/v1/responses", nil)
+	require.NoError(t, err)
+	r = applyOpenAIRecoveryHeaders(r, a, time.Now().Add(time.Minute), s.cfg.Gateway.ACXRecoveryOrigins...)
+	raw := strings.Replace(jointStop, `"retryable":false`, `"phase":"pre_dispatch","owner_reason":"owner_route_unavailable","reason":"conflicting_context_tool_call","clarification_required":"tool","retryable":false`, 1)
+	resp := compat409Response(409, raw)
+	resp.Request = r
+	f := s.acxFinalFailure(nil, a, resp, []byte(raw), true)
+	require.NotNil(t, f)
+	require.Empty(t, f.HistoryClarification)
+	require.Contains(t, f.ClientMessage, "线路")
+	require.True(t, f.RecoveryReplayDenied)
+	s.acxCaps.noteConflict("moved", resp, f)
+	require.Nil(t, s.acxCaps.recentConflict("moved"))
+	uncertain := strings.Replace(raw, "not_started", "possibly_started", 1)
+	require.NotContains(t, s.acxFinalFailure(nil, a, resp, []byte(uncertain), true).ClientMessage, "本次未执行")
+}
 
 func TestOpenAI409JointHTTP(t *testing.T) {
 	for _, pass := range []bool{false, true} {

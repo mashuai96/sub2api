@@ -34,6 +34,12 @@ func TestOpenAI409ToolEcho(t *testing.T) {
 	ws, closeErr := NormalizeOpenAIWSBootstrapContext([]byte(raw))
 	require.Nil(t, closeErr)
 	require.JSONEq(t, want, string(ws))
+	for _, n := range []int{2, 6} {
+		group := strings.Replace(raw, echo, strings.Repeat(echo+",", n-1)+echo, 1)
+		clean, diag := inspectToolEcho([]byte(group), true)
+		require.Equal(t, want, string(clean))
+		require.Equal(t, n, diag.Removed)
+	}
 	again, _ := inspectToolEcho(next, true)
 	require.Equal(t, next, again)
 	for label, input := range map[string]string{

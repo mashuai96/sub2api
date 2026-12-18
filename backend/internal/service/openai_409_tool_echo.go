@@ -22,6 +22,9 @@ type toolEchoShape struct {
 	Equivalent             int  `json:"equivalent"`
 	Different              int  `json:"different_text"`
 	NotificationCandidates int  `json:"notification_candidates"`
+	MetadataReceipts       int  `json:"metadata_receipts"`
+	MultipartReceipts      int  `json:"multipart_receipts"`
+	IncompleteReceipts     int  `json:"incomplete_receipts"`
 	Unresolved             int  `json:"unresolved"`
 	First                  int  `json:"first_index"`
 	Second                 int  `json:"second_index"`
@@ -76,9 +79,9 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 		return body, d
 	}
 	type record struct {
-		call, first  gjson.Result
-		index, count int
-		ambiguous    bool
+		call, first        gjson.Result
+		index, count, last int
+		ambiguous          bool
 	}
 	seen := make(map[string]*record)
 	var remove []int
@@ -106,18 +109,29 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 			}
 			r.call = item
 		case "custom_tool_call_output":
+			if item.Get("internal_chat_message_metadata_passthrough").Exists() {
+				d.MetadataReceipts++
+			}
+			if o := item.Get("output"); o.IsArray() && o.Get("#").Int() > 1 {
+				d.MultipartReceipts++
+			}
+			if s := item.Get("status"); s.Exists() && s.Str != "completed" {
+				d.IncompleteReceipts++
+			}
 			r.count++
 			if r.count == 1 {
-				r.first, r.index = item, index
+				r.first, r.index, r.last = item, index, index
 				return true
 			}
 			if d.Duplicates == 0 {
 				d.First, d.Second = r.index, index
 			}
 			d.Duplicates++
-			if r.index+1 == index {
+			if r.last+1 == index {
 				d.Adjacent++
 			}
+			adjacent := r.last+1 == index
+			r.last = index
 			name := r.call.Get("name")
 			left, lok := toolEchoReceipt(r.first, name.Str)
 			right, rok := toolEchoReceipt(item, name.Str)
@@ -132,7 +146,7 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 				d.NotificationCandidates++
 				return true
 			}
-			if r.count != 2 || r.index+1 != index || r.ambiguous || !lok || !rok || left != right ||
+			if !adjacent || r.ambiguous || !lok || !rok || left != right ||
 				name.Type != gjson.String || strings.TrimSpace(name.Str) == "" ||
 				r.call.Get("input").Type != gjson.String || openAIWSHasOpaqueField(r.call, 0) {
 				return true

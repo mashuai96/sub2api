@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -86,6 +87,7 @@ func acxHeadValid(id string) bool {
 type acxCapabilityCache struct {
 	mu             sync.Mutex
 	entries        map[string]time.Time
+	bodyLimits     map[string]acxBodyHint
 	conflicts      map[string]time.Time
 	clarifications map[string]string
 }
@@ -102,11 +104,71 @@ func (a *acxCapabilityCache) set(k string, ok bool) {
 		delete(a.entries, k)
 		return
 	}
-	if a.entries == nil || len(a.entries) >= 512 {
+	if a.entries == nil {
 		a.entries = make(map[string]time.Time)
+	}
+	if len(a.entries) >= 512 {
+		now := time.Now()
+		for key, until := range a.entries {
+			if !now.Before(until) {
+				delete(a.entries, key)
+			}
+		}
+		if _, known := a.entries[k]; !known && len(a.entries) >= 512 {
+			return
+		}
 	}
 	a.entries[k] = time.Now().Add(2 * time.Minute)
 }
+
+type acxBodyHint struct {
+	limit int64
+	until time.Time
+}
+
+const acxMaxBodyHeader = "X-Codex2API-Max-Request-Body-Bytes"
+
+// The hint is never a local rejection. During a slot switch the destination
+// may already accept larger bodies. Ordinary requests pay no extra round trip.
+func (a *acxCapabilityCache) observeBodyLimit(key string, headers http.Header) {
+	if len(headers.Values(acxMaxBodyHeader)) != 1 {
+		return
+	}
+	raw := headers.Get(acxMaxBodyHeader)
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 1<<20 || n > 1<<30 || strconv.FormatInt(n, 10) != raw {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	if a.bodyLimits == nil {
+		a.bodyLimits = map[string]acxBodyHint{}
+	}
+	if len(a.bodyLimits) >= 512 {
+		for k, v := range a.bodyLimits {
+			if !now.Before(v.until) {
+				delete(a.bodyLimits, k)
+			}
+		}
+		if _, known := a.bodyLimits[key]; !known && len(a.bodyLimits) >= 512 {
+			return
+		}
+	}
+	a.bodyLimits[key] = acxBodyHint{n, now.Add(2 * time.Minute)}
+}
+func (a *acxCapabilityCache) expectBodyAdmission(key string, r *http.Request) {
+	if r.ContentLength <= 1<<20 || r.Body == nil || r.Header.Get("Content-Encoding") != "" || len(r.Header.Values("Expect")) != 0 {
+		return
+	}
+	a.mu.Lock()
+	h := a.bodyLimits[key]
+	a.mu.Unlock()
+	if h.limit > 0 && r.ContentLength > h.limit && time.Now().Before(h.until) {
+		r.Header.Set("Expect", "100-continue")
+	}
+}
+
 func acxBodyProof(req *http.Request, key, scope, parent string) string {
 	if req.GetBody == nil || req.Header.Get("Content-Encoding") != "" || req.ContentLength <= 0 || req.ContentLength > 16<<20 {
 		return ""
@@ -147,6 +209,10 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 	}
 	origin := r.URL.Scheme + "://" + r.URL.Host
 	capkey := keyedACX(secret, origin+"\n"+account.GetBaseURL())
+	direct := s.acxRecoveryRequest(account, r) && account.ProxyID == nil && !account.OpenAIRequestProxyEnabled()
+	if direct {
+		s.acxCaps.expectBodyAdmission(capkey, r)
+	}
 	store, ok := s.cache.(ACXHeadCache)
 	var lease, head, ns string
 	if ok && scope.principal != "" && scope.collector != nil && s.acxCaps.supports(capkey) {
@@ -170,6 +236,9 @@ func (s *OpenAIGatewayService) prepareACXProgress(r *http.Request, account *Acco
 	}
 	return func(resp *http.Response, err error) {
 		if resp != nil {
+			if direct && err == nil && (resp.StatusCode == 200 || resp.StatusCode == http.StatusRequestEntityTooLarge) && resp.Request != nil && s.acxRecoveryRequest(account, resp.Request) {
+				s.acxCaps.observeBodyLimit(capkey, resp.Header)
+			}
 			if resp.StatusCode == http.StatusConflict {
 				logACXToolConflict(r)
 			}

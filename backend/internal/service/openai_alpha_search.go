@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	acxAlphaSearchBodyLimit      = 4 << 20
 	chatgptCodexAlphaSearchURL   = "https://chatgpt.com/backend-api/codex/alpha/search"
 	openAIPlatformAlphaSearchURL = "https://api.openai.com/v1/alpha/search"
 
@@ -60,6 +61,9 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 		return nil, fmt.Errorf("sanitize alpha search request body: %w", err)
 	}
 	body = sanitizedBody
+	if s.trustedACXAccount(account) && len(body) > acxAlphaSearchBodyLimit {
+		return nil, acxSearchSizeFailure()
+	}
 
 	ctx, releaseProxy, err := s.beginOpenAIRequestProxy(ctx, c, account)
 	if err != nil {
@@ -131,6 +135,11 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 		} else if unsupported && failover && !accessState {
 			rejected = true
 		}
+		// Once ACX has returned a server error, generic unsupported-endpoint
+		// text cannot prove this search was unsent. Never switch or re-execute.
+		if s.trustedACXAccount(account) && resp.StatusCode >= 500 && (failover || rejected) {
+			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseHeaders: resp.Header.Clone(), ResponseBody: respBody, RecoveryReplayDenied: true, NextAccountAction: NextAccountStop, SuppressAccountHealth: true, RequestScopedTransient: true, Scope: GatewayFailureScopeRequest}
+		}
 		if rejected {
 			// 搜索端点拒绝不反映 Responses 的健康状况，跳过账号状态写入、健康反馈和同号重试。
 			return nil, &UpstreamFailoverError{
@@ -139,9 +148,6 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 				ResponseHeaders: resp.Header,
 				Reason:          OpenAIAlphaSearchRejectedReason,
 			}
-		}
-		if failover && s.trustedACXAccount(account) && resp.StatusCode >= 500 {
-			return nil, &UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseHeaders: resp.Header.Clone(), ResponseBody: respBody, RecoveryReplayDenied: true, NextAccountAction: NextAccountStop, SuppressAccountHealth: true, RequestScopedTransient: true, Scope: GatewayFailureScopeRequest}
 		}
 		if failover {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
@@ -181,6 +187,16 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 		Duration:        time.Since(upstreamStart),
 		WebSearchCalls:  1,
 	}, nil
+}
+
+// The size bound belongs to the ACX search endpoint only. Check the
+// mapped, sanitized body, not a potentially larger request to another provider.
+func acxSearchSizeFailure() *UpstreamFailoverError {
+	const msg = "搜索请求体超过 4 MiB，请缩短搜索内容后重试。"
+	body, _ := json.Marshal(gin.H{"error": gin.H{"type": "invalid_request_error", "code": "request_too_large", "message": msg, "max_body_bytes": acxAlphaSearchBodyLimit}})
+	return &UpstreamFailoverError{StatusCode: http.StatusRequestEntityTooLarge, ClientStatusCode: http.StatusRequestEntityTooLarge,
+		ClientErrorCode: "request_too_large", ClientMessage: msg, ResponseBody: body, Scope: GatewayFailureScopeRequest,
+		NextAccountAction: NextAccountStop, RecoveryReplayDenied: true, SuppressAccountHealth: true, Reason: "acx_search_body_limit"}
 }
 
 // WriteAlphaSearchResponse 透传独立搜索响应，包括换号耗尽时最后一次上游拒绝。

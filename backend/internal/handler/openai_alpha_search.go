@@ -228,7 +228,7 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
 
 		if err == nil {
-			if result == nil || !service.IsUpstreamProbeGuard(result.UpstreamHeaders) {
+			if result != nil && !service.IsUpstreamProbeGuard(result.UpstreamHeaders) {
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, requestedModel, false, result), true, nil)
 			}
 			if result != nil {
@@ -253,7 +253,12 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 			return
 		}
 
-		if failoverErr.Reason != service.OpenAIAlphaSearchRejectedReason {
+		if failoverErr.Reason == "acx_search_body_limit" && !c.Writer.Written() {
+			reqLog.Warn("openai_alpha_search.body_limit", zap.Int("status", failoverErr.ClientStatusCode))
+			c.Data(failoverErr.ClientStatusCode, "application/json; charset=utf-8", failoverErr.ResponseBody)
+			return
+		}
+		if failoverErr.Reason != service.OpenAIAlphaSearchRejectedReason && !failoverErr.SuppressAccountHealth {
 			if result == nil || !service.IsUpstreamProbeGuard(result.UpstreamHeaders) {
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, requestedModel, false, result), false, nil, err)
 			}

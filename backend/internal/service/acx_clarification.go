@@ -2,11 +2,12 @@ package service
 
 import (
 	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
@@ -16,7 +17,7 @@ import (
 // Only acxFinalFailure calls this, after validating both the configured origin
 // and the final wire request. Never infer a local decision from error text.
 func acxClarificationKind(f *UpstreamFailoverError, e gjson.Result) string {
-	if f.StatusCode != 409 || f.Recovery == nil ||
+	if f.StatusCode != 409 || f.Recovery == nil || e.Get("details.owner_reason").Str == "owner_route_unavailable" ||
 		f.Recovery.Version != 1 || f.Recovery.Execution != "not_started" || f.Recovery.ReplaySafe ||
 		!f.RecoveryReplayDenied || e.Get("details.retryable").Type != gjson.False ||
 		e.Get("details.phase").Str != "pre_dispatch" || !openAIEncryptedJSONUnambiguous(f.ResponseBody) {
@@ -52,10 +53,20 @@ func clarificationText(kind string) string {
 // This local notice is not a provider receipt, model turn, billable result or
 // continuation parent. The handler returns before any success/usage callback.
 func WriteACXClarification(c *gin.Context, f *UpstreamFailoverError, model string, stream bool) bool {
-	if c == nil || c.Request == nil || c.Writer == nil || c.Writer.Written() || c.Request.Context().Err() != nil ||
+	if c == nil || c.Request == nil || c.Writer == nil || c.Request.Context().Err() != nil ||
 		c.Request.Method != http.MethodPost || f == nil || f.StatusCode != 409 || !f.RecoveryReplayDenied || f.NextAccountAction != NextAccountStop ||
 		f.Reason != ACXDuplicateConflict && f.Reason != "upstream_classified_response" {
 		return false
+	}
+	if c.Writer.Written() {
+		// Header-wait comments are not a model event. Only a joined writer
+		// with an exact accounting of all emitted bytes may finish this SSE.
+		value, _ := c.Get(openAIHeaderWaitWriterKey)
+		w, _ := value.(*openAIHeaderWaitWriter)
+		if !stream || w == nil || c.Writer != w || !w.committed || w.writeErr != nil || w.terminalSent || w.errorStatus != 0 ||
+			c.Writer.Status() != http.StatusOK || c.Writer.Size() <= 0 || IsResponseCommitted(c) || openAIStreamClientOutputStarted(c, false) || c.GetString(HistoryNoticeOutcomeKey) != "" {
+			return false
+		}
 	}
 	return writeHistoryNotice(c, f.HistoryClarification, model, stream, f.Reason == ACXDuplicateConflict)
 }
@@ -71,6 +82,8 @@ func WriteMissingCatalogNotice(c *gin.Context, err error, model string, stream b
 	return writeHistoryNotice(c, "tool", model, stream, false)
 }
 
+const HistoryNoticeOutcomeKey = "sub_history_notice_outcome"
+
 func writeHistoryNotice(c *gin.Context, kind, model string, stream, duplicate bool) bool {
 	switch c.Request.URL.Path {
 	case "/v1/responses", "/responses", "/openai/v1/responses":
@@ -84,25 +97,60 @@ func writeHistoryNotice(c *gin.Context, kind, model string, stream, duplicate bo
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Sub-Recovery", "clarification_required")
 	c.Set("acx_clarification_required", kind)
-	logger.FromContext(c.Request.Context()).Warn("openai.clarification_required", zap.String("kind", kind), zap.Bool("duplicate", duplicate), zap.Bool("stream", stream))
-	doc, events := clarificationResponse(model, text)
-	if !stream {
-		c.JSON(http.StatusOK, doc)
-		return true
+	// A failed partial write still consumes the response. Never fall through
+	// to a second writer or let this advance the provider's progress head.
+	ctx := c.Request.Context()
+	outcome := "clarification_required"
+	err := sendHistoryNotice(c, model, text, stream)
+	if err != nil {
+		outcome = "clarification_write_failed"
 	}
-	c.Header("Content-Type", "text/event-stream; charset=utf-8")
-	c.Header("X-Accel-Buffering", "no")
-	for _, event := range events {
-		data, err := json.Marshal(event)
-		if err != nil || c.Request.Context().Err() != nil {
-			return true
-		}
-		if _, err = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event["type"], data); err != nil {
-			return true
-		}
-	}
-	c.Writer.Flush()
+	c.Set(HistoryNoticeOutcomeKey, outcome)
+	requesttiming.Outcome(ctx, outcome, ctx.Err() != nil)
+	logger.FromContext(ctx).Warn("openai.clarification_required", zap.String("kind", kind), zap.Bool("duplicate", duplicate), zap.Bool("stream", stream),
+		zap.String("outcome", outcome), zap.Bool("next_hop_flushed", err == nil))
 	return true
+}
+
+func sendHistoryNotice(c *gin.Context, model, text string, stream bool) error {
+	doc, events := clarificationResponse(model, text)
+	write := func(b []byte) error {
+		if err := c.Request.Context().Err(); err != nil {
+			return err
+		}
+		n, err := c.Writer.Write(b)
+		if err == nil && n != len(b) {
+			return io.ErrShortWrite
+		}
+		return err
+	}
+	if !stream {
+		data, err := json.Marshal(doc)
+		if err != nil {
+			return err
+		}
+		c.Header("Content-Type", "application/json; charset=utf-8")
+		if err := write(data); err != nil {
+			return err
+		}
+	} else {
+		c.Header("Content-Type", "text/event-stream; charset=utf-8")
+		c.Header("X-Accel-Buffering", "no")
+		for _, event := range events {
+			data, err := json.Marshal(event)
+			if err != nil {
+				return err
+			}
+			frame := append([]byte("event: "+event["type"].(string)+"\ndata: "), data...)
+			if err = write(append(frame, '\n', '\n')); err != nil {
+				return err
+			}
+		}
+	}
+	if err := c.Request.Context().Err(); err != nil {
+		return err
+	}
+	return FlushGatewayResponse(c.Writer)
 }
 
 func clarificationResponse(model, text string) (gin.H, []gin.H) {
