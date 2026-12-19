@@ -206,6 +206,7 @@ issues/
 /plugins/
 
 !docs/codex-ticket-pinning.md
+!docs/codex-video-read.md
 
 !docs/account-auto-config.md
 
@@ -303,3 +304,4 @@ tools/local-worker/
 !docs/BINANCE_UID_PAYMENT.md
 
 !docs/gemini-upstream-protocols.md
+!docs/pricing/

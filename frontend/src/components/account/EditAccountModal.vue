@@ -3369,6 +3369,14 @@
         </div>
       </div>
 
+      <CodexVideoReadSettings
+        v-if="showVideoSettings"
+        :user-id="authStore.user?.id"
+        v-model:mode="videoMode"
+        v-model:audio="videoAudio"
+        scope="edit"
+      />
+
       <!-- Codex 指纹收敛模式（仅 OpenAI OAuth） -->
       <div
         v-if="editingAccount?.platform === 'openai' && editingAccount?.type === 'oauth'"
@@ -4132,6 +4140,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import AccountUpstreamChannelBinding from './AccountUpstreamChannelBinding.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
+import CodexVideoReadSettings from '@/components/account/CodexVideoReadSettings.vue'
+import { type VideoReadMode, accountVideoReadMode, isVideoOAuthIdentity, writeVideoReadMode } from '@/utils/codexVideoRead'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import UpstreamRequestIdHeaderField from '@/components/account/UpstreamRequestIdHeaderField.vue'
 import UpstreamGroupSyncButton from '@/components/account/UpstreamGroupSyncButton.vue'
@@ -5083,6 +5093,11 @@ const openaiAPIKeyResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OF
 const codexCLIOnlyEnabled = ref(false)
 const codexCLIOnlyAppServerEnabled = ref(false)
 const codexRequestCompressionEnabled = ref(false)
+const videoMode = ref<VideoReadMode>('inherit')
+const videoAudio = ref(false)
+const showVideoSettings = computed(() => !!editingAccount.value && isVideoOAuthIdentity(editingAccount.value)
+  && !openaiPassthroughEnabled.value && !siwcEnabled.value && !prismBrowserEnabled.value && !excelBPSEnabled.value)
+
 type CodexFingerprintMode = 'off' | 'device' | 'session' | 'full'
 const codexFingerprintMode = ref<CodexFingerprintMode>('off')
 type CodexImageToolMode = 'inherit' | 'enabled' | 'disabled' | 'block'
@@ -5713,6 +5728,8 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   codexCLIOnlyEnabled.value = false
   codexCLIOnlyAppServerEnabled.value = false
   codexRequestCompressionEnabled.value = false
+  videoMode.value = accountVideoReadMode(extra)
+  videoAudio.value = extra?.codex_video_read_audio === true
   codexFingerprintMode.value = 'off'
   codexImageToolMode.value = 'inherit'
   anthropicPassthroughEnabled.value = false
@@ -7874,6 +7891,10 @@ const handleSubmit = async () => {
         }
       }
 
+      if (showVideoSettings.value) {
+        writeVideoReadMode(newExtra, videoMode.value)
+        if (videoAudio.value || 'codex_video_read_audio' in newExtra) newExtra.codex_video_read_audio = videoAudio.value
+      }
       // 指纹收敛模式：默认 off（不写入）；device/session/full 是显式 opt-in，
       // 必须落键，否则管理员的选择会被后端当作"未设置"而回落到 off（#5610）。
       if (editingAccount.value.type === 'oauth') {

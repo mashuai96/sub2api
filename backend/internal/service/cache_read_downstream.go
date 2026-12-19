@@ -170,6 +170,7 @@ func (p *cacheReadDownstreamProjection) rewrite(payload []byte, anthropic bool) 
 			if anthropicEvent {
 				parsed = &p.claudeUsage
 			}
+			parsed.useCompactionBillingTop()
 			original = CacheReadTokenBuckets{Input: parsed.InputTokens, Output: parsed.OutputTokens,
 				CacheRead: parsed.CacheReadInputTokens, CacheWrite: parsed.CacheCreationInputTokens}
 		} else {
@@ -200,6 +201,12 @@ func (p *cacheReadDownstreamProjection) rewrite(payload []byte, anthropic bool) 
 		payload, err = writeCacheReadWireBuckets(payload, path, u, billed, anthropic)
 		if err != nil {
 			return nil, err
+		}
+		if anthropic {
+			payload, err = rewriteCacheReadIterations(payload, path, u, billed, p.policy, p.sample)
+			if err != nil {
+				return nil, err
+			}
 		}
 		p.last, p.haveLast = billed, true
 	}

@@ -22,9 +22,9 @@ func TestUsagePlatformMixedVersionSnapshot(t *testing.T) {
 			usage.InputTokens, usage.CacheReadTokens = 3500, 6500
 			usage.CacheReadBilling = &service.CacheReadBillingAudit{
 				Version: 1, EventID: command.RequestID,
-				Policy: service.CacheReadPolicy{Enabled: true, Mode: "cap", Cap: 65},
+				Policy:   service.CacheReadPolicy{Enabled: true, Mode: "cap", Cap: 65},
 				Original: service.CacheReadTokenBuckets{Input: 2000, CacheRead: 8000},
-				Billed: service.CacheReadTokenBuckets{Input: 3500, CacheRead: 6500},
+				Billed:   service.CacheReadTokenBuckets{Input: 3500, CacheRead: 6500},
 			}
 			if mode == "legacy_event" {
 				usage.Platform = ""

@@ -69,7 +69,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	}
 
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
-	responsesReq, err := chatCompletionsToAnthropicResponses(s.cfg, &ccReq)
+	responsesReq, err := apicompat.ChatCompletionsToResponsesForAnthropic(&ccReq)
 	if err != nil {
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
@@ -99,7 +99,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		return nil, err
 	}
 	responsesReq.Model = mappedModel
-	anthropicReq, err := apicompat.ResponsesToAnthropicRequestWithOptions(responsesReq, apicompat.ResponsesToAnthropicOptions{StrictMedia: true})
+	anthropicReq, err := apicompat.ResponsesToAnthropicRequestWithOptions(responsesReq, apicompat.ResponsesToAnthropicOptions{StrictMedia: true, NativeTarget: true})
 	if err != nil {
 		var mediaErr *apicompat.AnthropicMediaError
 		if errors.As(err, &mediaErr) || isClaude55SignedThinkingModel(mappedModel) {
@@ -130,6 +130,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	if !account.IsOAuth() {
 		// OAuth accounts get their id from the mimicry below.
 		anthropicBody = withChatCompletionsMetadataUserID(body, anthropicBody)
+		if account.Platform == PlatformAnthropic && account.Type == AccountTypeAPIKey && isClaudeAnthropicModel(mappedModel) {
+			anthropicBody = withClaudeChatSessionFallback(c, anthropicBody)
+		}
 	}
 
 	// 6. Apply Claude Code mimicry for OAuth accounts.
@@ -224,7 +227,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		if s.rateLimitService != nil {
 			shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, mappedModel)
 		}
-		if shouldDisable || s.shouldFailoverUpstreamError(resp.StatusCode) {
+		if shouldDisable || s.shouldFailoverUpstreamError(resp.StatusCode) || (resp.StatusCode == http.StatusBadRequest && isNoAvailableAccountsBody(respBody)) {
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 				ProxyID:            opsUpstreamProxyID(account),
 				ProxyName:          opsUpstreamProxyName(account),
@@ -268,7 +271,15 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		}
 
 		statusCode, message := mapCompatClientError(resp.StatusCode, upstreamMsg)
-		writeGatewayCCError(c, statusCode, "server_error", message)
+		errType := compatClientErrorType(statusCode)
+		if errType == "invalid_request_error" && gatewayErrorStreamStarted(c) {
+			// A queue heartbeat already committed the SSE response. Send the
+			// parameter error as a data frame, not a second HTTP response.
+			MarkOpsStreamError(c, errType, message, statusCode)
+			writeChatCompletionsError(c, statusCode, errType, message)
+		} else {
+			writeGatewayCCError(c, statusCode, errType, message)
+		}
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 	}
 
@@ -280,6 +291,10 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	// Read Anthropic SSE → convert to Responses events → convert to CC format
 	var result *ForwardResult
 	var handleErr error
+	if len(anthropicReq.StopSeqs) > 0 {
+		c.Set(anthropicCompatStopsKey, anthropicReq.StopSeqs)
+		defer c.Set(anthropicCompatStopsKey, nil)
+	}
 	if clientStream {
 		writerSizeBeforeStream := c.Writer.Size()
 		result, handleErr = s.handleCCStreamingFromAnthropic(resp, c, originalModel, mappedModel, reasoningEffort, startTime)
@@ -360,7 +375,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 
 		observer.ObserveAnthropic([]byte(payload))
 		usage.observeAntiDistillationEvent([]byte(payload))
-		streamStatus.observe(&event, payload)
+		streamStatus.observeWithUsage(&event, payload, &usage)
 		if event.Type == "error" {
 			break
 		}
@@ -445,6 +460,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 	}
 
 	// Update usage from accumulated delta
+	streamStatus.finalizeEmptyCompletionUsage(&usage, nil)
 	normalizeAnthropicEventUsageForResponses(&apicompat.AnthropicStreamEvent{Message: finalResp}, usage)
 
 	// Chain: Anthropic → Responses → Chat Completions
@@ -654,7 +670,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(&event, payload)
 
 		observer.ObserveAnthropic([]byte(payload))
-		stream.observe(&event, payload)
+		stream.observeWithUsage(&event, payload, &usage)
 		if event.Type == "message_stop" {
 			continue
 		}
@@ -690,6 +706,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	}
 
 	// Finalize both state machines
+	stream.finalizeEmptyCompletionUsage(&usage, anthState)
 	finalResEvents := apicompat.FinalizeAnthropicResponsesStream(anthState)
 	for _, resEvt := range finalResEvents {
 		ccChunks := apicompat.ResponsesEventToChatChunks(&resEvt, ccState)

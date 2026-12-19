@@ -9,16 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSubMSV2194UsageTTFTContract(t *testing.T) {
-	// These endpoints are from v2.19.4, not inferred from the new semantic
-	// observer. Native WS uses the unchanged shared response_semantic helper.
+func TestSubMSUsageTTFTContract(t *testing.T) {
+	// v2.30.2 includes the initial thinking notification in the default usage
+	// timer. Semantic delivery and visible-content timing remain independent.
 	for _, tc := range []struct {
 		name, payload string
 		want          bool
 	}{
-		{"created", `{"type":"response.created"}`, false},
+		{"created", `{"type":"response.created"}`, true},
 		{"queued", `{"type":"response.queued"}`, false},
-		{"in_progress", `{"type":"response.in_progress"}`, false},
+		{"in_progress", `{"type":"response.in_progress"}`, true},
 		{"metadata", `{"type":"response.metadata"}`, false},
 		{"heartbeat", `{"type":"keepalive"}`, false},
 		{"done_marker", `[DONE]`, false},
@@ -33,6 +33,8 @@ func TestSubMSV2194UsageTTFTContract(t *testing.T) {
 			require.Equal(t, tc.want, openAIStreamDataStartsTTFT(tc.payload, "", false, OpenAITTFTModeSemantic))
 		})
 	}
+	require.False(t, openAIStreamDataStartsTTFT(`{"type":"response.created"}`, "", false, OpenAITTFTModeVisible))
+	require.False(t, openAIStreamDataStartsTTFT(`{"type":"response.in_progress"}`, "", false, OpenAITTFTModeVisible))
 	require.False(t, openAIStreamDataStartsTTFT(`{"type":"response.output_text.delta","delta":""}`, "", false, OpenAITTFTModeVisible))
 	require.True(t, openAIStreamDataStartsTTFT(`{"type":"response.output_text.delta","delta":"hello"}`, "", false, OpenAITTFTModeVisible))
 }

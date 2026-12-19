@@ -380,7 +380,7 @@ func TestSmartProtocolHTTPFirstSession(t *testing.T) {
 	require.Equal(t, "http", first.UpstreamProtocol)
 	require.NotNil(t, first.FirstUpstreamEventMs)
 	require.NotNil(t, first.FirstTokenMs)
-	require.Less(t, *first.FirstUpstreamEventMs, *first.FirstTokenMs)
+	require.LessOrEqual(t, *first.FirstUpstreamEventMs, *first.FirstTokenMs)
 	f.send(c, "second", id, 100)
 	f.terminal(c)
 	second := f.result()
@@ -704,20 +704,17 @@ func TestSmartProtocolActualContentNetwork(t *testing.T) {
 				result := f.result()
 				require.NotNil(t, result.FirstUpstreamEventMs)
 				if failure == "no_content" {
-					require.NotNil(t, result.FirstTokenMs, "v2.19.4 usage timing observes terminal delivery without inventing actual content")
+					require.NotNil(t, result.FirstTokenMs, "default usage timing observes thinking without inventing actual content")
 				} else {
 					require.NotNil(t, result.FirstTokenMs)
-					require.Less(t, *result.FirstUpstreamEventMs, *result.FirstTokenMs, "metadata precedes the held typed reasoning event")
+					require.LessOrEqual(t, *result.FirstUpstreamEventMs, *result.FirstTokenMs, "v2.30.2 default usage timing includes response.created")
 				}
 				if failure != "content_prefix" {
 					require.Nil(t, result.FirstActualContentMs, "typed reasoning without a body is not actual content")
 					require.Empty(t, result.FirstActualContentKind)
 				} else {
 					require.NotNil(t, result.FirstActualContentMs)
-					// Before semantic timing, this fixture expected an empty delta to
-					// start TTFT. Now the intervening typed reasoning must start it;
-					// the later nonempty tool input remains actual content.
-					require.Less(t, *result.FirstTokenMs, *result.FirstActualContentMs, "typed reasoning precedes the held nonempty tool input")
+					require.Less(t, *result.FirstTokenMs, *result.FirstActualContentMs, "created precedes the held nonempty tool input")
 					require.Equal(t, "tool_input", result.FirstActualContentKind)
 				}
 				if failure == "reasoning_item_only" || failure == "reasoning_part_only" {

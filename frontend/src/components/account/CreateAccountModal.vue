@@ -4026,6 +4026,14 @@
         </div>
       </div>
 
+      <CodexVideoReadSettings
+        v-if="showVideoSettings"
+        :user-id="authStore.user?.id"
+        v-model:mode="videoMode"
+        v-model:audio="videoAudio"
+        scope="create"
+      />
+
       <!-- Codex 指纹收敛模式（仅 OpenAI OAuth） -->
       <div
         v-if="form.platform === 'openai' && accountCategory === 'oauth-based'"
@@ -4674,6 +4682,8 @@ import { readChannelBindings, bindChannelAccounts } from '@/api/admin/upstreamCh
 import type { CodexSessionImportRequest as UpstreamImportRequest, OpenAICodexPATCreateRequest as UpstreamPATRequest } from '@/types'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
+import CodexVideoReadSettings from '@/components/account/CodexVideoReadSettings.vue'
+import { type VideoReadMode, writeVideoReadMode } from '@/utils/codexVideoRead'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import MatureProviderImport, { type ProviderSelection } from './MatureProviderImport.vue'
 import GatewayAccountFields from './GatewayAccountFields.vue'
@@ -5436,6 +5446,11 @@ const openaiAPIKeyResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OF
 const codexCLIOnlyEnabled = ref(false)
 const codexCLIOnlyAppServerEnabled = ref(false)
 const codexRequestCompressionEnabled = ref(false)
+const videoMode = ref<VideoReadMode>('inherit')
+const videoAudio = ref(false)
+const showVideoSettings = computed(() => form.platform === 'openai' && form.type === 'oauth'
+  && !isOpenAIBPSOAuth.value && !openaiPassthroughEnabled.value)
+
 type CodexFingerprintMode = 'off' | 'device' | 'session' | 'full'
 const codexFingerprintMode = ref<CodexFingerprintMode>('off')
 const codexFingerprintModeOptions = computed(() => [
@@ -5994,6 +6009,8 @@ watch(
       codexCLIOnlyEnabled.value = false
       codexCLIOnlyAppServerEnabled.value = false
       codexRequestCompressionEnabled.value = false
+      videoMode.value = 'inherit'
+      videoAudio.value = false
     }
     if (newPlatform !== 'anthropic') {
       anthropicPassthroughEnabled.value = false
@@ -6029,6 +6046,8 @@ watch(
       codexCLIOnlyEnabled.value = false
       codexCLIOnlyAppServerEnabled.value = false
       codexRequestCompressionEnabled.value = false
+      videoMode.value = 'inherit'
+      videoAudio.value = false
     }
     if (platform !== 'openai' || category !== 'apikey') {
       openAIIgnoreDefaultServiceTierDowngradeEnabled.value = false
@@ -6585,6 +6604,8 @@ const resetForm = () => {
   codexCLIOnlyEnabled.value = false
   codexCLIOnlyAppServerEnabled.value = false
   codexRequestCompressionEnabled.value = false
+  videoMode.value = 'inherit'
+  videoAudio.value = false
   codexFingerprintMode.value = 'off'
   anthropicPassthroughEnabled.value = false
   anthropicStripClaudeCodeIdentityEnabled.value = false
@@ -6741,6 +6762,10 @@ const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknow
   } else {
     delete extra.codex_request_compression
   }
+  if (showVideoSettings.value) {
+    writeVideoReadMode(extra, videoMode.value)
+    if (videoAudio.value) extra.codex_video_read_audio = true
+  }
   // 收敛是显式 opt-in：off 即默认值，不落键；device/session/full 必须显式写入，
   // 否则管理员的选择会被当成默认而丢失（#5610）。
   if (codexFingerprintMode.value !== 'off') {
@@ -6781,6 +6806,9 @@ const buildOpenAICodexImportExtra = (supportsProxyGroup = true): Record<string, 
     delete extra.openai_long_context_billing_enabled
   }
   if (!supportsProxyGroup) {
+    // PAT and Agent Identity imports share the first step with direct OAuth.
+    delete extra.codex_video_read_bridge
+    delete extra.codex_video_read_audio
     delete extra.openai_proxy_mode
     delete extra.openai_proxy_ids
   }

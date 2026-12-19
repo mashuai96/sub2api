@@ -10,8 +10,8 @@ import (
 	"github.com/google/wire"
 )
 
-func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService) *ModelPlazaHandler {
-	h := NewModelPlazaHandler(plaza, keys, settings)
+func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService, performance *service.ModelPlazaPerformanceService) *ModelPlazaHandler {
+	h := NewModelPlazaHandler(plaza, keys, settings, performance)
 	h.changes = changes
 	return h
 }
@@ -240,6 +240,7 @@ func ProvideHandlers(
 	usageRecordsHandler *UsageRecordsHandler,
 	videoTaskHandler *VideoTaskHandler,
 	redeemHandler *RedeemHandler,
+	catfkHandler *CatfkHandler,
 	subscriptionHandler *SubscriptionHandler,
 	announcementHandler *AnnouncementHandler,
 	channelMonitorUserHandler *ChannelMonitorUserHandler,
@@ -261,6 +262,7 @@ func ProvideHandlers(
 	batchImageHandler *BatchImageHandler,
 	teamHandler *TeamHandler,
 	subsiteHandler *SubsiteHandler,
+	publicTransitHandler *PublicTransitHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -276,6 +278,7 @@ func ProvideHandlers(
 		UsageRecords:     usageRecordsHandler,
 		VideoTask:        videoTaskHandler,
 		Redeem:           redeemHandler,
+		Catfk:            catfkHandler,
 		Subscription:     subscriptionHandler,
 		Announcement:     announcementHandler,
 		ChannelMonitor:   channelMonitorUserHandler,
@@ -297,6 +300,7 @@ func ProvideHandlers(
 		BatchImage:       batchImageHandler,
 		Team:             teamHandler,
 		Subsite:          subsiteHandler,
+		PublicTransit:    publicTransitHandler,
 	}
 }
 
@@ -316,6 +320,7 @@ var ProviderSet = wire.NewSet(
 	ratelimit.NewRateLimiter,
 	NewUsageRecordsHandler,
 	NewRedeemHandler,
+	NewCatfkHandler,
 	NewSubscriptionHandler,
 	NewAnnouncementHandler,
 	NewChannelMonitorUserHandler,
@@ -334,6 +339,7 @@ var ProviderSet = wire.NewSet(
 	ProvideModelPlazaHandler,
 	NewAsyncImageHandler,
 	ProvideBatchImageHandler,
+	NewPublicTransitHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

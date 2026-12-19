@@ -28,7 +28,7 @@ func TestAuthProjectionSingleStatement(t *testing.T) {
 			defer db.Close()
 			repo := newAPIKeyRepositoryWithSQL(nil, db)
 			key := `{"id":7,"user_id":8,"group_id":9,"status":"active","quota":12,"quota_used":3,"concurrency_limit":2,"allow_long_context":false,"context_token_limit":600,"ip_whitelist":["192.0.2.0/24"],"ip_blacklist":["192.0.2.5"]}`
-			var user any = `{"id":8,"status":"active","role":"user","balance":20,"restrict_public_groups":true,"rpm_limit":10}`
+			var user any = `{"id":8,"subsite_id":23,"status":"active","role":"user","balance":20,"restrict_public_groups":true,"rpm_limit":10}`
 			var group any = `{"id":9,"platform":"openai","status":"active","profit_control_enabled":true,"profit_min_margin":0.2,"force_openai_fast":true,"free_openai_fast":true}`
 			var override any = int64(0)
 			denied := `["private-model"]`
@@ -80,6 +80,8 @@ func TestAuthProjectionSingleStatement(t *testing.T) {
 				if mode == "no_owner" {
 					require.Nil(t, got.Key.User)
 				} else {
+					require.NotNil(t, got.Key.User.SubsiteID)
+					require.EqualValues(t, 23, *got.Key.User.SubsiteID)
 					require.Equal(t, []string{"private-model"}, got.Key.User.UserGroupDeniedModels)
 					require.EqualValues(t, 9, got.Key.User.UserGroupRPMOverrideGroupID)
 					if mode == "no_override" {

@@ -197,7 +197,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	ccPricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
 	ccPricingCtx = service.WithAccountSmallInputRequest(ccPricingCtx, reqModel, body)
 	ccPricingCtx = service.WithOpenAIChatToolSelection(ccPricingCtx, body)
-	c.Request = c.Request.WithContext(ccPricingCtx)
+	c.Request = c.Request.WithContext(h.gatewayService.WithOpenAIMediaRequest(ccPricingCtx, body))
 
 	// composite 账号池 per-attempt 平台策略状态：被配额/渠道限制拒绝的平台记入
 	// deniedPlatforms，重选时以 filtered candidate ctx 传 selector 做整平台 mask；

@@ -22,9 +22,9 @@ func TestCacheReadBillingOlderWriterPreservesFrozenMetadata(t *testing.T) {
 			}
 			if mode != "disabled" && mode != "ttl_only" {
 				usage.CacheReadBilling = &service.CacheReadBillingAudit{Version: 1, EventID: cmd.RequestID,
-					Policy: service.CacheReadPolicy{Enabled: true, Mode: "cap", Cap: 65},
+					Policy:   service.CacheReadPolicy{Enabled: true, Mode: "cap", Cap: 65},
 					Original: service.CacheReadTokenBuckets{Input: 2000, CacheRead: 8000},
-					Billed: service.CacheReadTokenBuckets{Input: 3500, CacheRead: 6500}}
+					Billed:   service.CacheReadTokenBuckets{Input: 3500, CacheRead: 6500}}
 			}
 			require.NoError(t, repo.StageUsageBilling(ctx, &cmd, &usage))
 			legacy := usage

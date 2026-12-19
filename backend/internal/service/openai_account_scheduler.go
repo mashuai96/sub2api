@@ -2578,6 +2578,23 @@ func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatibleReason(ctx con
 	if accountSmallInputRejection(ctx, account) != nil {
 		return false, "small_input_tokens"
 	}
+	var schedSvc *OpenAIGatewayService
+	var schedChannelSvc *ChannelService
+	if s != nil && s.service != nil {
+		schedSvc = s.service
+		schedChannelSvc = s.service.channelService
+	}
+	if req.RequiredCapability == OpenAIEndpointCapabilityCodexVideoRead {
+		if reason := openAIVideoReadAccountBridgeVetoReason(ctx, schedSvc, req.GroupID, account); reason != "" {
+			return false, reason
+		}
+		if reason := openAIVideoReadModelVetoReason(ctx, schedSvc, schedChannelSvc, req.GroupID, account, req.RequestedModel); reason != "" {
+			return false, reason
+		}
+	}
+	if vetoed, reason := openAIImageSizeVetoReason(ctx, account); vetoed {
+		return false, reason
+	}
 	// 分组利润控制：不合格账号在候选过滤与抢槽后终检阶段即被排除，
 	// 排序/评分/粘性/熔断只在合格账号之间工作；named reason 进入 filter stats。
 	if vetoed, reason := openAIProfitControlVetoReason(ctx, account); vetoed {
@@ -2906,6 +2923,9 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForCapability(
 		return selection, decision, err
 	}
 	selection, decision, err := selectAccount(ctx)
+	if errors.Is(err, ErrNoAvailableAccounts) && openAIMediaRouteExcluded(ctx) {
+		err = fmt.Errorf("%w: %w", err, ErrOpenAIMediaUnavailable)
+	}
 	ref, hasRefs := ctx.Value(deepseekReferencesKey{}).(deepseekReferences)
 	if err != nil || !hasRefs || ref.binding.accountID != 0 || selection == nil || selection.Account == nil {
 		return selection, decision, err
@@ -3123,6 +3143,9 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	useUpstreamTokenCost bool,
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
 	ctx = requesttiming.WithIOPhase(ctx, "selection")
+	if requiredCapability == OpenAIEndpointCapabilityCodexVideoRead {
+		ctx = s.withOpenAIVideoSchedulingChannelContext(ctx, groupID)
+	}
 	if err := s.checkRestrictedPreviousResponseOwner(ctx, groupID, previousResponseID); err != nil {
 		return nil, OpenAIAccountScheduleDecision{}, err
 	}
@@ -3383,7 +3406,7 @@ func accountSupportsOpenAICapabilities(ctx context.Context, account *Account, re
 }
 
 func accountSupportsOpenAICapabilitiesForRequest(ctx context.Context, account *Account, requestedModel string, requiredCapability OpenAIEndpointCapability, requiredImageCapability OpenAIImagesCapability) bool {
-	if openAIImageRequestRejection(ctx, account, requestedModel) != "" || chatToolProtocolMismatch(ctx, account, requestedModel, requiredCapability) {
+	if !mediaRouteAllows(ctx, account, requestedModel) || openAIImageRequestRejection(ctx, account, requestedModel) != "" || chatToolProtocolMismatch(ctx, account, requestedModel, requiredCapability) {
 		return false
 	}
 	// A managed parent is routed by its selected connection; legacy BPS
@@ -3466,7 +3489,7 @@ func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(account *Accoun
 	if !success && len(observedErr) > 0 {
 		var failure *UpstreamFailoverError
 		if errors.Is(observedErr[0], ErrOpenAIWSModelUnavailable) ||
-			(errors.As(observedErr[0], &failure) && failure.Reason == OpenAIWSModelUnavailableReason) {
+			(errors.As(observedErr[0], &failure) && (failure.Reason == OpenAIWSModelUnavailableReason || failure.Reason == OpenAIMediaUnsupportedReason)) {
 			return false
 		}
 	}

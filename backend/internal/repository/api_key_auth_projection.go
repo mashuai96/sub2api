@@ -14,11 +14,11 @@ import (
 
 // Keep these whitelists identical to the legacy auth projection. In particular
 // no credential, password hash or TOTP material is selected from users.
-var apiKeyAuthColumns = strings.Fields(`id user_id group_id name status model_mapping reasoning_effort
- allow_long_context context_token_limit ip_whitelist ip_blacklist quota quota_used expires_at
+var apiKeyAuthColumns = strings.Fields(`id team_id user_id group_id name status model_mapping reasoning_effort
+ allow_long_context context_token_limit allowed_account_ids ip_whitelist ip_blacklist quota quota_used expires_at
  rate_limit_5h concurrency_limit rate_limit_1d rate_limit_7d`)
 
-var apiKeyAuthUserColumns = strings.Fields(`id email username status role balance concurrency
+var apiKeyAuthUserColumns = strings.Fields(`id subsite_id email username status role balance concurrency
  balance_notify_enabled restrict_public_groups balance_notify_threshold_type balance_notify_threshold
  balance_notify_extra_emails total_recharged signup_source last_login_at last_active_at rpm_limit`)
 
