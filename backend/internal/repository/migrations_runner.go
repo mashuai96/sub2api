@@ -194,7 +194,7 @@ func ApplyMigrations(ctx context.Context, db *sql.DB) error {
 
 // CheckMigrations performs a read-only comparison between the embedded
 // migration set and schema_migrations. Unknown history fails closed; only
-// checksum-verified renames and the existing checksum allowlist are accepted.
+// checksum-verified renames and reviewed fork history are accepted.
 func CheckMigrations(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return errors.New("nil sql db")
@@ -268,7 +268,7 @@ func checkMigrationsFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		}
 		dbChecksum, ok := applied[name]
 		if !ok {
-			if !previousFound {
+			if !previousFound && !deferRollingPeerCleanup(name) {
 				pending = append(pending, name)
 			}
 			continue
@@ -278,8 +278,11 @@ func checkMigrationsFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		}
 	}
 	var unknown []string
-	for name := range applied {
+	for name, checksum := range applied {
 		if !recognized[name] {
+			if expected, known := retainedRiyueMigrationHistory[name]; known && checksum == expected {
+				continue
+			}
 			unknown = append(unknown, name)
 		}
 	}

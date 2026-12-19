@@ -38,6 +38,10 @@ columns already shipped by earlier releases. Pending migrations 429 and 432
 now reuse compatible definitions without rewriting data or replacing existing
 constraints. Conflicting definitions stop the upgrade. Checksums of previously
 applied migrations remain unchanged.
+The new read-only migration validator recognizes 14 exact historical Riyue
+name/checksum pairs retained in the restored journal, without replaying or
+rewriting them. It also honors the existing deferred cleanup of peer-owned
+traffic/diagnostic records. Unknown history and checksum drift still fail.
 
 ## Validation and release scope
 
