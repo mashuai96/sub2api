@@ -1,7 +1,7 @@
 # Riyue MS.90 cache billing integration
 
-This release integrates official Sub2API 2.30.2 production revision
-`f12d9c9bf7ec7571514370632a4019125bad32a3` into the complete Riyue release source.
+This release integrates official Sub2API 2.30.3 production revision
+`26749ffeac7c5e2b67e7c8f8481dc6e5a36653ca` into the complete Riyue release source.
 The published MS.89 source (`a7a03268c0d17ac853219aa045bc945506ecd782`) and
 MS.87 source (`85445ff5de673a54ac72e7ee9de6b5b84882e01f`) were reconciled before
 packaging. Source publication starts from repository main
