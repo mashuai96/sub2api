@@ -33,6 +33,12 @@ timing remain separately available. The new video history foreign key targets
 the official `video_task_history` table. Model plaza pricing follows production
 PR #1391 without changing saved group or account prices.
 
+The isolated production restore found reservation constraints and correlation
+columns already shipped by earlier releases. Pending migrations 429 and 432
+now reuse compatible definitions without rewriting data or replacing existing
+constraints. Conflicting definitions stop the upgrade. Checksums of previously
+applied migrations remain unchanged.
+
 ## Validation and release scope
 
 Tests cover customer/account billing separation, compaction and multiple steps,

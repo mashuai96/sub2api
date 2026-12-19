@@ -1,9 +1,30 @@
 -- Additive. No release, backfill or monetary changes on upgrade. Correlation
 -- fields are diagnostic only. A request can have multiple distinct charge IDs.
 ALTER TABLE personal_transfer_leases
-    ADD COLUMN origin_api_key_id BIGINT,
-    ADD COLUMN origin_client_request_id UUID,
-    ADD COLUMN origin_turn INTEGER;
+    ADD COLUMN IF NOT EXISTS origin_api_key_id BIGINT,
+    ADD COLUMN IF NOT EXISTS origin_client_request_id UUID,
+    ADD COLUMN IF NOT EXISTS origin_turn INTEGER;
+
+-- These correlation columns were also shipped by earlier Riyue releases.
+-- Reuse only compatible columns; leave every existing value intact.
+DO $$
+DECLARE
+    expected RECORD;
+BEGIN
+    FOR expected IN SELECT * FROM (VALUES
+        ('origin_api_key_id', 'bigint'),
+        ('origin_client_request_id', 'uuid'),
+        ('origin_turn', 'integer')
+    ) AS columns(name, type_name) LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                       WHERE attrelid = 'personal_transfer_leases'::regclass
+                         AND attname = expected.name AND NOT attnotnull
+                         AND NOT atthasdef AND NOT attisdropped
+                         AND format_type(atttypid, atttypmod) = expected.type_name) THEN
+            RAISE EXCEPTION 'Incompatible personal transfer correlation column: %', expected.name;
+        END IF;
+    END LOOP;
+END $$;
 
 -- A reviewed lease remains intact. A late billing event, a changed lease or a
 -- revocation always takes priority over the operator's previous finding.
