@@ -1,0 +1,21 @@
+{
+  "tag": "v2.30.2",
+  "repository": "ranxi2001/sub2api",
+  "version": "2.30.2",
+  "commit": "70fbbaf08dc927d82e28d7051879ec4f09596e15",
+  "tree": "41620ae774b5b2ed3d91148627cef84d5f1f08b5",
+  "source_file_count": 10505,
+  "artifact": "sub2api_2.30.2_linux_amd64.tar.gz",
+  "artifact_sha256": "d481a7b04961f7eba2296565e30d9486400891ff1a374484565e7cac4f4356fb",
+  "release_executable_sha256": "b6794516dc44e8257feed5ee9a4408749a9177bcce164e5a2cb34f3bc8d1fdda",
+  "base_image": "sha256:ef3512e8180e9e1d2688e202b5e927959a05d6a96fa6fad32d11e846d0f29a8e",
+  "image_reference": "ghcr.io/ranxi2001/sub2api@sha256:ef3512e8180e9e1d2688e202b5e927959a05d6a96fa6fad32d11e846d0f29a8e",
+  "image_program_matches_download": true,
+  "effective_program_matches_release": true,
+  "activated": "2026-12-19T17:38:07.831046+08:00",
+  "port": 9007,
+  "changes_to_upstream": [],
+  "shared_postgres": true,
+  "shared_redis": true,
+  "local_build": false
+}
