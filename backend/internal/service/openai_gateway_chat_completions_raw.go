@@ -222,6 +222,10 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	if err != nil {
 		return nil, err
 	}
+	upstreamBody, err = normalizeChatCompletionLimit(account, upstreamModel, upstreamBody)
+	if err != nil {
+		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
+	}
 	upstreamBody, err = normalizeStrictChatDeveloperRoles(account, targetURL, upstreamBody)
 	if err != nil {
 		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)

@@ -49,6 +49,50 @@ var selectionImagePoolPattern = regexp.MustCompile(`\bpool=(\d+), filtered:.*\bi
 
 var selectionModelRateLimitedPattern = regexp.MustCompile(`(?:model_rate_limited|rate_limited)=(\d+)`)
 
+// Only typed, unanimous scheduler results can turn a native image failure
+// into a permanent 404. Text requests with image tools keep their own policy.
+func classifyRouteSelection(c *gin.Context, err error, fallback noAccountErrorClassification, images bool) noAccountErrorClassification {
+	cls := classifySelectionFailureError(err, fallback)
+	var evidence *service.OpenAISelectionDenial
+	if !fallback.ModelNotFound && errors.As(err, &evidence) {
+		switch evidence.Reason {
+		case "chat_tools_require_responses":
+			cls = noAccountErrorClassification{Status: http.StatusBadRequest, ErrType: "invalid_request_error", Code: "tools_require_responses", Message: "Tool calls with this model require a Responses-capable route. Select a group supporting Responses."}
+		case "image_model_not_supported":
+			if images {
+				cls = noAccountErrorClassification{Status: http.StatusNotFound, ErrType: "model_not_found", Code: "image_model_not_supported", ModelNotFound: true, Message: "No account in this group supports the requested model for this image operation."}
+			}
+		case "image_model_not_authorized":
+			if images {
+				cls = noAccountErrorClassification{Status: http.StatusForbidden, ErrType: "permission_error", Code: "image_model_not_authorized", Message: "The requested image model is not authorized for this operation."}
+			}
+		case "image_model_rate_limited":
+			if images {
+				cls = fallback
+				cls.Status = http.StatusServiceUnavailable
+				cls.Code = "image_capacity_exhausted"
+				cls.Message = "Image capacity is temporarily exhausted. Retry after the cooldown."
+			}
+		case "runtime_blocked":
+			if fallback.Status == http.StatusServiceUnavailable && fallback.RetryAt == nil && fallback.RetryAfterSeconds == 0 && !evidence.RetryAt.IsZero() {
+				cls = fallback
+				cls.Code = "model_cooling_down"
+				cls.Message = "The selected model is cooling down after temporary upstream failures. Respect Retry-After."
+				cls.RetryAfterSeconds = max(1, int(math.Ceil(time.Until(evidence.RetryAt).Seconds())))
+			}
+		}
+	}
+	if c != nil && c.Writer != nil && !c.Writer.Written() {
+		if cls.Status >= 400 && cls.Status < 500 && cls.Status != http.StatusTooManyRequests {
+			c.Writer.Header().Del("Retry-After")
+			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		} else {
+			cls.applyRetryAfter(c)
+		}
+	}
+	return cls
+}
+
 // classifySelectionFailureError preserves the scheduler's compact reason when
 // every model-capable account is temporarily rate limited.
 func classifySelectionFailureError(err error, fallback noAccountErrorClassification) noAccountErrorClassification {

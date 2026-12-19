@@ -1947,6 +1947,7 @@ func (s *defaultOpenAIAccountScheduler) tryFallbackToWeightedSticky(
 // The reasons map is lazily allocated: on the happy path (nothing filtered
 // out, or an account is eventually selected) no extra allocation happens.
 type openAISelectionFilterStats struct {
+	retryAt time.Time
 	pool    int
 	reasons map[string]int
 	// modelRateLimitReasons breaks the aggregated model_rate_limited count down
@@ -2093,7 +2094,7 @@ func (s *defaultOpenAIAccountScheduler) loadOpenAIEligibleAccounts(ctx context.C
 			continue
 		}
 		if s.service.isOpenAIAccountRequestRuntimeBlocked(account, req.RequestedModel, req.RequireCompact) {
-			filterStats.exclude("runtime_blocked")
+			filterStats.runtimeBlock(s.service, account, req.RequestedModel)
 			continue
 		}
 		// require_privacy_set is a group-scoped eligibility gate. Do not mutate the
@@ -2137,7 +2138,7 @@ func (s *defaultOpenAIAccountScheduler) loadOpenAIEligibleAccounts(ctx context.C
 		if rpmEligible > 0 && filterStats.reasons["oauth_rpm_exhausted"] == rpmEligible {
 			return ctx, nil, nil, openAISelectionFilterStats{}, fmt.Errorf("%w: %s", ErrOpenAIRPMExhausted, filterStats.summary("all eligible OAuth accounts are at their per-minute limit"))
 		}
-		return ctx, nil, nil, openAISelectionFilterStats{}, noAvailableOpenAISelectionError(req.RequestedModel, false, filterStats.summary(""))
+		return ctx, nil, nil, openAISelectionFilterStats{}, filterStats.exhausted(req.RequestedModel, false)
 	}
 	// Keep native candidates available until BPS capacity has been checked.
 
@@ -2550,6 +2551,12 @@ func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatibleReason(ctx con
 		return s.lookupShadowParentAccount(ctx, id)
 	}) {
 		return false, "shadow_parent_unhealthy"
+	}
+	if reason := openAIImageRequestRejection(ctx, account, req.RequestedModel); reason != "" {
+		return false, reason
+	}
+	if chatToolProtocolMismatch(ctx, account, req.RequestedModel, req.RequiredCapability) {
+		return false, "chat_tools_require_responses"
 	}
 	if req.RequestedModel != "" && !openAISchedulingModelSupported(ctx, account, req.RequestedModel, req.RequireCompact) {
 		return false, "model_not_supported"
@@ -3376,7 +3383,7 @@ func accountSupportsOpenAICapabilities(ctx context.Context, account *Account, re
 }
 
 func accountSupportsOpenAICapabilitiesForRequest(ctx context.Context, account *Account, requestedModel string, requiredCapability OpenAIEndpointCapability, requiredImageCapability OpenAIImagesCapability) bool {
-	if openAIImageRequestRejection(ctx, account, requestedModel) != "" {
+	if openAIImageRequestRejection(ctx, account, requestedModel) != "" || chatToolProtocolMismatch(ctx, account, requestedModel, requiredCapability) {
 		return false
 	}
 	// A managed parent is routed by its selected connection; legacy BPS

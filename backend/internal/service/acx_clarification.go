@@ -40,12 +40,35 @@ func acxClarificationKind(f *UpstreamFailoverError, e gjson.Result) string {
 	return ""
 }
 
-func clarificationText(kind string) string {
+func clarificationText(kind string, evidence ...*UpstreamFailoverError) string {
+	if len(evidence) > 0 && evidence[0] != nil && evidence[0].HistoryClarification == kind && kind == "tool" {
+		d := structuredUpstreamError(evidence[0].ResponseBody).Get("details")
+		prefix := ""
+		switch d.Get("owner_reason").Str {
+		case "owner_quota_exhausted":
+			prefix = "原线路额度已用完。"
+		case "owner_temporarily_throttled":
+			return "原线路暂时限流，无法核实上一步的工具结果。请稍后在原会话继续，不要重跑已完成的操作。本次未执行、未计费。"
+		case "owner_revoked", "owner_disabled":
+			prefix = "原线路已停用。"
+		}
+		switch d.Get("projection_refusal").Str {
+		case "exec_proof_mismatch", "custom_proof_mismatch":
+			return prefix + "上一步工具结果与已确认的记录不一致。请核对最后一次执行结果，并说明接下来要做什么；不要重跑已完成的操作。本次未执行、未计费。"
+		case "exec_proof_missing", "custom_proof_missing":
+			return prefix + "缺少可核验的工具回执。请保留原会话，在新会话写明「已完成：…；结果：…；下一步：…」，无需复制全部历史。本次未执行、未计费。"
+		case "dependent_task":
+			return prefix + "仅凭这条消息无法确定要继续的任务。请写明目标和最后一次已确认的结果，不要重复已完成的操作。本次未执行、未计费。"
+		}
+		if prefix != "" {
+			return prefix + "无法核实上一步的工具结果。请在新会话说明已完成的工作和下一步目标，不要重复执行。本次未执行、未计费。"
+		}
+	}
 	switch kind {
 	case "task":
 		return "请在这里用一句话告诉我接下来要做什么，并带上必须保留的要求。无需重发整段对话。本次未执行、未计费。"
 	case "tool":
-		return "请在这里补充上一步已确认的工具结果和下一步目标。不要重复执行已完成的操作。本次未执行、未计费。"
+		return "无法核实上一步的工具结果。请写明「已完成：…；结果：…；下一步：…」，不要重复执行已完成的操作。本次未执行、未计费。"
 	}
 	return ""
 }
@@ -68,7 +91,7 @@ func WriteACXClarification(c *gin.Context, f *UpstreamFailoverError, model strin
 			return false
 		}
 	}
-	return writeHistoryNotice(c, f.HistoryClarification, model, stream, f.Reason == ACXDuplicateConflict)
+	return writeHistoryNotice(c, f.HistoryClarification, model, stream, f.Reason == ACXDuplicateConflict, f)
 }
 
 // Only called at the initial HTTP preselection gate. A missing catalog is
@@ -84,13 +107,13 @@ func WriteMissingCatalogNotice(c *gin.Context, err error, model string, stream b
 
 const HistoryNoticeOutcomeKey = "sub_history_notice_outcome"
 
-func writeHistoryNotice(c *gin.Context, kind, model string, stream, duplicate bool) bool {
+func writeHistoryNotice(c *gin.Context, kind, model string, stream, duplicate bool, evidence ...*UpstreamFailoverError) bool {
 	switch c.Request.URL.Path {
 	case "/v1/responses", "/responses", "/openai/v1/responses":
 	default:
 		return false
 	}
-	text := clarificationText(kind)
+	text := clarificationText(kind, evidence...)
 	if text == "" {
 		return false
 	}

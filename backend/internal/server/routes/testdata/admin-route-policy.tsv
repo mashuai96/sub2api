@@ -411,6 +411,7 @@ GET	/api/v1/admin/ops/auth-cache-invalidation/health	read	admin	none	false	true	
 GET	/api/v1/admin/ops/concurrency	read	admin	none	false	true	ops.read
 GET	/api/v1/admin/ops/dashboard/error-distribution	read	admin	none	false	true	ops.read
 GET	/api/v1/admin/ops/dashboard/error-trend	read	admin	none	false	true	ops.read
+GET	/api/v1/admin/ops/dashboard/gateway-health	read	admin	none	false	true	ops.read
 GET	/api/v1/admin/ops/dashboard/latency-histogram	read	admin	none	false	true	ops.read
 GET	/api/v1/admin/ops/dashboard/network-series	read	admin	none	false	true	ops.read
 GET	/api/v1/admin/ops/dashboard/openai-token-stats	read	admin	none	false	true	ops.read

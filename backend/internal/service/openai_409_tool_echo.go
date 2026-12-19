@@ -62,7 +62,12 @@ func toolEchoReceipt(item gjson.Result, name string) (string, bool) {
 		}
 		return ok
 	})
-	return out.Raw, ok
+	// Compare the decoded Unicode value, never JSON escape spelling. Avoid
+	// treating invalid surrogate escapes as equivalent replacement characters.
+	if strings.ContainsRune(out.Str, utf8.RuneError) {
+		return "", false
+	}
+	return out.Str, ok
 }
 
 func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
@@ -141,8 +146,8 @@ func inspectToolEcho(body []byte, repair bool) ([]byte, toolEchoShape) {
 			// A delivery-shaped notification is diagnostic only. ACX verifies
 			// the delivered call and exact ordered values; never infer a winner.
 			if !r.ambiguous && lok && rok && name.Str == "exec" && !r.first.Get("name").Exists() &&
-				item.Get("name").Str == "exec" && strings.HasPrefix(gjson.Parse(left).Str, "Script ") &&
-				strings.Contains(gjson.Parse(left).Str, "\nOutput:\n") && !strings.HasPrefix(gjson.Parse(right).Str, "Script ") {
+				item.Get("name").Str == "exec" && strings.HasPrefix(left, "Script ") &&
+				strings.Contains(left, "\nOutput:\n") && !strings.HasPrefix(right, "Script ") {
 				d.NotificationCandidates++
 				return true
 			}

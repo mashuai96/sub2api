@@ -1263,6 +1263,17 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 				if result.UsageUnavailable || result.UsageIncomplete || (result.UpstreamHTTPStatus != 0 && (result.UpstreamHTTPStatus < 200 || result.UpstreamHTTPStatus >= 300)) {
 					service.InflightReservationFromContext(c.Request.Context()).HoldUntilExpiry()
+					status := result.UpstreamHTTPStatus
+					if status >= 400 && status < 500 && !result.UsageIncomplete {
+						service.CountGatewayEvent("usage_rejected")
+						reqLog.Info("gateway.upstream_usage_rejected", zap.Int64("account_id", account.ID), zap.Int("upstream_status", status))
+						return
+					}
+					if status >= 200 && status < 300 {
+						service.CountGatewayEvent("usage_accepted_missing")
+					} else {
+						service.CountGatewayEvent("usage_unknown")
+					}
 					reqLog.Error("gateway.upstream_usage_unsettled", zap.Int64("account_id", account.ID), zap.String("upstream_request_id", result.RequestID), zap.Int("upstream_status", result.UpstreamHTTPStatus), zap.Bool("usage_unavailable", result.UsageUnavailable), zap.Bool("usage_incomplete", result.UsageIncomplete), zap.Bool("upstream_accepted", result.UpstreamHTTPStatus >= 200 && result.UpstreamHTTPStatus < 300), zap.String("settlement_action", "verify_provider_receipt_no_automatic_charge"))
 					return
 				}
@@ -2372,6 +2383,7 @@ func (h *GatewayHandler) handleStreamingAwareError(c *gin.Context, status int, e
 }
 
 func (h *GatewayHandler) handleStreamingAwareErrorWithCode(c *gin.Context, status int, errType, code, message string, streamStarted bool) {
+	observePendingQueue(c, code)
 	if streamStarted {
 		// 响应状态码已固化为 200（ping/部分数据已 flush），错误只能就地以 SSE 帧回传。
 		// 标记本次流内错误，供 ops_error_logger 补记——否则该中间件按 status>=400 采集，

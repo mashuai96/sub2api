@@ -25,6 +25,10 @@ type ACXHeadCache interface {
 	ACXFinishHead(context.Context, string, string, string) error
 }
 type acxScopeKey struct{}
+
+// Authorization changes invalidate negative decisions, never the delivery
+// head: an account/key edit must not change the identity of a conversation.
+type acxConflictGenerationKey struct{}
 type acxScope struct {
 	principal string
 	collector *requesttiming.Collector
@@ -70,6 +74,14 @@ func (s *OpenAIGatewayService) WithACXProgress(ctx context.Context, h http.Heade
 		branch = session
 	}
 	scope, _ := json.Marshal([]any{"sub-acx-progress/v1", key.UserID, key.ID, *key.GroupID, model, session, branch, parent})
+	generation := [3]int64{key.UpdatedAt.UnixNano()}
+	if key.Group != nil {
+		generation[1] = key.Group.UpdatedAt.UnixNano()
+	}
+	if key.User != nil {
+		generation[2] = key.User.TokenVersion
+	}
+	ctx = context.WithValue(ctx, acxConflictGenerationKey{}, generation)
 	return context.WithValue(ctx, acxScopeKey{}, acxScope{keyedACX(s.cfg.JWT.Secret, string(scope)), requesttiming.From(ctx)})
 }
 func stripACX(h http.Header) {

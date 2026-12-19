@@ -53,6 +53,50 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 		msg = "Upstream quota exhausted. The current request was not replayed."
 	case st == 429 && (code == "rate_limit_reached" || code == "account_rpm_limit_reached" || code == "pool_rpm_limit_reached" || code == "rate_limit_exceeded"):
 		msg = "Upstream rate limit reached. Respect the server's retry interval."
+	case st == http.StatusServiceUnavailable && code == "service_unavailable" && reason == "request_memory_capacity" && v.Get("details.scope").Str == "gateway":
+		// The companion memory guard runs before the Responses handler, so
+		// legacy deployments do not attach v1 metadata to this exact refusal.
+		// Any v1 veto still wins. Do not grant retry based on text alone.
+		f := openAIClassifiedFailure(a, st, resp.Header, body)
+		if f == nil || f.Reason != "acx_request_memory_capacity" {
+			return nil
+		}
+		if c != nil && s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled() &&
+			openAIEncryptedJSONUnambiguous(body) && len(resp.Header.Values("Retry-After")) == 1 && resp.Header.Get("Retry-After") == "1" && v.Get("details.retry_after_seconds").Raw == "1" &&
+			v.Get("details.phase").Str == "" && legacy == "Server request memory capacity is temporarily exhausted; retry later" {
+			c.Set("subms_acx_memory_admission", f)
+		} else {
+			f.RecoveryReplayDenied = true
+			f.RetryableOnSameAccount = false
+		}
+		if c != nil {
+			recordACXRiskUnavailable(c, a, resp.Header, f)
+		}
+		return f
+	case st == http.StatusServiceUnavailable && code == "service_unavailable" && s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled():
+		// Do not turn a full scheduler into a broken account. Legacy messages
+		// are exact matches and imply neither pre-dispatch nor a retry grant.
+		kind := ""
+		d := v.Get("details")
+		if d.Get("scope").Str == "gateway" && d.Get("phase").Str == "pre_dispatch" {
+			kind = d.Get("reason").Str
+		} else if !d.Get("reason").Exists() && !d.Get("scope").Exists() && !d.Get("phase").Exists() {
+			switch legacy {
+			case "Account selection timed out. Retry after 1 second.":
+				kind = "account_selection_timeout"
+			case "Scheduler wait queue is full. Retry after 1 second.":
+				kind = "scheduler_queue_full"
+			}
+		}
+		switch kind {
+		case "account_selection_timeout":
+			msg = "Upstream account selection timed out. Respect Retry-After; automatic replay stopped."
+		case "scheduler_queue_full":
+			msg = "Upstream scheduler queue is full. Respect Retry-After; automatic replay stopped."
+		default:
+			return nil
+		}
+		code = kind
 	case st == 503 && (code == "no_available_account" || code == "account_pool_concurrency_saturated" || code == "transport_unavailable" || legacy == "无可用账号，请稍后重试" || strings.HasPrefix(legacy, "账号池暂无可用账号（")):
 		if code != "account_pool_concurrency_saturated" && code != "transport_unavailable" {
 			code = "no_available_account"
@@ -73,11 +117,16 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	f := &UpstreamFailoverError{StatusCode: st, ResponseHeaders: resp.Header.Clone(), ResponseBody: body, ClientStatusCode: st, ClientErrorCode: code, ClientMessage: msg, NextAccountAction: NextAccountStop, Scope: GatewayFailureScopeRequest, RequestScopedTransient: true, SuppressAccountHealth: true, Reason: "upstream_classified_response", RecoveryReplayDenied: true}
 	applyACXRecoveryV1(f, body)
 	if s.acxRecoveryRequest(a, resp.Request) && a.ProxyID == nil && !a.OpenAIRequestProxyEnabled() {
-		f.HistoryClarification = acxClarificationKind(f, v)
+		if !acxOwnerAccessRefusal(v.Get("details")) {
+			f.HistoryClarification = acxClarificationKind(f, v)
+		}
 		if st == http.StatusConflict && code == "continuation_context_unavailable" && f.Recovery != nil && f.Recovery.Version == 1 &&
 			f.Recovery.Execution == "not_started" && !f.Recovery.ReplaySafe && v.Get("details.retryable").Type == gjson.False &&
-			v.Get("details.owner_reason").Str == "owner_route_unavailable" && openAIEncryptedJSONUnambiguous(body) {
-			f.ClientMessage = "当前线路无法继续这段会话。请保留原会话，待线路恢复后再继续，无需重做已完成的操作。本次未执行。"
+			acxOwnerAccessRefusal(v.Get("details")) && openAIEncryptedJSONUnambiguous(body) {
+			f.ClientMessage = "原线路当前无法继续这段会话，本次未执行。请管理员核对线路和分组权限，或在新会话提交已确认的进度与任务摘要。不要重复已完成的操作。"
+			if v.Get("details.membership_state").Str == "group_absent" {
+				f.ClientMessage = "原线路已不在授权分组，本次未执行。请管理员核对分组权限，或在新会话提交已确认的进度与任务摘要。不要重复已完成的操作。"
+			}
 		}
 	}
 	if st == 429 || st == 503 {
@@ -90,9 +139,14 @@ func (s *OpenAIGatewayService) acxFinalFailure(c *gin.Context, a *Account, resp 
 	}
 	return f
 }
+func acxOwnerAccessRefusal(details gjson.Result) bool {
+	owner := details.Get("owner_reason").Str
+	return owner == "owner_route_unavailable" || owner == "owner_not_authorized" || details.Get("membership_state").Str == "group_absent"
+}
+
 func acxSafeDetail(v string) string {
 	switch v {
-	case "owner_quota_exhausted", "owner_removed", "owner_disabled", "owner_revoked", "owner_route_unavailable", "owner_egress_unavailable", "owner_quality_paused", "owner_excluded", "owner_unavailable", "conflicting_context_tool_call", "unknown_context_tool_call", "continuation_incomplete_tool_context", "continuation_nonportable_task_or_tool", "continuation_nonportable_history", "checkpoint_mismatch", "checkpoint_unavailable", "changed_tool_item", "protected_item_opaque", "missing_tool_call", "history_still_opaque", "encrypted_arguments":
+	case "exec_proof_mismatch", "exec_proof_missing", "custom_proof_mismatch", "custom_proof_missing", "dependent_task", "owner_temporarily_throttled", "owner_not_authorized", "group_absent", "account_selection_timeout", "scheduler_queue_full", "owner_quota_exhausted", "owner_removed", "owner_disabled", "owner_revoked", "owner_route_unavailable", "owner_egress_unavailable", "owner_quality_paused", "owner_excluded", "owner_unavailable", "conflicting_context_tool_call", "unknown_context_tool_call", "continuation_incomplete_tool_context", "continuation_nonportable_task_or_tool", "continuation_nonportable_history", "checkpoint_mismatch", "checkpoint_unavailable", "changed_tool_item", "protected_item_opaque", "missing_tool_call", "history_still_opaque", "encrypted_arguments":
 		return v
 	}
 	return ""
@@ -104,6 +158,9 @@ func rejectedInputStatus(st int, body []byte) (int, string, string) {
 		v := structuredUpstreamError(body)
 		errCode := v.Get("code").String()
 		msg := strings.ToLower(v.Get("message").String())
+		if errCode == "unsupported_parameter" && (v.Get("param").Str == "max_tokens" || strings.HasPrefix(msg, "unsupported parameter: 'max_tokens'")) && !hasDuplicateJSONObjectKeys(v) && !hasDuplicateJSONObjectKeys(gjson.ParseBytes(body)) {
+			return 400, "unsupported_parameter", "This route does not support max_tokens. Send only max_completion_tokens."
+		}
 		if errCode == "invalid_function_parameters" || errCode == "invalid_json_schema" || strings.HasPrefix(msg, "invalid schema for function") || strings.HasPrefix(msg, "invalid schema for response_format") {
 			return 400, "invalid_request_error", "Invalid input schema. Check properties and required fields for each tool or response format."
 		}

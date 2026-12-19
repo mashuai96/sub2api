@@ -878,7 +878,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
 		if resp.StatusCode == 409 && !statefulSession && !strictSession && ctx.Err() == nil && readErr == nil && len(respBody) < openAIWSHTTPBridgeErrorBodyLimitBytes && (resp.ContentLength <= 0 || int64(len(respBody)) == resp.ContentLength) {
 			if failure := s.acxFinalFailure(c, account, resp, respBody, true); failure != nil && failure.HistoryClarification != "" {
-				_, events := clarificationResponse(originalModel, clarificationText(failure.HistoryClarification))
+				_, events := clarificationResponse(originalModel, clarificationText(failure.HistoryClarification, failure))
 				for _, event := range events {
 					b, e := json.Marshal(event)
 					if e != nil {

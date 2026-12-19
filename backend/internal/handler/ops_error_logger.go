@@ -2718,12 +2718,14 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 
 	// Check if count_tokens errors should be ignored
 	if settings.IgnoreCountTokensErrors && isTokenCountRequestPath(requestPath) {
+		service.CountGatewayEvent("ignored_count_tokens")
 		return true
 	}
 
 	// Check if context canceled errors should be ignored (client disconnects)
 	if settings.IgnoreContextCanceled {
 		if strings.Contains(msgLower, opsErrContextCanceled) || strings.Contains(bodyLower, opsErrContextCanceled) {
+			service.CountGatewayEvent("ignored_cancelled")
 			return true
 		}
 	}
@@ -2731,6 +2733,7 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 	// Check if "no available accounts" errors should be ignored
 	if settings.IgnoreNoAvailableAccounts {
 		if strings.Contains(msgLower, opsErrNoAvailableAccounts) || strings.Contains(bodyLower, opsErrNoAvailableAccounts) {
+			service.CountGatewayEvent("ignored_no_account")
 			return true
 		}
 	}
@@ -2738,6 +2741,7 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 	// Check if invalid/missing API key errors should be ignored (user misconfiguration)
 	if settings.IgnoreInvalidApiKeyErrors {
 		if strings.Contains(bodyLower, opsErrInvalidAPIKey) || strings.Contains(bodyLower, opsErrAPIKeyRequired) {
+			service.CountGatewayEvent("ignored_auth")
 			return true
 		}
 	}
@@ -2748,6 +2752,7 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 			strings.Contains(bodyLower, opsErrInsufficientBalance) || strings.Contains(bodyLower, opsErrInsufficientAccountBalance) ||
 			strings.Contains(bodyLower, opsErrInsufficientQuota) ||
 			strings.Contains(msgLower, opsErrInsufficientBalance) || strings.Contains(msgLower, opsErrInsufficientAccountBalance) {
+			service.CountGatewayEvent("ignored_balance")
 			return true
 		}
 	}
@@ -2767,7 +2772,11 @@ func shouldSkipOpsClientClosed(c *gin.Context, ops *service.OpsService, status i
 	if !ops.OpsAdvancedSettingsSnapshot().IgnoreContextCanceled {
 		return false
 	}
-	return !hasOpsUpstreamErrorContext(c)
+	if !hasOpsUpstreamErrorContext(c) {
+		service.CountGatewayEvent("ignored_cancelled")
+		return true
+	}
+	return false
 }
 
 // shouldSkipOpsErrorLogForCyber：cyber_policy 命中的请求由 recordCyberPolicyIfMarked

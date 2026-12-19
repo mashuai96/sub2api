@@ -13,6 +13,29 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func (h *OpsHandler) GetGatewayHealth(c *gin.Context) {
+	if h.opsService == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")
+		return
+	}
+	if err := h.opsService.RequireMonitoringEnabled(c.Request.Context()); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	hours, err := strconv.Atoi(c.DefaultQuery("hours", "1"))
+	if err != nil || hours != 1 && hours != 6 && hours != 24 {
+		response.BadRequest(c, "hours must be 1, 6 or 24")
+		return
+	}
+	data, err := h.opsService.GatewayHealth(c.Request.Context(), hours)
+	if err != nil {
+		response.Error(c, http.StatusServiceUnavailable, "Gateway health unavailable")
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	response.Success(c, data)
+}
+
 // GetDashboardOverview returns vNext ops dashboard overview (raw path).
 // GET /api/v1/admin/ops/dashboard/overview
 func (h *OpsHandler) GetDashboardOverview(c *gin.Context) {

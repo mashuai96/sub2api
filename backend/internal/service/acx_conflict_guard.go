@@ -25,7 +25,7 @@ func (s *OpenAIGatewayService) WithACXConflictIdentity(ctx context.Context, h ht
 	if scope.principal == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, acxScopeKey{}, acxScope{principal: keyedACX(scope.principal, "buffered/v1")})
+	return context.WithValue(scoped, acxScopeKey{}, acxScope{principal: keyedACX(scope.principal, "buffered/v1")})
 }
 
 type acxConflictAttempt struct {
@@ -80,7 +80,7 @@ func (s *OpenAIGatewayService) acxConflictKey(ctx context.Context, req *http.Req
 	if gjson.GetBytes(body, "previous_response_id").Exists() || gjson.GetBytes(body, "conversation").Exists() {
 		return ""
 	}
-	data, _ := json.Marshal([]any{"acx-conflict/v1", a.ID, a.UpdatedAt.UnixNano(), a.Status, a.Schedulable, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), req.Header.Values(acxHistoryAck), sha256.Sum256(body)})
+	data, _ := json.Marshal([]any{"acx-conflict/v2", ctx.Value(acxConflictGenerationKey{}), a.ID, a.UpdatedAt.UnixNano(), a.Status, a.Schedulable, req.URL.String(), sha256.Sum256([]byte(req.Header.Get("Authorization"))), req.Header.Values("Session-Id"), req.Header.Values("Session_id"), req.Header.Values("X-Codex-Turn-State"), req.Header.Values("X-ACX-Progress-Scope"), req.Header.Values("X-ACX-Progress-Parent"), req.Header.Values(acxHistoryAck), sha256.Sum256(body)})
 	return keyedACX(scope.principal, string(data))
 }
 
@@ -94,7 +94,9 @@ func (a *acxCapabilityCache) noteConflict(key string, resp *http.Response, failu
 	d := structuredUpstreamError(failure.ResponseBody).Get("details")
 	// Membership and route filters can change as soon as an operator finishes
 	// moving an account. Never let a history stop outlive the route denial.
-	if d.Get("owner_reason").Str == "owner_route_unavailable" || d.Get("retryable").Type == gjson.True || (!failure.Recovery.AutomaticRetryExhausted && d.Get("retryable").Type != gjson.False) {
+	// A delayed delivery proof can arrive between attempts without changing
+	// the body. Never cache missing/changed evidence as a permanent conflict.
+	if d.Get("projection_refusal").Exists() || acxOwnerAccessRefusal(d) || d.Get("retryable").Type == gjson.True || (!failure.Recovery.AutomaticRetryExhausted && d.Get("retryable").Type != gjson.False) {
 		return
 	}
 	reason := d.Get("message").Str

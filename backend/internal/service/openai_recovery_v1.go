@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -150,6 +151,17 @@ func ConstrainOpenAIRecovery(c *gin.Context, f *UpstreamFailoverError) {
 		return
 	}
 	applyACXRecoveryV1(f, f.ResponseBody)
+	if f.Reason == "acx_request_memory_capacity" {
+		v, _ := c.Get("subms_acx_memory_admission")
+		if v != f || c.Request == nil || c.Request.Context().Err() != nil || c.Writer == nil || c.Writer.Written() || IsResponseCommitted(c) || f.RecoveryReplayDenied {
+			f.RecoveryReplayDenied = true
+			return
+		}
+		f.SameAccountRetryDelay += time.Duration(rand.IntN(150)+1) * time.Millisecond
+		if deadline, ok := c.Request.Context().Deadline(); ok && !time.Now().Add(f.SameAccountRetryDelay).Before(deadline) {
+			f.RecoveryReplayDenied = true
+		}
+	}
 	value, ok := c.Get(openAIHTTPBudgetGinKey)
 	budget, _ := value.(*openAIHTTPBudget)
 	if !ok || budget == nil {

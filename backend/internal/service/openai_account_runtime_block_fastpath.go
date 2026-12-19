@@ -299,7 +299,8 @@ func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Cont
 		if len(canonicalModel) > 0 {
 			model = canonicalModel[0]
 		}
-		decision := s.recordOpenAIAccountModelTransientFailure(account, model, time.Now())
+		hint, _ := parseUpstreamRetryAfterDelay(headers, nil)
+		decision := s.getOpenAIAccountModelTransientState().recordFailure(account.ID, model, time.Now(), hint)
 		if decision.FailureStreak > 0 {
 			slog.Warn("openai_model_transient_state",
 				"account_id", account.ID,

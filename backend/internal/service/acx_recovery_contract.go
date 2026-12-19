@@ -37,7 +37,7 @@ func recordACXRiskUnavailable(c *gin.Context, account *Account, headers http.Hea
 		if failure.Recovery != nil && failure.Recovery.Execution == "not_started" {
 			event.Stage = "pre_dispatch"
 		}
-		for _, path := range []string{"details.reason", "details.message", "details.owner_reason", "details.item.predicate"} {
+		for _, path := range []string{"details.reason", "details.message", "details.owner_reason", "details.membership_state", "details.projection_refusal", "details.item.predicate"} {
 			if value := acxSafeDetail(v.Get(path).String()); value != "" {
 				if event.Detail != "" {
 					event.Detail += ", "

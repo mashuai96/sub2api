@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
 )
 
@@ -17,7 +18,7 @@ func (s *OpenAIGatewayService) WithACXHistoryIdentity(ctx context.Context, h htt
 	session, sessionOK := oneIdentity(h, "Session-Id", "Session_id")
 	conversation, conversationOK := oneIdentity(h, "Conversation-Id", "Conversation_id")
 	thread, threadOK := oneIdentity(h, "X-Codex-Thread-Id", "Thread-Id", "Thread_id")
-	if !sessionOK || !conversationOK || !threadOK || session == "" && conversation == "" ||
+	if !sessionOK || !conversationOK || !threadOK ||
 		!utf8.ValidString(session+conversation+thread) || len(body) > 16<<20 {
 		return ctx
 	}
@@ -74,6 +75,41 @@ func (s *OpenAIGatewayService) WithACXHistoryIdentity(ctx context.Context, h htt
 	if (h.Get(openAISubagentHeader) != "" || meta.Get(openAISubagentHeader).Exists()) && branch == "" {
 		return ctx
 	}
+	// A Codex desktop client may have no session header after a proxy drops
+	// underscore names. Accept only a unique explicit UUID thread, never a
+	// prompt key, window, parent or implicit fallback. This scope is private
+	// to history evidence; it is not a provider session or progress lease.
+	if session == "" && conversation == "" {
+		id, e := uuid.Parse(branch)
+		if e != nil || id.String() != branch || (id.Version() != 7 && id.Version() != 4) || id.Variant() != uuid.RFC4122 ||
+			h.Get(openAISubagentHeader) != "" || meta.Get(openAISubagentHeader).Exists() || h.Get(codexParentThreadIDHeader) != "" ||
+			meta.Get("parent_thread_id").Exists() || meta.Get("subagent_kind").Exists() || len(body) == 0 || !gjson.ValidBytes(body) ||
+			!parseRawJSONView(body).IsObject() || hasDuplicateJSONObjectKeys(parseRawJSONView(body)) {
+			return ctx
+		}
+		for _, raw := range turns {
+			t := gjson.Parse(raw)
+			if t.Get("subagent_kind").Exists() || t.Get("parent_thread_id").Exists() {
+				return ctx
+			}
+		}
+		scoped := h.Clone()
+		if scoped == nil {
+			scoped = make(http.Header)
+		}
+		scoped.Set("Session-Id", branch)
+		scoped.Set("Thread-Id", branch)
+		base := s.WithACXProgress(ctx, scoped, key, model)
+		bound, _ := base.Value(acxScopeKey{}).(acxScope)
+		if bound.principal == "" {
+			return ctx
+		}
+		if !gjson.GetBytes(body, "prompt_cache_key").Exists() && !gjson.GetBytes(body, "previous_response_id").Exists() && !gjson.GetBytes(body, "conversation").Exists() {
+			base = context.WithValue(base, acxAliasIdentityKey{}, true)
+		}
+		scope, _ := json.Marshal([]any{"explicit-thread-only/v1", branch, stream})
+		return context.WithValue(base, acxScopeKey{}, acxScope{principal: keyedACX(bound.principal, string(scope))})
+	}
 	// The ordinary OpenAI allowlist forwards underscore IDs only. Preserve
 	// the fact that an explicit hyphenated ID would otherwise be lost. Never
 	// derive affinity from the prompt, or override an existing cache owner.
@@ -98,10 +134,11 @@ func (s *OpenAIGatewayService) WithACXHistoryIdentity(ctx context.Context, h htt
 	if thread == "" && branch != "" {
 		scoped.Set("Thread-Id", branch)
 	}
-	bound, _ := s.WithACXProgress(ctx, scoped, key, model).Value(acxScopeKey{}).(acxScope)
+	base := s.WithACXProgress(ctx, scoped, key, model)
+	bound, _ := base.Value(acxScopeKey{}).(acxScope)
 	if bound.principal == "" {
 		return ctx
 	}
 	extra, _ := json.Marshal([]any{"history-only/v1", session, conversation, branch, stream})
-	return context.WithValue(ctx, acxScopeKey{}, acxScope{principal: keyedACX(bound.principal, string(extra))})
+	return context.WithValue(base, acxScopeKey{}, acxScope{principal: keyedACX(bound.principal, string(extra))})
 }

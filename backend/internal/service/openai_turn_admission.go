@@ -463,6 +463,15 @@ func (s *OpenAIGatewayService) admitOpenAITurn(ctx context.Context, c *gin.Conte
 			return nil, denyOpenAITurn("media_file_unavailable")
 		}
 	}
+	if c != nil && c.Request != nil && c.Request.Method == "POST" && GetOpenAIClientTransport(c) != OpenAIClientTransportWS && latest.Platform == PlatformOpenAI && latest.Type == AccountTypeAPIKey && !latest.IsPoolMode() {
+		canonical := canonicalOpenAIAccountSchedulingModel(latest, outboundModel)
+		if !s.getOpenAIAccountModelTransientState().admitProbe(latest.ID, canonical, c.Request.Context().Done(), time.Now()) {
+			if c.Writer != nil && !c.Writer.Written() && c.Writer.Header().Get("Retry-After") == "" {
+				c.Header("Retry-After", "1")
+			}
+			return nil, denyOpenAITurn("model_runtime_blocked")
+		}
+	}
 	return s.prepareAuthConnection(ctx, c, latest, selected, outboundModel, authority.managed)
 }
 
@@ -538,7 +547,7 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	if reason := openAIImageRequestRejection(ctx, latest, outboundModel); reason != "" {
 		return nil, denyOpenAITurn(reason)
 	}
-	if s.getOpenAIAccountModelTransientState().isBlocked(latest.ID, openAIAccountModelTransientModel(outboundModel), time.Now()) {
+	if !s.getOpenAIAccountModelTransientState().blockedUntilFor(latest.ID, openAIAccountModelTransientModel(outboundModel), time.Now(), false).IsZero() {
 		return nil, denyOpenAITurn("model_runtime_blocked")
 	}
 	if latest.IsOpenAI() && (latest.isRateLimitActiveForKey(outboundModel) ||

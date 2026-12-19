@@ -547,6 +547,7 @@ type ContentModerationHashCache interface {
 }
 
 type ContentModerationService struct {
+	auditKeyWarnings         [2]auditWarningWindow
 	accountRepo              AccountRepository
 	cyberEvidence            *cyberevidence.Service
 	settingRepo              SettingRepository
@@ -1241,12 +1242,16 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 		if cfg.Mode == ContentModerationModePreBlock {
 			s.recordPreBlockSyncMetric(0, ContentModerationActionError)
 		}
-		slog.Warn("content_moderation.skip_no_audit_api_keys",
-			"user_id", input.UserID,
-			"api_key_id", input.APIKeyID,
-			"group_id", contentModerationLogGroupID(input.GroupID),
-			"endpoint", input.Endpoint,
-			"protocol", input.Protocol)
+		CountGatewayEvent("audit_skipped")
+		i := 0
+		if input.UpstreamConfig != nil {
+			i = 1
+			CountGatewayEvent("audit_override_skipped")
+		}
+		if count, warn := s.auditKeyWarnings[i].observe(runtimeSnapshot.configDigest, time.Now()); warn {
+			CountGatewayEvent("audit_warnings")
+			slog.Warn("content_moderation.skip_no_audit_api_keys", "mode", cfg.Mode, "upstream_override", i == 1, "skipped_since_warning", count)
+		}
 		return allow, nil
 	}
 	if cfg.Mode == ContentModerationModeObserve {

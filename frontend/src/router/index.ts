@@ -565,6 +565,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, requiresRequestCapture: true, titleKey: 'admin.requestCapture.title' }
   },
   {
+    path: '/admin/ops/gateway-health',
+    name: 'AdminOpsGatewayHealth',
+    component: () => import('@/views/admin/ops/GatewayHealthView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Gateway health', titleKey: 'admin.ops.gatewayHealth.title' }
+  },
+  {
     path: '/admin/ops',
     name: 'AdminOps',
     component: () => import('@/views/admin/ops/OpsDashboard.vue'),

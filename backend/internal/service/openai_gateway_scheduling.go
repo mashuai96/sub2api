@@ -508,6 +508,9 @@ func openAICompatibleAccountEligibilityFailureReasonBeforeProfit(ctx context.Con
 	if !account.IsOpenAICompatible() || !openAISchedulingPlatformMatchesAccount(ctx, account, platform) {
 		return "platform_mismatch"
 	}
+	if chatToolProtocolMismatch(ctx, account, requestedModel, requiredCapability) {
+		return "chat_tools_require_responses"
+	}
 	if reason := openAIImageRequestRejection(ctx, account, requestedModel); reason != "" {
 		return reason
 	}
@@ -1066,7 +1069,7 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsStickyHit(ctx 
 	selected, compactBlocked, filterStats := s.selectBestAccount(ctx, groupID, platform, accounts, requestedModel, excludedIDs, requireCompact, requiredCapability, preferLowUpstreamRate)
 
 	if selected == nil {
-		return nil, false, noAvailableOpenAISelectionError(requestedModel, compactBlocked, filterStats.summary(""))
+		return nil, false, filterStats.exhausted(requestedModel, compactBlocked)
 	}
 
 	hydrated, err := s.hydrateSelectedAccount(ctx, selected, groupID)
@@ -1565,7 +1568,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 			continue
 		}
 		if s.isOpenAIAccountRequestRuntimeBlocked(acc, requestedModel, requireCompact) {
-			filterStats.exclude("runtime_blocked")
+			filterStats.runtimeBlock(s, acc, requestedModel)
 			continue
 		}
 		if needsUpstreamCheck && s.isUpstreamModelRestrictedByChannel(ctx, *groupID, acc, requestedModel, requireCompact) {
@@ -1594,7 +1597,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		if rpmEligible > 0 && rpmExhausted == rpmEligible {
 			return nil, fmt.Errorf("%w: all eligible OAuth accounts are at their per-minute limit", ErrOpenAIRPMExhausted)
 		}
-		return nil, noAvailableOpenAISelectionError(requestedModel, false, filterStats.summary(""))
+		return nil, filterStats.exhausted(requestedModel, false)
 	}
 	feedback := s.defaultFeedbackPenalties(ctx, groupID, requestedModel, candidates)
 	rateOrder := openAILegacyUpstreamRateOrder{}
