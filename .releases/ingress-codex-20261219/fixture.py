@@ -1,5 +1,5 @@
 """Run on the host (root), never inside production containers. No application mounts."""
-from release import BIN,checksum,BEFORE,AFTER,ARCH,TARGETS,require,fetch
+from release import BIN,checksum,inputs,AFTER,require,fetch
 from render import render
 from parts import read_parts
 import tarfile,io,subprocess,os,hashlib,stat,json,time,re
@@ -43,11 +43,7 @@ def isolated(code,timeout=45):
 
 def tests(which):
     root=Path(__file__).resolve().parent
-    if ARCH.exists():
-        originals=[(ARCH/f'{i}.before').read_bytes() for i in range(3)]
-    else:
-        originals=[f.read_bytes() for f in TARGETS]
-    require([hashlib.sha256(x).hexdigest() for x in originals]==BEFORE, 'input drift')
+    originals=inputs()
     pieces=read_parts(root)
     cfg=render(*(x.decode() for x in originals),pieces)
     require([hashlib.sha256(x.encode()).hexdigest() for x in cfg]==AFTER,'unreviewed render')

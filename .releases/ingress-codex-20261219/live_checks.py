@@ -40,7 +40,7 @@ def probe_live():
         del p['key']
         p['matches']=len(items)
         if not items:continue
-        p['entry']={k:v for k,v in items[0].items() if k not in ('id','app_id','client','ts')}
+        p['entry']={k:v for k,v in items[0].items() if k not in ('id','app_id','client','ts','sub_client')}
     return dict(at=clock(),unchanged=old==snapshot(),probes=probes)
 
 def assert_live(result):

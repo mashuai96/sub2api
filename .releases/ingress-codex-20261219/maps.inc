@@ -18,3 +18,15 @@ map $http_accept_encoding $ry_enc {
     ~*gzip gzip;
     ~*zstd zstd;
 }
+map "$ry_upload_site:$upstream_http_x_client_request_id" $ry_sub_client {
+    default "";
+    "~*^o2qudao:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$" $upstream_http_x_client_request_id;
+}
+map $sent_http_content_encoding $ry_sent_coding {
+    default other;
+    "" identity;
+    identity identity;
+    gzip gzip;
+    zstd zstd;
+    br br;
+}

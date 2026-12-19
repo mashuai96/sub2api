@@ -7,10 +7,11 @@ local function sample()
             and (ngx.var.uri == "/responses" or ngx.var.uri == "/v1/responses")
             and ngx.req.get_method() == "POST"
             and (ngx.var.sent_http_content_type or ""):lower():find("^text/event%-stream") ~= nil
-            and (ngx.var.sent_http_content_encoding or "") == ""
         if c.ry_sse then
             c.ry_head = ""
-            ngx.var.ry_terminal = "unseen"
+            local enc = (ngx.var.sent_http_content_encoding or ""):lower()
+            c.ry_encoded = enc ~= "" and enc ~= "identity"
+            ngx.var.ry_terminal = c.ry_encoded and "encoded" or "unseen"
         end
     end
     if not c.ry_sse then return end
@@ -42,12 +43,16 @@ local function sample()
         if tag == "completed" or tag == "failed" or tag == "incomplete" or tag == "cancelled"
             or tag == "done" or tag == "done_marker" then c.ry_event = tag end
     end
-    if not c.ry_end then
-        local b = ngx.arg[1] or ""
-        if not c.ry_started and #b > 0 then
+    local b = ngx.arg[1] or ""
+    if #b > 0 then
+        c.ry_last_ms = elapsed()
+        if not c.ry_started then
             c.ry_started = true
-            ngx.var.ry_first_ms = elapsed()
+            ngx.var.ry_first_ms = c.ry_last_ms
         end
+    end
+    -- Do not decompress or infer a completion from an encoded stream.
+    if not c.ry_encoded and not c.ry_end then
         local i = 1
         while i <= #b and not c.ry_end do
             local stop = b:find("\n", i, true)
@@ -61,6 +66,7 @@ local function sample()
         end
     end
     if ngx.arg[2] then
+        if c.ry_last_ms then ngx.var.ry_last_ms = c.ry_last_ms end
         if c.ry_work_ms then ngx.var.ry_last_work_ms = c.ry_work_ms end
         ngx.var.ry_eof_ms = elapsed()
     end

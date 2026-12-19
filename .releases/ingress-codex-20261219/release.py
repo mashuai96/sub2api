@@ -56,8 +56,19 @@ def service_record(services):
     return {name:[c['Id'], c['Image'], c['State']['StartedAt'], c['State']['Status'],
                   c['State'].get('Health',{}).get('Status'), c['State']['Pid']]
             for name, c in services.items()}
-BEFORE = ['277de94e18eaec4ec2f778df1c25413396491d5f2c39c32a2d0db5af753979d8','748a5f3600ece9a2d8ec5a57d25897e9fab9848994c99465be90957680211e99','b7be45d9a8596e1dd1ea159dd3636bbb414f3549b353ba469febbeb7a4708cd2']
-AFTER = ["6f3a87db52932519682922200b92c68a4ae35d4278272749cc5aca55a76d02fe","b03c8bff62b3df03095ac1518f68b685e8a273115cdb4c52b4275ea998776dde","af3ed32bec9fb6c4cb700265df12e33a3f44dc5ede6d837c2cc79eef7f979e36"]
+INPUT_ARCH = ARCH
+ARCH = Path('/opt/riyue-ingress-20261219-stream-metrics')
+INPUT_HASHES = ['277de94e18eaec4ec2f778df1c25413396491d5f2c39c32a2d0db5af753979d8','748a5f3600ece9a2d8ec5a57d25897e9fab9848994c99465be90957680211e99','b7be45d9a8596e1dd1ea159dd3636bbb414f3549b353ba469febbeb7a4708cd2']
+BEFORE = ["6f3a87db52932519682922200b92c68a4ae35d4278272749cc5aca55a76d02fe","b03c8bff62b3df03095ac1518f68b685e8a273115cdb4c52b4275ea998776dde","af3ed32bec9fb6c4cb700265df12e33a3f44dc5ede6d837c2cc79eef7f979e36"]
+AFTER = ["81a8fdabcac18877bcf3a2165f946220ec3779ab5df9ec320ef262a0924ef033","d554992637252afa6cb2489b2e97b1383aab834ebd79a5fe29f7c29c316c05e3","03e524560f6e2c1085c1b599c9c634e4a89d6b85704f686fbc0e552517f0c999"]
+
+def inputs():
+    require(INPUT_ARCH.resolve(strict=True)==INPUT_ARCH and classify(INPUT_ARCH)==[0,0,0o700],'source archive')
+    files=[INPUT_ARCH/f'{i}.before' for i in range(3)]
+    require(all(x.is_file() and not x.is_symlink() and classify(x)==[0,0,0o600] for x in files),'source permissions')
+    bodies=[x.read_bytes() for x in files]
+    require([digest(x) for x in bodies]==INPUT_HASHES, 'original archived inputs')
+    return bodies
 STABLE = {
     str(BIN): '6daa54e5004b38780ef357f4dffb3a3befafc3d16acdb6724ffcfa7e6015e51d',
     str(MAIN): '071ce3ce431910842e27531799d40bdab3bdd655966513c47fc5913cd4006c20',
@@ -176,7 +187,7 @@ def changed_workers(old):
 def build(parts):
     originals = [v.read_bytes() for v in TARGETS]
     require([digest(x) for x in originals]==BEFORE,'release base changed')
-    result = render(*(x.decode() for x in originals), parts)
+    result = render(*(x.decode() for x in inputs()), parts)
     candidate = [x.encode() for x in result]
     require([digest(x) for x in candidate]==AFTER,'candidate differs from sandbox')
     return originals,candidate
