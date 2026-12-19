@@ -1,0 +1,35 @@
+{
+  "upstream_commit": "70fbbaf08dc927d82e28d7051879ec4f09596e15",
+  "source_tree": "41620ae774b5b2ed3d91148627cef84d5f1f08b5",
+  "source_paths": [
+    ".releases/official-9006-v2.30.2/source",
+    ".releases/official-9007-v2.30.2/source"
+  ],
+  "application_version": "2.30.2",
+  "application_changes": [],
+  "program_rebuilt": false,
+  "applied": "2026-12-19T20:15:30.730003+08:00",
+  "port": 9006,
+  "peer_unchanged": true,
+  "configuration_changes": {
+    "CHANNEL_MONITOR_V2_DISABLE_AGGREGATOR": {
+      "from": "1",
+      "to": "0"
+    }
+  },
+  "rendered_repair_sha256": "d84de92292fd0d5ec9106ca18da3b2e7fa4ca6c80d3dc33cc1acfe2edf96983a",
+  "dry_run_and_commit_match": true,
+  "verification": {
+    "minutes": 116,
+    "rollups_match": true,
+    "active_components": 6,
+    "watermark_advances": true
+  },
+  "files": {
+    "render.go": "7f031d650a12cb608e0563af781693f60a142baf0c37c39d154680e380eaae6e",
+    "9006.env.example": "384f9713fceed1a11668913fdb5b89ca29ba3e32256217e74610ed53e310f9f0",
+    "9007.env.example": "5aac3d8fc8039e3e96b94675b314a13b4bc8295f0f2989b87e41d03d11e1b524",
+    "README.md": "386570b367dd408ffbfa67489605a38d707833f38f58b1ed8a66928e8c04dd0b",
+    "rebuild-verified.sql.in": "c10d60cb9cd7c2bae4ac34270c4f0b7397498977e1d6a3b9226c48b1b304f8e4"
+  }
+}

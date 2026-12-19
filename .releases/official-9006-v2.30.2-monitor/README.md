@@ -1,0 +1,9 @@
+# Channel monitor for Sub2API v2.30.2 (9006 / 9007)
+
+The official V3 status page reads the V2 minute tables and rollups. With the last legacy writer stopped, both official instances had the aggregator disabled. Re-enable only on 9006. This flag is read at process startup. The env examples are individual settings to merge, not replacement files. Keep the reader on 9007 disabled. No change to traffic, scheduler ownership, application binaries, or migrations.
+
+Full upstream source for both slots is in ../official-9006-v2.30.2/source and ../official-9007-v2.30.2/source (commit 70fbbaf08dc927d82e28d7051879ec4f09596e15, tree 41620ae774b5b2ed3d91148627cef84d5f1f08b5). After draining 9006, recreate only that service using its existing image, verify /health and /readyz on both instances and watch channel_monitor_v2_watermarks.data_through advance. To roll back the switch, restore the prior 9006 value 1 after draining, then recreate just that service. Ensure another aggregator owns future coverage first. Do not erase valid aggregates on rollback.
+
+The historical repair is one-time, for [2026-12-19 18:09, 20:05) Asia/Shanghai. It is not a startup migration. render.go reproduces the matching v2.30.2 aggregation expressions and advisory lock. The archived repair SQL uses a repeatable-read transaction, the same advisory lock, a watermark and an empty-window guard. It verifies per-minute group totals, histograms and errors before commit. No requests, billing rows or watermarks are changed. This interval is already populated; do not run it again.
+
+For publication only the six private group IDs in the final validation are represented by a parameter. The deployed SQL digest is in the manifest. The validation was first run with ROLLBACK, then with COMMIT. Both returned 116 minutes, 17,699 successful requests, 268 errors and 34,636 latency samples, with no per-group discrepancy. The 18:00–20:00 minute, five-minute and hourly totals agree.

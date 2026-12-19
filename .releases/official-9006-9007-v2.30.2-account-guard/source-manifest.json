@@ -1,0 +1,27 @@
+{
+  "upstream_commit": "70fbbaf08dc927d82e28d7051879ec4f09596e15",
+  "source_tree": "41620ae774b5b2ed3d91148627cef84d5f1f08b5",
+  "source_paths": [
+    ".releases/official-9006-v2.30.2/source",
+    ".releases/official-9007-v2.30.2/source"
+  ],
+  "application_version": "2.30.2",
+  "application_changes": [],
+  "program_rebuilt": false,
+  "applied": "2026-12-19T19:42:55.570551+08:00",
+  "ports": [
+    9006,
+    9007
+  ],
+  "verification": {
+    "fixture_and_rollback": true,
+    "function_config": true,
+    "trigger_preserved": true,
+    "save_status": 200
+  },
+  "files": {
+    "apply.sql": "7dc25ea96409df79e3e4d47d1663c597f01729807f13276a23c8a82c34046822",
+    "rollback.sql": "556bc794e40dcf08567855adc2ce2d8f6143337212de55e3a29ca13bfd7d708c",
+    "README.md": "7889da8c0322f585ba755bd45125c18638638844bbb922a6b899bc2bdba14ea8"
+  }
+}
