@@ -1,0 +1,46 @@
+{
+  "activation": "2026-12-19T22:22:49+08:00",
+  "installed": [
+    "6f3a87db52932519682922200b92c68a4ae35d4278272749cc5aca55a76d02fe",
+    "b03c8bff62b3df03095ac1518f68b685e8a273115cdb4c52b4275ea998776dde",
+    "af3ed32bec9fb6c4cb700265df12e33a3f44dc5ede6d837c2cc79eef7f979e36"
+  ],
+  "isolated": [
+    "64 mixed uploads",
+    "11 stream fixtures",
+    "5 real-time threshold cases",
+    "4 loopback TLS checks",
+    "1 public invalid-credential check"
+  ],
+  "origin": [
+    "277de94e18eaec4ec2f778df1c25413396491d5f2c39c32a2d0db5af753979d8",
+    "748a5f3600ece9a2d8ec5a57d25897e9fab9848994c99465be90957680211e99",
+    "b7be45d9a8596e1dd1ea159dd3636bbb414f3549b353ba469febbeb7a4708cd2"
+  ],
+  "parent": "8c921d4de629c332aedd04544b8f977bdcdac127",
+  "protected_files": 93,
+  "schema": 1,
+  "scope": "nginx ingress only",
+  "services_unchanged": true,
+  "source_sha256": {
+    "README.md": "5f6bb1ed7c0d2748462b03907ad00c5661745f545d8f0fa50e92a011a3d7d24c",
+    "case_bounds.py": "5e59afcfc7b69ea338784f1813047ab66451899f11c462108713bd95343b01c1",
+    "case_framing.py": "f847793b69a3f9af8a9e17174ebc73c1db5b163a84acdbc6716c9738ee458c3b",
+    "case_time.py": "35d537e1fe173dcb7cf6652759a4b5d54377fd0858d5df6494bfd8901ac65d16",
+    "fixture.py": "27b542eb853fddcd3432c0d35d48af83efba74b12bbc15bc54604a7c18db5da2",
+    "live_checks.py": "6c420ec8c510231fbd47e7192f0bd2f01c47125df1ee6c33a476edb4af900f8b",
+    "location.inc": "54682135ab5ea2c4a5d9fd41a6d5be34efa9176dc868b2018f158c26212b77a1",
+    "log.inc": "fa0493c0e08ddaaeb1037b46fa6ce70b0c4d83c5f514507fe47139b8115e54bc",
+    "maps.inc": "5169f0312382a52124fcc0244f48d84aeefc7723ec43ebdae9fb94f4c271c185",
+    "parts.py": "8fb84cac621465bdb8691ec3bc5b637aaa9dbb5eff43b05b959bacea6d51ded8",
+    "release.py": "b09ba35daab9c26afe2316b45a0ff2c00acf0e9d2b9bad27932c65cbbc2b354e",
+    "render.py": "3b8ace1b81a3b6b7561a411ad3f6f0afa2cf2e167c9172b95564377e004bc3fc",
+    "sandbox.py": "9d3c7fb8aad1f968095f97a2241da99c8dd439ba1034936144e6b990ef705f87",
+    "stalled.inc": "ae76b85a27700ec634e38080cf0762aecca645f001a10f94028f5c5c456564b0",
+    "stream.lua": "8894323f089a9e9a5380b1bc5df4cdcbe3bb95359c18b090ba026e4aa41ea1c2",
+    "test_client.py": "2fb9019ddeba79ab3649b691af6744260d372903ce8cbe34bd64a8d6df41e59e",
+    "upload.lua": "bf9fc3ae1b5c43a54527de8f3c1498a6f55367def2938ddeee4d5eceb2970e9d",
+    "vars.inc": "17629a7411e19242c953733f361ab8be1bcaff2b86df6f0de0e4bbe14a37fb76"
+  },
+  "traffic_changed": false
+}
