@@ -25,18 +25,17 @@ const (
 // Only expensive numerical evidence is cached. Monitor permissions/configuration,
 // account deletion and process-local HTTP counters never cross this boundary.
 type performanceDisplaySnapshot struct {
-	RequestOutcomes *service.AccountRequestOutcomes `json:"request_outcomes,omitempty"`
-	AccountID       int64                           `json:"account_id"`
-	Minutes         int                             `json:"minutes"`
-	At              time.Time                       `json:"at"`
-	TPS             *float64                        `json:"tps"`
-	TTFT            *float64                        `json:"ttft"`
-	Cache           *float64                        `json:"cache"`
-	Degradation     *float64                        `json:"degradation"`
-	TPSSamples      int                             `json:"tps_samples"`
-	TTFTSamples     int                             `json:"ttft_samples"`
-	CacheSamples    int                             `json:"cache_samples"`
-	QualitySamples  int                             `json:"quality_samples"`
+	AccountID      int64     `json:"account_id"`
+	Minutes        int       `json:"minutes"`
+	At             time.Time `json:"at"`
+	TPS            *float64  `json:"tps"`
+	TTFT           *float64  `json:"ttft"`
+	Cache          *float64  `json:"cache"`
+	Degradation    *float64  `json:"degradation"`
+	TPSSamples     int       `json:"tps_samples"`
+	TTFTSamples    int       `json:"ttft_samples"`
+	CacheSamples   int       `json:"cache_samples"`
+	QualitySamples int       `json:"quality_samples"`
 }
 
 type performanceDisplayJob struct {
@@ -60,7 +59,7 @@ type accountPerformanceDisplayCache struct {
 
 func newAccountPerformanceDisplayCache(rdb *redis.Client, database string, load performanceDisplayLoad) *accountPerformanceDisplayCache {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &accountPerformanceDisplayCache{redis: rdb, prefix: "account-performance:v2:" + database + ":", load: load, ctx: ctx, cancel: cancel, pending: make(map[performanceDisplayJob]bool), jobs: make(chan performanceDisplayJob, performanceDisplayQueueSize)}
+	return &accountPerformanceDisplayCache{redis: rdb, prefix: "account-performance:v1:" + database + ":", load: load, ctx: ctx, cancel: cancel, pending: make(map[performanceDisplayJob]bool), jobs: make(chan performanceDisplayJob, performanceDisplayQueueSize)}
 }
 func (c *accountPerformanceDisplayCache) key(j performanceDisplayJob) string {
 	return fmt.Sprintf("%s%d:%d", c.prefix, j.minutes, j.id)
@@ -197,7 +196,6 @@ func (c *accountPerformanceDisplayCache) refresh(jobs []performanceDisplayJob) {
 			continue
 		}
 		snapshot := performanceDisplaySnapshot{AccountID: j.id, Minutes: j.minutes, At: now, TPS: m.AvgTPS, TTFT: m.AvgTTFTMs, Cache: m.AvgCachePercent, Degradation: m.DegradationPercent, TPSSamples: m.TPSSamples, TTFTSamples: m.TTFTSamples, CacheSamples: m.CacheSamples, QualitySamples: m.QualitySamples}
-		snapshot.RequestOutcomes = m.RequestOutcomes
 		raw, e := json.Marshal(snapshot)
 		if e != nil {
 			continue
@@ -257,7 +255,6 @@ func (r *accountPerformanceRepository) readDisplay(ctx context.Context, ids []in
 		}
 		v, ok := cached[j.id]
 		if ok {
-			m.RequestOutcomes = v.RequestOutcomes
 			m.AvgTPS, m.AvgTTFTMs, m.AvgCachePercent, m.DegradationPercent = v.TPS, v.TTFT, v.Cache, v.Degradation
 			m.TPSSamples, m.TTFTSamples, m.CacheSamples, m.QualitySamples = v.TPSSamples, v.TTFTSamples, v.CacheSamples, v.QualitySamples
 			m.WindowStart, m.WindowEnd = v.At.Add(-time.Duration(minutes)*time.Minute), v.At

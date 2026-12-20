@@ -661,134 +661,6 @@ func (_u *GroupUpdate) ClearVideoPrice1080p() *GroupUpdate {
 	return _u
 }
 
-// SetVideoPricingMode sets the "video_pricing_mode" field.
-func (_u *GroupUpdate) SetVideoPricingMode(v string) *GroupUpdate {
-	_u.mutation.SetVideoPricingMode(v)
-	return _u
-}
-
-// SetNillableVideoPricingMode sets the "video_pricing_mode" field if the given value is not nil.
-func (_u *GroupUpdate) SetNillableVideoPricingMode(v *string) *GroupUpdate {
-	if v != nil {
-		_u.SetVideoPricingMode(*v)
-	}
-	return _u
-}
-
-// SetVideoPriceRules sets the "video_price_rules" field.
-func (_u *GroupUpdate) SetVideoPriceRules(v []map[string]interface{}) *GroupUpdate {
-	_u.mutation.SetVideoPriceRules(v)
-	return _u
-}
-
-// AppendVideoPriceRules appends value to the "video_price_rules" field.
-func (_u *GroupUpdate) AppendVideoPriceRules(v []map[string]interface{}) *GroupUpdate {
-	_u.mutation.AppendVideoPriceRules(v)
-	return _u
-}
-
-// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
-func (_u *GroupUpdate) SetVideoPerRequestPrice480p(v float64) *GroupUpdate {
-	_u.mutation.ResetVideoPerRequestPrice480p()
-	_u.mutation.SetVideoPerRequestPrice480p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice480p sets the "video_per_request_price_480p" field if the given value is not nil.
-func (_u *GroupUpdate) SetNillableVideoPerRequestPrice480p(v *float64) *GroupUpdate {
-	if v != nil {
-		_u.SetVideoPerRequestPrice480p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice480p adds value to the "video_per_request_price_480p" field.
-func (_u *GroupUpdate) AddVideoPerRequestPrice480p(v float64) *GroupUpdate {
-	_u.mutation.AddVideoPerRequestPrice480p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
-func (_u *GroupUpdate) ClearVideoPerRequestPrice480p() *GroupUpdate {
-	_u.mutation.ClearVideoPerRequestPrice480p()
-	return _u
-}
-
-// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
-func (_u *GroupUpdate) SetVideoPerRequestPrice720p(v float64) *GroupUpdate {
-	_u.mutation.ResetVideoPerRequestPrice720p()
-	_u.mutation.SetVideoPerRequestPrice720p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice720p sets the "video_per_request_price_720p" field if the given value is not nil.
-func (_u *GroupUpdate) SetNillableVideoPerRequestPrice720p(v *float64) *GroupUpdate {
-	if v != nil {
-		_u.SetVideoPerRequestPrice720p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice720p adds value to the "video_per_request_price_720p" field.
-func (_u *GroupUpdate) AddVideoPerRequestPrice720p(v float64) *GroupUpdate {
-	_u.mutation.AddVideoPerRequestPrice720p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
-func (_u *GroupUpdate) ClearVideoPerRequestPrice720p() *GroupUpdate {
-	_u.mutation.ClearVideoPerRequestPrice720p()
-	return _u
-}
-
-// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
-func (_u *GroupUpdate) SetVideoPerRequestPrice1080p(v float64) *GroupUpdate {
-	_u.mutation.ResetVideoPerRequestPrice1080p()
-	_u.mutation.SetVideoPerRequestPrice1080p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field if the given value is not nil.
-func (_u *GroupUpdate) SetNillableVideoPerRequestPrice1080p(v *float64) *GroupUpdate {
-	if v != nil {
-		_u.SetVideoPerRequestPrice1080p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice1080p adds value to the "video_per_request_price_1080p" field.
-func (_u *GroupUpdate) AddVideoPerRequestPrice1080p(v float64) *GroupUpdate {
-	_u.mutation.AddVideoPerRequestPrice1080p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
-func (_u *GroupUpdate) ClearVideoPerRequestPrice1080p() *GroupUpdate {
-	_u.mutation.ClearVideoPerRequestPrice1080p()
-	return _u
-}
-
-// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
-func (_u *GroupUpdate) SetVideoMaxInflightPerUser(v int) *GroupUpdate {
-	_u.mutation.ResetVideoMaxInflightPerUser()
-	_u.mutation.SetVideoMaxInflightPerUser(v)
-	return _u
-}
-
-// SetNillableVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field if the given value is not nil.
-func (_u *GroupUpdate) SetNillableVideoMaxInflightPerUser(v *int) *GroupUpdate {
-	if v != nil {
-		_u.SetVideoMaxInflightPerUser(*v)
-	}
-	return _u
-}
-
-// AddVideoMaxInflightPerUser adds value to the "video_max_inflight_per_user" field.
-func (_u *GroupUpdate) AddVideoMaxInflightPerUser(v int) *GroupUpdate {
-	_u.mutation.AddVideoMaxInflightPerUser(v)
-	return _u
-}
-
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (_u *GroupUpdate) SetVideoModelPrices(v map[string]map[string]float64) *GroupUpdate {
 	_u.mutation.SetVideoModelPrices(v)
@@ -1759,11 +1631,6 @@ func (_u *GroupUpdate) check() error {
 			return &ValidationError{Name: "subscription_type", err: fmt.Errorf(`ent: validator failed for field "Group.subscription_type": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.VideoMaxInflightPerUser(); ok {
-		if err := group.VideoMaxInflightPerUserValidator(v); err != nil {
-			return &ValidationError{Name: "video_max_inflight_per_user", err: fmt.Errorf(`ent: validator failed for field "Group.video_max_inflight_per_user": %w`, err)}
-		}
-	}
 	if v, ok := _u.mutation.SearchPricePer1k(); ok {
 		if err := group.SearchPricePer1kValidator(v); err != nil {
 			return &ValidationError{Name: "search_price_per_1k", err: fmt.Errorf(`ent: validator failed for field "Group.search_price_per_1k": %w`, err)}
@@ -1996,50 +1863,6 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.VideoPrice1080pCleared() {
 		_spec.ClearField(group.FieldVideoPrice1080p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPricingMode(); ok {
-		_spec.SetField(group.FieldVideoPricingMode, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.VideoPriceRules(); ok {
-		_spec.SetField(group.FieldVideoPriceRules, field.TypeJSON, value)
-	}
-	if value, ok := _u.mutation.AppendedVideoPriceRules(); ok {
-		_spec.AddModifier(func(u *sql.UpdateBuilder) {
-			sqljson.Append(u, group.FieldVideoPriceRules, value)
-		})
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice480p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice480p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice480pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice720p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice720p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice720pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice1080p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice1080p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice1080pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoMaxInflightPerUser(); ok {
-		_spec.SetField(group.FieldVideoMaxInflightPerUser, field.TypeInt, value)
-	}
-	if value, ok := _u.mutation.AddedVideoMaxInflightPerUser(); ok {
-		_spec.AddField(group.FieldVideoMaxInflightPerUser, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.VideoModelPrices(); ok {
 		_spec.SetField(group.FieldVideoModelPrices, field.TypeJSON, value)
@@ -3177,134 +3000,6 @@ func (_u *GroupUpdateOne) ClearVideoPrice1080p() *GroupUpdateOne {
 	return _u
 }
 
-// SetVideoPricingMode sets the "video_pricing_mode" field.
-func (_u *GroupUpdateOne) SetVideoPricingMode(v string) *GroupUpdateOne {
-	_u.mutation.SetVideoPricingMode(v)
-	return _u
-}
-
-// SetNillableVideoPricingMode sets the "video_pricing_mode" field if the given value is not nil.
-func (_u *GroupUpdateOne) SetNillableVideoPricingMode(v *string) *GroupUpdateOne {
-	if v != nil {
-		_u.SetVideoPricingMode(*v)
-	}
-	return _u
-}
-
-// SetVideoPriceRules sets the "video_price_rules" field.
-func (_u *GroupUpdateOne) SetVideoPriceRules(v []map[string]interface{}) *GroupUpdateOne {
-	_u.mutation.SetVideoPriceRules(v)
-	return _u
-}
-
-// AppendVideoPriceRules appends value to the "video_price_rules" field.
-func (_u *GroupUpdateOne) AppendVideoPriceRules(v []map[string]interface{}) *GroupUpdateOne {
-	_u.mutation.AppendVideoPriceRules(v)
-	return _u
-}
-
-// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
-func (_u *GroupUpdateOne) SetVideoPerRequestPrice480p(v float64) *GroupUpdateOne {
-	_u.mutation.ResetVideoPerRequestPrice480p()
-	_u.mutation.SetVideoPerRequestPrice480p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice480p sets the "video_per_request_price_480p" field if the given value is not nil.
-func (_u *GroupUpdateOne) SetNillableVideoPerRequestPrice480p(v *float64) *GroupUpdateOne {
-	if v != nil {
-		_u.SetVideoPerRequestPrice480p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice480p adds value to the "video_per_request_price_480p" field.
-func (_u *GroupUpdateOne) AddVideoPerRequestPrice480p(v float64) *GroupUpdateOne {
-	_u.mutation.AddVideoPerRequestPrice480p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
-func (_u *GroupUpdateOne) ClearVideoPerRequestPrice480p() *GroupUpdateOne {
-	_u.mutation.ClearVideoPerRequestPrice480p()
-	return _u
-}
-
-// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
-func (_u *GroupUpdateOne) SetVideoPerRequestPrice720p(v float64) *GroupUpdateOne {
-	_u.mutation.ResetVideoPerRequestPrice720p()
-	_u.mutation.SetVideoPerRequestPrice720p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice720p sets the "video_per_request_price_720p" field if the given value is not nil.
-func (_u *GroupUpdateOne) SetNillableVideoPerRequestPrice720p(v *float64) *GroupUpdateOne {
-	if v != nil {
-		_u.SetVideoPerRequestPrice720p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice720p adds value to the "video_per_request_price_720p" field.
-func (_u *GroupUpdateOne) AddVideoPerRequestPrice720p(v float64) *GroupUpdateOne {
-	_u.mutation.AddVideoPerRequestPrice720p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
-func (_u *GroupUpdateOne) ClearVideoPerRequestPrice720p() *GroupUpdateOne {
-	_u.mutation.ClearVideoPerRequestPrice720p()
-	return _u
-}
-
-// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
-func (_u *GroupUpdateOne) SetVideoPerRequestPrice1080p(v float64) *GroupUpdateOne {
-	_u.mutation.ResetVideoPerRequestPrice1080p()
-	_u.mutation.SetVideoPerRequestPrice1080p(v)
-	return _u
-}
-
-// SetNillableVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field if the given value is not nil.
-func (_u *GroupUpdateOne) SetNillableVideoPerRequestPrice1080p(v *float64) *GroupUpdateOne {
-	if v != nil {
-		_u.SetVideoPerRequestPrice1080p(*v)
-	}
-	return _u
-}
-
-// AddVideoPerRequestPrice1080p adds value to the "video_per_request_price_1080p" field.
-func (_u *GroupUpdateOne) AddVideoPerRequestPrice1080p(v float64) *GroupUpdateOne {
-	_u.mutation.AddVideoPerRequestPrice1080p(v)
-	return _u
-}
-
-// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
-func (_u *GroupUpdateOne) ClearVideoPerRequestPrice1080p() *GroupUpdateOne {
-	_u.mutation.ClearVideoPerRequestPrice1080p()
-	return _u
-}
-
-// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
-func (_u *GroupUpdateOne) SetVideoMaxInflightPerUser(v int) *GroupUpdateOne {
-	_u.mutation.ResetVideoMaxInflightPerUser()
-	_u.mutation.SetVideoMaxInflightPerUser(v)
-	return _u
-}
-
-// SetNillableVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field if the given value is not nil.
-func (_u *GroupUpdateOne) SetNillableVideoMaxInflightPerUser(v *int) *GroupUpdateOne {
-	if v != nil {
-		_u.SetVideoMaxInflightPerUser(*v)
-	}
-	return _u
-}
-
-// AddVideoMaxInflightPerUser adds value to the "video_max_inflight_per_user" field.
-func (_u *GroupUpdateOne) AddVideoMaxInflightPerUser(v int) *GroupUpdateOne {
-	_u.mutation.AddVideoMaxInflightPerUser(v)
-	return _u
-}
-
 // SetVideoModelPrices sets the "video_model_prices" field.
 func (_u *GroupUpdateOne) SetVideoModelPrices(v map[string]map[string]float64) *GroupUpdateOne {
 	_u.mutation.SetVideoModelPrices(v)
@@ -4288,11 +3983,6 @@ func (_u *GroupUpdateOne) check() error {
 			return &ValidationError{Name: "subscription_type", err: fmt.Errorf(`ent: validator failed for field "Group.subscription_type": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.VideoMaxInflightPerUser(); ok {
-		if err := group.VideoMaxInflightPerUserValidator(v); err != nil {
-			return &ValidationError{Name: "video_max_inflight_per_user", err: fmt.Errorf(`ent: validator failed for field "Group.video_max_inflight_per_user": %w`, err)}
-		}
-	}
 	if v, ok := _u.mutation.SearchPricePer1k(); ok {
 		if err := group.SearchPricePer1kValidator(v); err != nil {
 			return &ValidationError{Name: "search_price_per_1k", err: fmt.Errorf(`ent: validator failed for field "Group.search_price_per_1k": %w`, err)}
@@ -4542,50 +4232,6 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if _u.mutation.VideoPrice1080pCleared() {
 		_spec.ClearField(group.FieldVideoPrice1080p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPricingMode(); ok {
-		_spec.SetField(group.FieldVideoPricingMode, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.VideoPriceRules(); ok {
-		_spec.SetField(group.FieldVideoPriceRules, field.TypeJSON, value)
-	}
-	if value, ok := _u.mutation.AppendedVideoPriceRules(); ok {
-		_spec.AddModifier(func(u *sql.UpdateBuilder) {
-			sqljson.Append(u, group.FieldVideoPriceRules, value)
-		})
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice480p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice480p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice480pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice480p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice720p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice720p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice720pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice720p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoPerRequestPrice1080p(); ok {
-		_spec.SetField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64, value)
-	}
-	if value, ok := _u.mutation.AddedVideoPerRequestPrice1080p(); ok {
-		_spec.AddField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64, value)
-	}
-	if _u.mutation.VideoPerRequestPrice1080pCleared() {
-		_spec.ClearField(group.FieldVideoPerRequestPrice1080p, field.TypeFloat64)
-	}
-	if value, ok := _u.mutation.VideoMaxInflightPerUser(); ok {
-		_spec.SetField(group.FieldVideoMaxInflightPerUser, field.TypeInt, value)
-	}
-	if value, ok := _u.mutation.AddedVideoMaxInflightPerUser(); ok {
-		_spec.AddField(group.FieldVideoMaxInflightPerUser, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.VideoModelPrices(); ok {
 		_spec.SetField(group.FieldVideoModelPrices, field.TypeJSON, value)

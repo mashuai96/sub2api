@@ -79,24 +79,6 @@ func main() {
 		log.Print(err)
 		os.Exit(2)
 	}
-	if *showVersion {
-		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
-		return
-	}
-	standby, err := parseMigrationStandby(os.Getenv("RUNTIME_MIGRATION_STANDBY"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	if standby {
-		if *migrateOnly || *checkMigrations || *setupMode || *migrateMihomo != "" || *checkMihomo != "" {
-			log.Fatal("maintenance commands are unavailable during migration standby")
-		}
-		log.Print("Migration standby: business traffic and all application workers are disabled")
-		if err := runMigrationStandbyServer(); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
 	if *migrateOnly || *checkMigrations {
 		runMigrationCommand(*checkMigrations)
 		return
@@ -119,6 +101,11 @@ func main() {
 			log.Fatalf("Mihomo migration failed: %v", err)
 		}
 		log.Print("Mihomo migration staged; original configuration retained")
+		return
+	}
+
+	if *showVersion {
+		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
 		return
 	}
 
@@ -297,7 +284,6 @@ func runMainServer() {
 	log.Println("Shutting down server...")
 
 	app.Lifecycle.BeginDrain()
-	log.Printf("Request drain started: active_requests=%d timeout=%s withdrawal_delay_seconds=%d", app.Lifecycle.ActiveRequests(), cfg.Server.ShutdownTimeout(), cfg.Server.ShutdownDrainDelay)
 	if delay := time.Duration(cfg.Server.ShutdownDrainDelay) * time.Second; delay > 0 {
 		time.Sleep(delay)
 	}
@@ -309,9 +295,7 @@ func runMainServer() {
 	}
 
 	if err := app.Lifecycle.Wait(ctx); err != nil {
-		log.Printf("Active request drain deadline reached: active_requests=%d error=%v", app.Lifecycle.ActiveRequests(), err)
-	} else {
-		log.Println("Active request drain completed")
+		log.Printf("Active request drain deadline reached: %v", err)
 	}
 	if err := app.Server.Close(); err != nil {
 		log.Printf("Closing server connections: %v", err)

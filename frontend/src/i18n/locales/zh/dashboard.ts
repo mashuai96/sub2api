@@ -78,7 +78,6 @@ export default {
 
   // API Keys
   keys: {
-    moreActions: '{name} 的更多操作',
     title: 'API 密钥',
     description: '管理您的 API 密钥和访问令牌',
     searchPlaceholder: '搜索名称或Key...',
@@ -510,14 +509,14 @@ export default {
     latency: '延迟',
     latencyFirstTokenShort: '首字',
     latencyFirstToken: '服务端首字',
-    latencyFirstTokenHint: '服务端首字使用记录中的 first_token_ms，沿用 2.19.4 计时口径，不以含转发前等待或首事件时间替换；不是客户端端到端耗时。',
+    latencyFirstTokenHint: '服务端首字使用实测服务端边界，包含记录口径内的准入和先前尝试，不是客户端端到端耗时。',
     latencyDurationShort: '总耗时',
-    latencyDurationHint: '服务端总耗时使用记录中的 duration_ms，沿用 2.19.4 计时口径，平均 TPS 也使用此总耗时；不是客户端端到端耗时。',
+    latencyDurationHint: '服务端总耗时使用记录口径内的实测服务端边界，包含内部重试，不是客户端端到端耗时。平均 TPS 仍使用原总耗时。',
     latencyDuration: '服务端总耗时',
-    latencyTps: '平均 TPS',
     performance: '性能',
     performanceTps: 'TPS',
     performanceCache: '缓存',
+    latencyTps: '平均 TPS',
     latencyTpsHint: '平均 TPS = 输出 Token ÷ 总耗时(秒). 包含等待时间及上游计入输出用量的推理 Token, 不代表模型实际生成速度.',
     latencyCacheRate: '缓存率',
     latencyCacheRateHint: '缓存率 = 缓存读取 {read} ÷ (输入 {input} + 缓存读取 {read} + 缓存写入 {write})。与渠道监控和用量趋势同一口径。',

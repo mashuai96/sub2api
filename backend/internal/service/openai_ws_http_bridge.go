@@ -854,16 +854,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 				return nil, resetErr
 			}
 			if turn == 1 && !strictSession {
-				transportErr := s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
-				var denied *UpstreamFailoverError
-				if !errors.As(transportErr, &denied) || !denied.RecoveryReplayDenied {
-					return nil, transportErr
-				}
-				clientError := buildOpenAIWSHTTPBridgeErrorEvent(http.StatusBadGateway, denied.ClientMessage)
-				if writeErr := writeClientMessage(clientError); writeErr == nil {
-					markOpenAIWSClientVisibleFailure(c, "error", clientError)
-				}
-				return nil, err
+				return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, true)
 			}
 			safeErr := sanitizeUpstreamErrorMessage(err.Error())
 			clientError := buildOpenAIWSHTTPBridgeErrorEvent(http.StatusBadGateway, "Upstream request failed")
@@ -879,22 +870,6 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
 		_ = resp.Body.Close()
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
-		if resp.StatusCode == 409 && !statefulSession && !strictSession && ctx.Err() == nil && readErr == nil && len(respBody) < openAIWSHTTPBridgeErrorBodyLimitBytes && (resp.ContentLength <= 0 || int64(len(respBody)) == resp.ContentLength) {
-			if failure := s.acxFinalFailure(c, account, resp, respBody, true); failure != nil && failure.HistoryClarification != "" {
-				_, events := clarificationResponse(originalModel, clarificationText(failure.HistoryClarification, failure))
-				for _, event := range events {
-					b, e := json.Marshal(event)
-					if e != nil {
-						return nil, e
-					}
-					if e = writeClientMessage(b); e != nil {
-						return nil, e
-					}
-				}
-				logOpenAIWSModeInfo("clarification_required kind=%s turn=%d", failure.HistoryClarification, turn)
-				return &OpenAIForwardResult{UpstreamTerminalEvent: "local.clarification_required"}, nil
-			}
-		}
 		if readErr == nil && len(respBody) < openAIWSHTTPBridgeErrorBodyLimitBytes {
 			if failure := s.observeMediaRejection(ctx, c, account, body, resp.StatusCode, resp.Header, respBody, turn == 1 && !strictSession && !preserveAgentHistory); failure != nil && failure.ShouldRetryNextAccount() {
 				return nil, failure

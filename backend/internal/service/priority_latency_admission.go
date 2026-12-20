@@ -242,10 +242,7 @@ type priorityLatencyTurn struct {
 func (s *OpenAIGatewayService) priorityLatencyBeforeSend(ctx context.Context, account *Account) (resultErr error) {
 	defer func() {
 		if resultErr == nil {
-			resultErr = s.dispatchExtraction(ctx, account)
-			if resultErr == nil {
-				markAccountSmallInputDispatched(ctx, account)
-			}
+			markAccountSmallInputDispatched(ctx, account)
 		}
 	}()
 	turn, _ := ctx.Value(priorityLatencyTurnKey{}).(*priorityLatencyTurn)

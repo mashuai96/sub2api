@@ -96,28 +96,6 @@ function mountModal(extraProps: Record<string, unknown> = {}) {
 }
 
 describe('BulkEditAccountModal', () => {
-  it('applies an explicit small-input disable only to selected OpenAI accounts', async () => {
-    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="small-input-enabled"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="bulk-small-input-apply"]').setValue(true)
-    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent'); await flushPromises()
-    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], { extra: { openai_small_input_guard_enabled: false, openai_small_input_guard_threshold: 500 } })
-    wrapper.unmount()
-  })
-  it('saves a configured small-input threshold and rejects invalid edits', async () => {
-    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['oauth'] })
-    await flushPromises()
-    await wrapper.get('[data-testid="bulk-small-input-apply"]').setValue(true)
-    await wrapper.get('[data-testid="small-input-enabled"]').trigger('click')
-    await wrapper.get('[data-testid="small-input-threshold"]').setValue(0)
-    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent'); await flushPromises()
-    expect(adminAPI.accounts.bulkUpdate).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="small-input-threshold"]').setValue(800)
-    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent'); await flushPromises()
-    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], { extra: { openai_small_input_guard_enabled: true, openai_small_input_guard_threshold: 800 } })
-    wrapper.unmount()
-  })
   it('repairs OAuth alias scope without replacing mappings or enabling BPS', async () => {
     const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['oauth'] })
     await wrapper.get('[data-testid="enable-model-aliases"]').setValue(true)

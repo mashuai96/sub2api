@@ -134,8 +134,6 @@ func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 	// share prepareUsageLogInsert's order. Appended fields must not move this
 	// assertion onto session_id (or another nullable text argument).
 	columns := strings.Split(usageLogSelectColumns, ", ")
-	// Video quality is persisted separately after the usage insert.
-	columns = slices.DeleteFunc(columns, func(column string) bool { return column == "video_quality" })
 	require.Len(t, columns, len(prepared.args)+1)
 	idx := slices.Index(columns, "upstream_request_id") - 1
 	require.GreaterOrEqual(t, idx, 0)

@@ -607,7 +607,6 @@ export type GroupPlatform = AccountPlatform | 'composite'
 
 export type VideoModelPrices = Record<string, Record<string, number>>
 
-
 export type SubscriptionType = 'standard' | 'subscription'
 
 export interface OpenAIMessagesDispatchModelConfig {
@@ -2200,12 +2199,6 @@ export interface UsageLog {
   }
 
   // 图片生成字段
-  video_count?: number
-  video_billing_mode?: 'per_second' | 'per_request' | null
-  video_resolution?: string | null
-  video_duration_seconds?: number | null
-  video_quality?: string | null
-  video_url?: string | null
   image_count: number
   image_size: string | null
   image_input_size: string | null
@@ -2513,7 +2506,6 @@ export interface ObserverSetupOptions {
 }
 
 export interface UpdateUserRequest {
-  usage_view?: 'default' | 'legacy_2_19_4' | 'latest'
   /** Optional operation reason recorded by the admin audit middleware, not user notes. */
   reason?: string
   email?: string

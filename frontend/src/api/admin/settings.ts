@@ -5,7 +5,6 @@ import type { PlazaCurrencySettings } from '@/api/modelPlaza';
  */
 
 import { apiClient } from "../client";
-import type { UsageViewMode } from "../usageView";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import type {
   AccountPlatform,
@@ -843,7 +842,6 @@ export interface SystemSettings {
   // Allow user view error requests
   error_requests_balance_mode: 'hide' | 'collapse';
   allow_user_view_error_requests: boolean;
-  usage_view_default?: UsageViewMode;
   usage_show_long_context_badge: boolean;
   usage_show_cache_rate: boolean;
   usage_show_cache_rate_to_users: boolean;
@@ -1225,7 +1223,6 @@ export interface UpdateSettingsRequest {
 
   error_requests_balance_mode?: 'hide' | 'collapse';
   allow_user_view_error_requests?: boolean;
-  usage_view_default?: UsageViewMode;
   usage_show_long_context_badge?: boolean;
   usage_show_cache_rate?: boolean;
   usage_show_cache_rate_to_users?: boolean;

@@ -46,15 +46,6 @@ func UpstreamRequestIDFromHeaders(account *Account, h http.Header) string {
 	return strings.TrimSpace(h.Get(name))
 }
 
-// Error traces honor the same explicit binding as usage. Unconfigured accounts
-// retain their historical error-only x-request-id fallback.
-func upstreamErrorRequestID(account *Account, h http.Header) string {
-	if UpstreamRequestIDHeaderName(account) != "" {
-		return UpstreamRequestIDFromHeaders(account, h)
-	}
-	return strings.TrimSpace(h.Get("x-request-id"))
-}
-
 // usageUpstreamRequestIDPtr 生成落库到 usage_logs.upstream_request_id 的值。
 // WS 轮次没有 HTTP 响应头，保持 nil；超长时截断到列宽而不是让整条用量行失败。
 func usageUpstreamRequestIDPtr(account *Account, h http.Header, wsMode bool) *string {

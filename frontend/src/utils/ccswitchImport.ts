@@ -15,7 +15,6 @@ export interface CcSwitchImportConfig {
 }
 
 export interface CcSwitchImportDeeplinkInput {
-  model?: string
   baseUrl: string
   platform?: GroupPlatform | null
   clientType: CcSwitchClientType
@@ -115,7 +114,6 @@ export function resolveCcSwitchImportConfig(
 
 export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput): string {
   const config = resolveCcSwitchImportConfig(input.platform, input.clientType, input.baseUrl)
-  if (input.model?.trim()) config.model = input.model.trim()
   const entries: [string, string][] = [
     ['resource', 'provider'],
     ['app', config.app],

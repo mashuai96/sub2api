@@ -6860,31 +6860,6 @@
 	                <Toggle v-model="form.backend_mode_enabled" />
 	              </div>
 
-              <fieldset data-testid="usage-view-default" :disabled="saving" class="min-w-0">
-                <legend class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t("usageView.defaultTitle") }}
-                </legend>
-                <div class="inline-flex max-w-full flex-wrap gap-1 rounded-md bg-gray-100 p-1 dark:bg-dark-800">
-                  <label
-                    v-for="option in usageViewDefaultOptions"
-                    :key="option.value"
-                    class="min-w-0 max-w-full"
-                    :class="saving ? 'cursor-wait opacity-60' : 'cursor-pointer'"
-                  >
-                    <input
-                      v-model="form.usage_view_default"
-                      type="radio"
-                      name="usage-view-default"
-                      :value="option.value"
-                      class="peer sr-only"
-                    />
-                    <span class="block break-words rounded px-3 py-2 text-sm font-medium text-gray-600 peer-checked:bg-white peer-checked:text-primary-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 dark:text-gray-300 dark:peer-checked:bg-dark-700 dark:peer-checked:text-primary-300">
-                      {{ t(option.labelKey) }}
-                    </span>
-                  </label>
-                </div>
-              </fieldset>
-
 	              <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label
@@ -10107,7 +10082,6 @@ import { extractApiErrorMessage, extractI18nErrorMessage } from "@/utils/apiErro
 import { useAppStore, useAuthStore } from "@/stores";
 import { formatBalanceRechargeMultiplier } from "@/utils/rechargeBonus";
 import { useAdminSettingsStore } from "@/stores/adminSettings";
-import { useUsageViewStore } from "@/stores/usageView";
 import GroupQualityRoutingSettings from "@/components/admin/GroupQualityRoutingSettings.vue";
 import SmartOpsSidebarSettings from "@/components/settings/SmartOpsSidebarSettings.vue";
 import ErrorRequestSettings from '@/components/settings/ErrorRequestSettings.vue';
@@ -10135,11 +10109,6 @@ const authStore = useAuthStore();
 // 关闭 step-up 开关是敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 码重试
 const settingsStepUp = useStepUp();
 const adminSettingsStore = useAdminSettingsStore();
-const usageViewStore = useUsageViewStore();
-const usageViewDefaultOptions = [
-  { value: "legacy_2_19_4", labelKey: "usageView.legacy" },
-  { value: "latest", labelKey: "usageView.latest" },
-] as const;
 const isZhLocale = computed(() => locale.value.startsWith("zh"));
 
 function localText(zh: string, en: string): string {
@@ -10801,7 +10770,6 @@ type SettingsForm = Omit<
   | "wechat_connect_mobile_enabled"
   | "openai_oauth_scheduling_rate_multiplier"
 > & {
-  usage_view_default: NonNullable<SystemSettings["usage_view_default"]>;
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
   api_key_multi_group_enabled: boolean;
   catfk_enabled: boolean;
@@ -10864,7 +10832,6 @@ const schedulingThresholdPlatforms = SCHEDULING_THRESHOLD_PLATFORMS;
 // made on the monitor page is not overwritten by this page's older copy.
 let loadedChannelMonitorMode: 'v1' | 'v2' | 'v3' = 'v1'
 const channelMonitorModes = ['v1', 'v2', 'v3'] as const
-let loadedUsageViewDefault: SettingsForm["usage_view_default"] = "legacy_2_19_4";
 const modelPlazaModes = ['v1', 'v2'] as const
 let loadedModelPlazaMode: ModelPlazaMode = 'v1'
 let loadedPlazaPerformance = false
@@ -11230,7 +11197,6 @@ const form = reactive<SettingsForm>({
   // Allow user view error requests
   error_requests_balance_mode: 'hide' as 'hide' | 'collapse',
   allow_user_view_error_requests: false,
-  usage_view_default: "legacy_2_19_4",
   // 使用详情中长上下文计费 x2 徽标展示（默认开启）
   usage_show_long_context_badge: true,
   usage_show_cache_rate: true,
@@ -12247,8 +12213,6 @@ async function loadSettings() {
       }
     }
     form.smart_ops_hidden_menu_items = [...(settings.smart_ops_hidden_menu_items ?? DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS)];
-    form.usage_view_default = settings.usage_view_default === "latest" ? "latest" : "legacy_2_19_4";
-    loadedUsageViewDefault = form.usage_view_default;
     savedBalanceMergeEnabled = !!settings.balance_merge_settlement_enabled;
     balanceMergeUserIDsText.value = (settings.balance_merge_settlement_user_ids ?? []).join(", ");
     // For this optional override, null explicitly selects per-account rates.
@@ -13104,7 +13068,6 @@ async function saveSettings() {
       agent_reseller_enabled: form.agent_reseller_enabled,
       error_requests_balance_mode: form.error_requests_balance_mode,
       allow_user_view_error_requests: form.allow_user_view_error_requests,
-      usage_view_default: form.usage_view_default,
       usage_show_long_context_badge: form.usage_show_long_context_badge,
       usage_show_cache_rate: form.usage_show_cache_rate,
       usage_show_cache_rate_to_users: form.usage_show_cache_rate_to_users,
@@ -13189,9 +13152,6 @@ async function saveSettings() {
       }
     }
     form.smart_ops_hidden_menu_items = [...adminSettingsStore.smartOpsHiddenMenuItems];
-    form.usage_view_default = updated.usage_view_default === "latest" ? "latest" : "legacy_2_19_4";
-    const usageViewDefaultChanged = form.usage_view_default !== loadedUsageViewDefault;
-    loadedUsageViewDefault = form.usage_view_default;
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
@@ -13264,9 +13224,6 @@ async function saveSettings() {
             : [],
         }));
       openaiFastPolicyLoaded.value = true;
-    }
-    if (usageViewDefaultChanged) {
-      await usageViewStore.load();
     }
     // Save web search emulation config separately (errors handled internally)
     const wsOk = await saveWebSearchConfig();

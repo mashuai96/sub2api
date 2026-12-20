@@ -637,20 +637,6 @@ func (_c *UsageLogCreate) SetNillableVideoCount(v *int) *UsageLogCreate {
 	return _c
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (_c *UsageLogCreate) SetVideoQuality(v string) *UsageLogCreate {
-	_c.mutation.SetVideoQuality(v)
-	return _c
-}
-
-// SetNillableVideoQuality sets the "video_quality" field if the given value is not nil.
-func (_c *UsageLogCreate) SetNillableVideoQuality(v *string) *UsageLogCreate {
-	if v != nil {
-		_c.SetVideoQuality(*v)
-	}
-	return _c
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (_c *UsageLogCreate) SetVideoResolution(v string) *UsageLogCreate {
 	_c.mutation.SetVideoResolution(v)
@@ -702,12 +688,6 @@ func (_c *UsageLogCreate) SetCustomerCostDetails(v map[string]interface{}) *Usag
 // SetQueueTiming sets the "queue_timing" field.
 func (_c *UsageLogCreate) SetQueueTiming(v map[string]interface{}) *UsageLogCreate {
 	_c.mutation.SetQueueTiming(v)
-	return _c
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (_c *UsageLogCreate) SetCacheReadBilling(v map[string]interface{}) *UsageLogCreate {
-	_c.mutation.SetCacheReadBilling(v)
 	return _c
 }
 
@@ -1242,10 +1222,6 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec.SetField(usagelog.FieldVideoCount, field.TypeInt, value)
 		_node.VideoCount = value
 	}
-	if value, ok := _c.mutation.VideoQuality(); ok {
-		_spec.SetField(usagelog.FieldVideoQuality, field.TypeString, value)
-		_node.VideoQuality = &value
-	}
 	if value, ok := _c.mutation.VideoResolution(); ok {
 		_spec.SetField(usagelog.FieldVideoResolution, field.TypeString, value)
 		_node.VideoResolution = &value
@@ -1265,10 +1241,6 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.QueueTiming(); ok {
 		_spec.SetField(usagelog.FieldQueueTiming, field.TypeJSON, value)
 		_node.QueueTiming = value
-	}
-	if value, ok := _c.mutation.CacheReadBilling(); ok {
-		_spec.SetField(usagelog.FieldCacheReadBilling, field.TypeJSON, value)
-		_node.CacheReadBilling = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(usagelog.FieldCreatedAt, field.TypeTime, value)
@@ -2245,24 +2217,6 @@ func (u *UsageLogUpsert) AddVideoCount(v int) *UsageLogUpsert {
 	return u
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (u *UsageLogUpsert) SetVideoQuality(v string) *UsageLogUpsert {
-	u.Set(usagelog.FieldVideoQuality, v)
-	return u
-}
-
-// UpdateVideoQuality sets the "video_quality" field to the value that was provided on create.
-func (u *UsageLogUpsert) UpdateVideoQuality() *UsageLogUpsert {
-	u.SetExcluded(usagelog.FieldVideoQuality)
-	return u
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (u *UsageLogUpsert) ClearVideoQuality() *UsageLogUpsert {
-	u.SetNull(usagelog.FieldVideoQuality)
-	return u
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (u *UsageLogUpsert) SetVideoResolution(v string) *UsageLogUpsert {
 	u.Set(usagelog.FieldVideoResolution, v)
@@ -2332,24 +2286,6 @@ func (u *UsageLogUpsert) UpdateQueueTiming() *UsageLogUpsert {
 // ClearQueueTiming clears the value of the "queue_timing" field.
 func (u *UsageLogUpsert) ClearQueueTiming() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldQueueTiming)
-	return u
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (u *UsageLogUpsert) SetCacheReadBilling(v map[string]interface{}) *UsageLogUpsert {
-	u.Set(usagelog.FieldCacheReadBilling, v)
-	return u
-}
-
-// UpdateCacheReadBilling sets the "cache_read_billing" field to the value that was provided on create.
-func (u *UsageLogUpsert) UpdateCacheReadBilling() *UsageLogUpsert {
-	u.SetExcluded(usagelog.FieldCacheReadBilling)
-	return u
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (u *UsageLogUpsert) ClearCacheReadBilling() *UsageLogUpsert {
-	u.SetNull(usagelog.FieldCacheReadBilling)
 	return u
 }
 
@@ -3374,27 +3310,6 @@ func (u *UsageLogUpsertOne) UpdateVideoCount() *UsageLogUpsertOne {
 	})
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (u *UsageLogUpsertOne) SetVideoQuality(v string) *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetVideoQuality(v)
-	})
-}
-
-// UpdateVideoQuality sets the "video_quality" field to the value that was provided on create.
-func (u *UsageLogUpsertOne) UpdateVideoQuality() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateVideoQuality()
-	})
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (u *UsageLogUpsertOne) ClearVideoQuality() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearVideoQuality()
-	})
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (u *UsageLogUpsertOne) SetVideoResolution(v string) *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
@@ -3476,27 +3391,6 @@ func (u *UsageLogUpsertOne) UpdateQueueTiming() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearQueueTiming() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearQueueTiming()
-	})
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (u *UsageLogUpsertOne) SetCacheReadBilling(v map[string]interface{}) *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetCacheReadBilling(v)
-	})
-}
-
-// UpdateCacheReadBilling sets the "cache_read_billing" field to the value that was provided on create.
-func (u *UsageLogUpsertOne) UpdateCacheReadBilling() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateCacheReadBilling()
-	})
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (u *UsageLogUpsertOne) ClearCacheReadBilling() *UsageLogUpsertOne {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearCacheReadBilling()
 	})
 }
 
@@ -4687,27 +4581,6 @@ func (u *UsageLogUpsertBulk) UpdateVideoCount() *UsageLogUpsertBulk {
 	})
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (u *UsageLogUpsertBulk) SetVideoQuality(v string) *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetVideoQuality(v)
-	})
-}
-
-// UpdateVideoQuality sets the "video_quality" field to the value that was provided on create.
-func (u *UsageLogUpsertBulk) UpdateVideoQuality() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateVideoQuality()
-	})
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (u *UsageLogUpsertBulk) ClearVideoQuality() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearVideoQuality()
-	})
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (u *UsageLogUpsertBulk) SetVideoResolution(v string) *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
@@ -4789,27 +4662,6 @@ func (u *UsageLogUpsertBulk) UpdateQueueTiming() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearQueueTiming() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearQueueTiming()
-	})
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (u *UsageLogUpsertBulk) SetCacheReadBilling(v map[string]interface{}) *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.SetCacheReadBilling(v)
-	})
-}
-
-// UpdateCacheReadBilling sets the "cache_read_billing" field to the value that was provided on create.
-func (u *UsageLogUpsertBulk) UpdateCacheReadBilling() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.UpdateCacheReadBilling()
-	})
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (u *UsageLogUpsertBulk) ClearCacheReadBilling() *UsageLogUpsertBulk {
-	return u.Update(func(s *UsageLogUpsert) {
-		s.ClearCacheReadBilling()
 	})
 }
 

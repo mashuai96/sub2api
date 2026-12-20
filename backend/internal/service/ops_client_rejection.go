@@ -71,9 +71,6 @@ func IsOpsModelCapabilityRejection(status, upstreamStatus int, message string) b
 // Mark explicit user rejections without discarding the provider evidence needed
 // to diagnose a wrong model mapping. Provider balances/auth/capacity stay errors.
 func NormalizeOpsClientRejection(entry *OpsInsertErrorLogInput) {
-	if normalizeOpsPolicyCooldown(entry) {
-		return
-	}
 	if entry == nil || entry.StatusCode < 400 || entry.ErrorPhase == "account_auth" {
 		return
 	}

@@ -10,7 +10,7 @@ type grokForbiddenFailoverBudget struct {
 }
 
 func (b *grokForbiddenFailoverBudget) canRetry(err *service.UpstreamFailoverError, switchCount int) bool {
-	if err == nil || (!err.ShouldRetryNextAccount() && !(err.SameAccountRetryOnly() && err.RetryableOnSameAccount)) {
+	if err == nil || !err.ShouldRetryNextAccount() {
 		return false
 	}
 	if err.Reason == service.GrokUnknownForbiddenReason && !b.active {

@@ -66,7 +66,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			streamResult.firstTokenMs = nil
 		}
 	}()
-	defer beginUpstreamProbeObservation(c, resp)()
 	upstreamTerminal := beginOpsUpstreamSSETerminal(c)
 	ctx = bindOpenAI429ResponseObservation(ctx, resp, c)
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -302,7 +301,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	responsesSemanticOutputSeen := false
 	capacityFailoverSuppressedLogged := false
 	failedMessage := ""
-	var classifiedTerminalErr *openAIClassifiedTerminalError
 	var grokScopedFailure error
 	clientOutputStarted := false
 	// Raw audio requests can receive a provisional error on either OAuth or
@@ -547,7 +545,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if grokScopedFailure != nil {
 				return resultWithUsage(), grokScopedFailure
 			}
-			return resultWithUsage(), openAIStreamTerminalError(failedMessage, classifiedTerminalErr)
+			return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
 		}
 		logOpenAISuccessMissingUsage(ctx, c, account, resp, usage, terminalEventType, clientDisconnected)
 		if terminalSuccessful && !clientDisconnected {
@@ -769,11 +767,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 					})
 				}
 				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted)
-				if !outputStarted && !cyberHit && openAIClassifiedFailure(account, 0, resp.Header, dataBytes) != nil {
-					sawFailedEvent = true
-					streamEarlyErr = s.newOpenAIStreamFailoverErrorWithModel(c, account, false, upstreamRequestID, dataBytes, failedMessage, mappedModel, resp.Header)
-					return
-				}
 				if stageFirstOutput && !outputStarted && !responsesSemanticOutputSeen && !eventStartsClientOutput &&
 					!clientDisconnected && !cyberHit && ctx.Err() == nil && isOpenAIInvalidEncryptedContentSSE(dataBytes, eventType) {
 					if policy, ok := ctx.Value(openAIEncryptedContentRecoveryContextKey{}).(openAIEncryptedContentRecoveryPolicy); ok &&
@@ -800,9 +793,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 					}
 				}
 				if outputStarted && !cyberHit {
-					if failure := openAIClassifiedFailure(account, 0, resp.Header, dataBytes); failure != nil {
-						classifiedTerminalErr = &openAIClassifiedTerminalError{failure.ClientMessage}
-					}
 					if codexFailureTerminal && eventType == "error" {
 						// OpenAI commonly follows a bare error with response.failed.
 						// Defer account health updates so the pair is applied once.
@@ -933,11 +923,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				line = "data: " + data
 				eventType = effectiveOpenAISSEEventType(dataBytes, eventType)
 			}
-			if sanitized, changed := sanitizeClassifiedStreamError(account, dataBytes, eventType, c); changed {
-				dataBytes = sanitized
-				data = string(sanitized)
-				line = "data: " + data
-			}
 			if sanitizedData, sanitized := sanitizeOpenAIResponseFailedEventForClient(
 				dataBytes,
 				eventType,
@@ -974,7 +959,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if !steadyStreaming {
 				startsClientOutput = forceFlushFailedEvent || openAIStreamDataStartsClientOutput(data, eventType)
 				startsVisibleOutput = openAIStreamDataStartsVisibleOutput(data, eventType)
-				startsTTFTOutput = openAIStreamDataStartsTTFT(data, eventType, forceFlushFailedEvent, ttftMode)
 				metricPayload, metricType = metricEvent.observeLine("data: " + data)
 				if firstTokenMs == nil && ttftMode != OpenAITTFTModeVisible && openAIResponseStartsThinking(metricType) {
 					ms := int(time.Since(startTime).Milliseconds())
@@ -988,7 +972,10 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				deliveryObservation.data(metricPayload, metricType)
 				pluginMetadataEvent.data(metricPayload, metricType)
 				startsSemanticOutput = openAIStreamDataStartsSemanticTTFT(string(metricPayload), metricType)
-				// Keep the published legacy usage timer separate from the richer semantic timing.
+				startsTTFTOutput = startsVisibleOutput
+				if ttftMode != OpenAITTFTModeVisible {
+					startsTTFTOutput = startsSemanticOutput
+				}
 				startsLegacyTTFTOutput = startsVisibleOutput
 				if ttftMode != OpenAITTFTModeVisible {
 					startsLegacyTTFTOutput = forceFlushFailedEvent || openAIStreamDataStartsLegacySemanticTTFT(data, eventType)
@@ -1307,7 +1294,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				if grokScopedFailure != nil {
 					return resultWithUsage(), grokScopedFailure
 				}
-				return resultWithUsage(), openAIStreamTerminalError(failedMessage, classifiedTerminalErr)
+				return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
 			}
 			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
 			if remaining := streamInterval - time.Since(lastRead); remaining > 0 {
@@ -2248,7 +2235,6 @@ func openAICacheCreationTTLTokensFromUsage(value gjson.Result, aggregate int) (i
 }
 
 func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (*openaiNonStreamingResult, error) {
-	defer beginUpstreamProbeObservation(c, resp)()
 	ctx = bindOpenAI429ResponseObservation(ctx, resp, c)
 	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {

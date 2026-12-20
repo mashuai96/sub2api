@@ -285,11 +285,6 @@ func VideoCount(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldVideoCount, v))
 }
 
-// VideoQuality applies equality check predicate on the "video_quality" field. It's identical to VideoQualityEQ.
-func VideoQuality(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEQ(FieldVideoQuality, v))
-}
-
 // VideoResolution applies equality check predicate on the "video_resolution" field. It's identical to VideoResolutionEQ.
 func VideoResolution(v string) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldVideoResolution, v))
@@ -2555,81 +2550,6 @@ func VideoCountLTE(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldLTE(FieldVideoCount, v))
 }
 
-// VideoQualityEQ applies the EQ predicate on the "video_quality" field.
-func VideoQualityEQ(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEQ(FieldVideoQuality, v))
-}
-
-// VideoQualityNEQ applies the NEQ predicate on the "video_quality" field.
-func VideoQualityNEQ(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNEQ(FieldVideoQuality, v))
-}
-
-// VideoQualityIn applies the In predicate on the "video_quality" field.
-func VideoQualityIn(vs ...string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldIn(FieldVideoQuality, vs...))
-}
-
-// VideoQualityNotIn applies the NotIn predicate on the "video_quality" field.
-func VideoQualityNotIn(vs ...string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNotIn(FieldVideoQuality, vs...))
-}
-
-// VideoQualityGT applies the GT predicate on the "video_quality" field.
-func VideoQualityGT(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldGT(FieldVideoQuality, v))
-}
-
-// VideoQualityGTE applies the GTE predicate on the "video_quality" field.
-func VideoQualityGTE(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldGTE(FieldVideoQuality, v))
-}
-
-// VideoQualityLT applies the LT predicate on the "video_quality" field.
-func VideoQualityLT(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldLT(FieldVideoQuality, v))
-}
-
-// VideoQualityLTE applies the LTE predicate on the "video_quality" field.
-func VideoQualityLTE(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldLTE(FieldVideoQuality, v))
-}
-
-// VideoQualityContains applies the Contains predicate on the "video_quality" field.
-func VideoQualityContains(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldContains(FieldVideoQuality, v))
-}
-
-// VideoQualityHasPrefix applies the HasPrefix predicate on the "video_quality" field.
-func VideoQualityHasPrefix(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldHasPrefix(FieldVideoQuality, v))
-}
-
-// VideoQualityHasSuffix applies the HasSuffix predicate on the "video_quality" field.
-func VideoQualityHasSuffix(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldHasSuffix(FieldVideoQuality, v))
-}
-
-// VideoQualityIsNil applies the IsNil predicate on the "video_quality" field.
-func VideoQualityIsNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldIsNull(FieldVideoQuality))
-}
-
-// VideoQualityNotNil applies the NotNil predicate on the "video_quality" field.
-func VideoQualityNotNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNotNull(FieldVideoQuality))
-}
-
-// VideoQualityEqualFold applies the EqualFold predicate on the "video_quality" field.
-func VideoQualityEqualFold(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldEqualFold(FieldVideoQuality, v))
-}
-
-// VideoQualityContainsFold applies the ContainsFold predicate on the "video_quality" field.
-func VideoQualityContainsFold(v string) predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldContainsFold(FieldVideoQuality, v))
-}
-
 // VideoResolutionEQ applies the EQ predicate on the "video_resolution" field.
 func VideoResolutionEQ(v string) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldVideoResolution, v))
@@ -2783,16 +2703,6 @@ func QueueTimingIsNil() predicate.UsageLog {
 // QueueTimingNotNil applies the NotNil predicate on the "queue_timing" field.
 func QueueTimingNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldQueueTiming))
-}
-
-// CacheReadBillingIsNil applies the IsNil predicate on the "cache_read_billing" field.
-func CacheReadBillingIsNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldIsNull(FieldCacheReadBilling))
-}
-
-// CacheReadBillingNotNil applies the NotNil predicate on the "cache_read_billing" field.
-func CacheReadBillingNotNil() predicate.UsageLog {
-	return predicate.UsageLog(sql.FieldNotNull(FieldCacheReadBilling))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

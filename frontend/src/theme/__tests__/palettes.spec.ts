@@ -17,7 +17,6 @@ describe('site theme palettes', () => {
   })
 
   it('converts to the sRGB values the legacy tokens use', () => {
-    expect(paletteHex('riyue', 500)).toBe('#168fe2')
     expect(paletteHex('neutral', 900)).toBe('#171717')
     expect(paletteHex('neutral', 200)).toBe('#e5e5e5')
     expect(paletteRgbChannels('neutral', 500)).toBe('115 115 115')
@@ -45,7 +44,7 @@ describe('preset contrast', () => {
     const values = [luminance(a), luminance(b)].sort((a, b) => b - a)
     return (values[0] + 0.05) / (values[1] + 0.05)
   }
-  it.each(['riyue', 'orange', 'teal', 'blue', 'violet', 'neutral'] as const)('%s primary action and dark accent remain readable', palette => {
+  it.each(['orange', 'teal', 'blue', 'violet', 'neutral'] as const)('%s primary action and dark accent remain readable', palette => {
     expect(contrast(paletteHex(palette, 700), '#ffffff')).toBeGreaterThanOrEqual(4.5)
     expect(contrast(paletteHex(palette, 400), paletteHex('slate', 900))).toBeGreaterThanOrEqual(4.5)
   })

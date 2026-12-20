@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :show="show" :title="t('usage.errors.detail.title')" placement="right" width="normal" @close="emit('update:show', false)">
+  <BaseDialog :show="show" :title="t('usage.errors.detail.title')" width="wide" @close="emit('update:show', false)">
     <!-- Loading -->
     <div v-if="loading" class="flex justify-center py-10">
       <svg class="h-7 w-7 animate-spin text-primary-500" fill="none" viewBox="0 0 24 24">
@@ -75,9 +75,7 @@
         <span class="font-medium text-gray-500 dark:text-dark-400">{{ t(detail.category === 'transport_error' ? 'usage.errors.detail.gatewayErrorBody' : 'usage.errors.detail.responseBody') }}</span>
         <pre class="mt-1 overflow-auto max-h-[40vh] whitespace-pre-wrap break-all rounded-lg bg-gray-50 dark:bg-dark-900 border border-gray-200 dark:border-dark-700 p-3 text-xs text-gray-800 dark:text-dark-200">{{ detail.error_body }}</pre>
       </div>
-      <p class="rounded-lg bg-gray-50 p-3 dark:bg-dark-800">{{ w('先核对发生时间、模型和 Key。执行状态不明确时，不要为确认结果重复提交。','Check the time, model and key. Do not resubmit an uncertain request just to verify its outcome.') }}</p>
     </div>
-    <template #footer><button class="btn btn-secondary" :disabled="!detail" @click="copySummary">{{ w('复制脱敏摘要','Copy redacted summary') }}</button></template>
   </BaseDialog>
 </template>
 
@@ -91,8 +89,6 @@ import type { UserErrorRequestDetail } from '@/types'
 import UsageTroubleshooting from './UsageTroubleshooting.vue'
 import { formatErrorStatusLabel, formatErrorMessageForStatus } from '@/utils/errorBadges'
 import { userErrorMessage } from '@/utils/userErrorMessage'
-import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
-import { useClipboard } from '@/composables/useClipboard'
 
 const props = defineProps<{
   show: boolean
@@ -104,9 +100,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { w } = useWorkspaceLabels()
-const { copyToClipboard } = useClipboard()
-function copySummary(){const d=detail.value;if(d)void copyToClipboard(['Error ID: '+d.id,'Time: '+d.created_at,'Model: '+d.model,'HTTP: '+d.status_code,'Category: '+d.category].join('\n'))}
 
 const loading = ref(false)
 const loadError = ref(false)

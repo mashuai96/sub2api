@@ -40,22 +40,20 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 		"/images/generations":       {"openai_images.go", "grok_media.go"},
 		"/images/edits":             {"openai_images.go", "grok_media.go"},
 		"/images/generations/async": {"image_task_handler.go"},
-		// MCP generation re-enters this handler through the normal gateway.
-		"/api/mcp/image":       {"image_task_handler.go"},
-		"/images/edits/async":  {"image_task_handler.go"},
-		"/images/batches":      {"batch_image_handler.go"},
-		"/videos":              {"grok_media.go"},
-		"/videos/generations":  {"grok_media.go"},
-		"/videos/edits":        {"grok_media.go"},
-		"/videos/extensions":   {"grok_media.go"},
-		"/models/*modelAction": {"gemini_v1beta_handler.go"},
-		"/cachedContents":      {"gemini_cached_contents_handler.go"},
-		"/tts":                 {"grok_audio.go"},
-		"/web_search":          {"gateway_web_search.go"},
-		"/x_search":            {"gateway_web_search.go"},
-		"/tools/search":        {"deepseek_tools.go"},
-		"/tools/fetch":         {"deepseek_tools.go"},
-		"/tools/tts":           {"deepseek_tools.go"},
+		"/images/edits/async":       {"image_task_handler.go"},
+		"/images/batches":           {"batch_image_handler.go"},
+		"/videos":                   {"grok_media.go"},
+		"/videos/generations":       {"grok_media.go"},
+		"/videos/edits":             {"grok_media.go"},
+		"/videos/extensions":        {"grok_media.go"},
+		"/models/*modelAction":      {"gemini_v1beta_handler.go"},
+		"/cachedContents":           {"gemini_cached_contents_handler.go"},
+		"/tts":                      {"grok_audio.go"},
+		"/web_search":               {"gateway_web_search.go"},
+		"/x_search":                 {"gateway_web_search.go"},
+		"/tools/search":             {"deepseek_tools.go"},
+		"/tools/fetch":              {"deepseek_tools.go"},
+		"/tools/tts":                {"deepseek_tools.go"},
 	}
 	excluded := map[string]string{
 		"/messages/count_tokens":     "tokenization only; it does not execute a model request",
@@ -95,17 +93,6 @@ func TestEveryGatewayPOSTRouteIsClassifiedForPromptAuditCoverage(t *testing.T) {
 		_, exists := actual[route]
 		require.Truef(t, exists, "stale excluded route %s", route)
 	}
-}
-
-func TestOfficialVideoAdaptersUseAuditedMediaHandler(t *testing.T) {
-	for _, filename := range []string{"openai_videos.go", "minimax_h3.go"} {
-		source, err := os.ReadFile(filepath.Join("..", "..", "handler", filename))
-		require.NoError(t, err)
-		require.Contains(t, string(source), "h.handleGrokMedia(c,", filename)
-	}
-	source, err := os.ReadFile(filepath.Join("..", "..", "handler", "grok_media.go"))
-	require.NoError(t, err)
-	require.Contains(t, string(source), "h.checkSecurityAudit(")
 }
 
 func TestResponsesWebSocketHasFirstAndSubsequentTurnPromptGates(t *testing.T) {

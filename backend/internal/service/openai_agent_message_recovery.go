@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -16,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -109,7 +109,6 @@ type openAIAgentRecoveryRequest struct {
 // producer; it cannot prove a provider will accept its own output in the future.
 // Ordinary sticky writes, HTTP 200 and reasoning are not proof.
 func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Context, c *gin.Context, body []byte, sessionHash, model string) context.Context {
-	defer requesttiming.Observe(ctx, "history_prepare")()
 	if s.openAILegacyCompatibility() {
 		// Mask any inherited snapshot; compatibility must not consult or publish
 		// agent-owner records, nor create bound/no-replay state.
@@ -135,7 +134,7 @@ func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Contex
 	}
 	// This view is local to the unchanged body in this call. Do not retain it
 	// in the recovery snapshot or reuse it after normalization/rebuilding.
-	input := parseRawJSONView(body).Get("input")
+	input := gjson.GetBytes(body, "input")
 	items := input.Array()
 	request.shadowReadableIntent = openAI409InputHasReadableIntent(body, input, items)
 	request.shadowObservation, _ = ctx.Value(openAIReadableShadowContextKey{}).(*openAIReadableShadowObservation)
@@ -154,32 +153,23 @@ func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Contex
 		return context.WithValue(ctx, openAIAgentRecoveryContextKey{}, request)
 	}
 	if (bytes.Contains(body, []byte("agent_message")) || bytes.Contains(body, []byte(`\u`))) &&
-		(!utf8.Valid(body) || !cachedOpenAIUnambiguous(ctx, body)) {
+		(!utf8.Valid(body) || !openAIEncryptedJSONUnambiguous(body)) {
 		request.conflict = true
 		request.diagnostics.subreason = "input_invalid"
 		return context.WithValue(ctx, openAIAgentRecoveryContextKey{}, request)
 	}
-	request.items = cachedOpenAIItemDigests(ctx, body)
+	request.items = openAIAgentRecoveryItemDigests(body)
 	request.diagnostics.tools, _ = inspectOpenAIWSCompletedToolInput(items)
 	request.diagnostics.shadow, _ = ctx.Value(openAIRecoveryShadowStateKey{}).(openAIRecoveryShadowState)
 	request.diagnostics.owners = openAIRecoveryOwnerCounts{observed: true, total: len(request.items), unexamined: len(request.items)}
 	if request.preservesHistory() {
-		request.inputDigest = cachedOpenAIInputDigest(ctx, body)
+		request.inputDigest = openAIAgentRecoveryInputDigest(body)
 		request.replaySource = append([]byte(nil), body...)
 	}
-	if input.IsArray() {
-		for _, item := range items {
-			if isCodexToolCallOutputItemType(item.Get("type").String()) {
-				request.toolResult = true
-				break
-			}
-		}
-	} else {
-		input.ForEach(func(_, item gjson.Result) bool {
-			request.toolResult = isCodexToolCallOutputItemType(item.Get("type").String())
-			return !request.toolResult
-		})
-	}
+	input.ForEach(func(_, item gjson.Result) bool {
+		request.toolResult = request.toolResult || isCodexToolCallOutputItemType(item.Get("type").String())
+		return !request.toolResult
+	})
 	for _, item := range request.items {
 		request.keys = append(request.keys, request.itemKey(item))
 	}
@@ -187,8 +177,6 @@ func (s *OpenAIGatewayService) WithOpenAIAgentMessageRecovery(ctx context.Contex
 	shared, _ := s.cache.(OpenAIAgentRecoveryCache)
 	storeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	ownerLookupDone := requesttiming.Observe(ctx, "history_owner_lookup")
-	defer ownerLookupDone()
 	for _, key := range request.keys {
 		binding, found, err := s.awaitOpenAIAgentRecovery(storeCtx, shared, state, key)
 		request.diagnostics.owners.observe(binding, found, err)
@@ -285,7 +273,7 @@ func openAIAgentRecoveryPreservesHistory(ctx context.Context) bool {
 // Keep the complete input, including ordinary history and executed tool
 // results. Only JSON object-key ordering is ignored, never array order/numbers.
 func openAIAgentRecoveryInputDigest(body []byte) [32]byte {
-	decoder := json.NewDecoder(strings.NewReader(parseRawJSONView(body).Get("input").Raw))
+	decoder := json.NewDecoder(strings.NewReader(gjson.GetBytes(body, "input").Raw))
 	decoder.UseNumber()
 	var value any
 	if decoder.Decode(&value) != nil {
@@ -298,10 +286,6 @@ func (s *OpenAIGatewayService) preserveOpenAIAgentHistory(body []byte) bool {
 	return s != nil && !s.openAILegacyCompatibility() && s.cfg != nil && s.cfg.Gateway.DisableEncryptedAgentOwnerBinding && len(openAIAgentRecoveryItemDigests(body)) > 0
 }
 
-func (s *OpenAIGatewayService) preserveOpenAIAgentHistoryContext(ctx context.Context, body []byte) bool {
-	return s != nil && !s.openAILegacyCompatibility() && s.cfg != nil && s.cfg.Gateway.DisableEncryptedAgentOwnerBinding && len(cachedOpenAIItemDigests(ctx, body)) > 0
-}
-
 func openAIAgentRecoveryItemDigests(body []byte) [][32]byte {
 	return openAIAgentRecoveryDigests(body, "input")
 }
@@ -312,15 +296,11 @@ func openAIAgentRecoveryDigests(body []byte, path string) [][32]byte {
 	}
 	var items [][32]byte
 	visit := func(item gjson.Result) {
-		if !strings.Contains(item.Raw, "agent_message") && !strings.Contains(item.Raw, `\u`) {
+		if item.Get("type").String() != "agent_message" {
 			return
 		}
-		fields := item.Map()
-		if fields["type"].String() != "agent_message" {
-			return
-		}
-		opaque := fields["encrypted_content"].Type == gjson.String && fields["encrypted_content"].String() != ""
-		fields["content"].ForEach(func(_, part gjson.Result) bool {
+		opaque := item.Get("encrypted_content").Type == gjson.String && item.Get("encrypted_content").String() != ""
+		item.Get("content").ForEach(func(_, part gjson.Result) bool {
 			opaque = opaque || part.Get("type").String() == "encrypted_content"
 			return true
 		})
@@ -329,7 +309,7 @@ func openAIAgentRecoveryDigests(body []byte, path string) [][32]byte {
 			// readable envelope. Do not interpret/decrypt the opaque value.
 			// Canonicalize JSON object order only; numbers remain exact. Normal
 			// request transforms can reorder fields without changing the item.
-			decoder := json.NewDecoder(strings.NewReader(item.Raw))
+			decoder := json.NewDecoder(bytes.NewReader([]byte(item.Raw)))
 			decoder.UseNumber()
 			var value any
 			if decoder.Decode(&value) == nil {
@@ -340,7 +320,7 @@ func openAIAgentRecoveryDigests(body []byte, path string) [][32]byte {
 			}
 		}
 	}
-	input := parseRawJSONView(body).Get(path)
+	input := gjson.GetBytes(body, path)
 	if input.IsArray() {
 		input.ForEach(func(_, item gjson.Result) bool { visit(item); return true })
 	} else if input.IsObject() {
@@ -452,7 +432,6 @@ func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryDispatch(ctx context.Cont
 // It captures the exact admitted route; success publication never re-reads a
 // possibly changed account or reconstructs a task from an envelope.
 func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Context, account *Account, req *http.Request) (func(bool), error) {
-	defer requesttiming.Observe(ctx, "history_send_check")()
 	noop := func(bool) {}
 	if ctx.Err() != nil {
 		return noop, ctx.Err()
@@ -507,14 +486,22 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 		}
 		return noop, openAIAgentRecoveryRefusal(ctx, "body_unreadable")
 	}
-	body, err := readOpenAIReplayBody(ctx, req)
+	reader, err := req.GetBody()
 	if err != nil {
 		if !request.preservesHistory() && len(request.items) == 0 && request.owner == nil && request.previousResponseID == "" {
 			return noop, nil
 		}
 		return noop, openAIAgentRecoveryRefusal(ctx, "body_unreadable")
 	}
-	if !utf8.Valid(body) || !cachedOpenAIUnambiguous(ctx, body) {
+	body, err := io.ReadAll(reader)
+	_ = reader.Close()
+	if err != nil {
+		if !request.preservesHistory() && len(request.items) == 0 && request.owner == nil && request.previousResponseID == "" {
+			return noop, nil
+		}
+		return noop, openAIAgentRecoveryRefusal(ctx, "body_unreadable")
+	}
+	if !utf8.Valid(body) || !openAIEncryptedJSONUnambiguous(body) {
 		if !request.preservesHistory() && len(request.items) == 0 && request.owner == nil && request.previousResponseID == "" {
 			return noop, nil
 		}
@@ -545,7 +532,7 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 		expectedInput, expectedControls = request.oauthInputDigest, request.oauthControlsDigest
 		expectedFingerprints, fingerprintSource = request.oauthFingerprints, "oauth_replay"
 	}
-	if request.preservesHistory() && cachedOpenAIInputDigest(ctx, body) != expectedInput {
+	if request.preservesHistory() && openAIAgentRecoveryInputDigest(body) != expectedInput {
 		if request.omittedHistory {
 			logger.FromContext(ctx).Warn("openai.encrypted_history_409_refused", zap.String("stage", "input_integrity"))
 		}
@@ -554,7 +541,7 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 	if request.omittedHistory {
 		previousResponsePresent := gjson.GetBytes(body, "previous_response_id").Exists()
 		conversationPresent := gjson.GetBytes(body, "conversation").Exists()
-		controlsDigestChanged := cachedOpenAIControlsDigest(ctx, body) != expectedControls
+		controlsDigestChanged := openAI409ControlsDigest(body) != expectedControls
 		if previousResponsePresent || conversationPresent || controlsDigestChanged {
 			report := openAI409ControlDiagnostic(body, expectedFingerprints, fingerprintSource, controlsDigestChanged, previousResponsePresent, conversationPresent)
 			return noop, openAIRecoveryControlsWireRefusal(ctx, report)
@@ -563,7 +550,7 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 	if request.previousResponseID != "" && gjson.GetBytes(body, "previous_response_id").String() != request.previousResponseID {
 		return noop, openAIAgentRecoveryError("owner_unavailable")
 	}
-	items := cachedOpenAIItemDigests(ctx, body)
+	items := openAIAgentRecoveryItemDigests(body)
 	if len(items) != len(request.items) {
 		if request.owner != nil || request.preservesHistory() {
 			return noop, openAIAgentRecoveryError("wire_changed")
@@ -589,9 +576,7 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 	if err := s.checkOpenAIAgentRecoveryRecords(ctx, request, binding); err != nil {
 		return noop, err
 	}
-	finishShadow := requesttiming.Observe(ctx, "history_shadow_prepare")
 	s.prepareOpenAIReadableShadow(ctx, request, body)
-	finishShadow()
 	delivery := newOpenAIAgentRecoveryDelivery(s, ctx, request, binding)
 	// Reserve only after all immutable-source, final-wire and owner gates.
 	if err := delivery.bindDiscoveryResults(); err != nil {
@@ -613,7 +598,6 @@ func (s *OpenAIGatewayService) prepareOpenAIAgentRecoveryAttempt(ctx context.Con
 }
 
 func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryRecords(ctx context.Context, request *openAIAgentRecoveryRequest, binding openAIAgentRecoveryBinding) error {
-	defer requesttiming.Observe(ctx, "history_owner_recheck")()
 	observed := *request
 	observed.diagnostics.owners = openAIRecoveryOwnerCounts{observed: true, total: len(request.keys), unexamined: len(request.keys)}
 	request = &observed // Actual-send counts must not mutate the original proof.
@@ -796,17 +780,22 @@ func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryCompaction(ctx context.Co
 		req == nil || req.URL == nil || req.GetBody == nil {
 		return openAIAgentRecoveryError("wire_changed")
 	}
-	body, err := readOpenAIReplayBody(ctx, req)
-	if err != nil || !utf8.Valid(body) || !cachedOpenAIUnambiguous(ctx, body) {
+	reader, err := req.GetBody()
+	if err != nil {
 		return openAIAgentRecoveryError("wire_changed")
 	}
-	if request.preservesHistory() && cachedOpenAIInputDigest(ctx, body) != request.inputDigest {
+	body, err := io.ReadAll(reader)
+	_ = reader.Close()
+	if err != nil || !utf8.Valid(body) || !openAIEncryptedJSONUnambiguous(body) {
+		return openAIAgentRecoveryError("wire_changed")
+	}
+	if request.preservesHistory() && openAIAgentRecoveryInputDigest(body) != request.inputDigest {
 		return openAIAgentRecoveryError("wire_changed")
 	}
 	if request.previousResponseID != "" && gjson.GetBytes(body, "previous_response_id").String() != request.previousResponseID {
 		return openAIAgentRecoveryError("owner_unavailable")
 	}
-	items := cachedOpenAIItemDigests(ctx, body)
+	items := openAIAgentRecoveryItemDigests(body)
 	if len(items) != len(request.items) {
 		return openAIAgentRecoveryError("wire_changed")
 	}

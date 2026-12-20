@@ -1016,49 +1016,6 @@ export interface OpsErrorInsights {
 }
 export type OpsErrorLogsResponse = PaginatedResponse<OpsErrorLog> & { insights?: OpsErrorInsights }
 
-export interface GatewayHealthRoute {
-  group_id: number
-  account_id: number
-  key_id: number
-  model: string
-  outcome: string
-  reason: string
-  events: number
-  monitor: number
-  last_at: string
-}
-
-export interface GatewayHealth {
-  from: string
-  to: string
-  since: string
-  audit: 'unknown' | 'disabled' | 'configured' | 'missing'
-  runtime: Record<string, number>
-  history: {
-    events: number
-    truncated: boolean
-    counts: Record<string, number>
-    monitor: number
-    routes: GatewayHealthRoute[]
-    pending: Array<Pick<GatewayHealthRoute, 'group_id' | 'account_id' | 'key_id'> & {
-      created_at: string
-      fingerprint: string | null
-      status: string
-    }>
-    pending_truncated: boolean
-  }
-}
-
-export async function getGatewayHealth(hours: number, signal?: AbortSignal): Promise<GatewayHealth> {
-  const { data } = await apiClient.get<GatewayHealth>('/admin/ops/dashboard/gateway-health', {
-    params: { hours }, signal
-  })
-  if (!data?.history || !Array.isArray(data.history.routes) || !Array.isArray(data.history.pending) || !data.runtime) {
-    throw new Error('Gateway diagnostics unavailable')
-  }
-  return data
-}
-
 export async function getDashboardOverview(
   params: {
   time_range?: '5m' | '30m' | '1h' | '6h' | '24h'

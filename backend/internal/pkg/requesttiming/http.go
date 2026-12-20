@@ -20,7 +20,6 @@ type Trace struct {
 	index                    int
 	logicalResponse          bool
 	firstReasoningRecorded   atomic.Bool
-	firstToolContentRecorded atomic.Bool
 	firstVisibleTextRecorded atomic.Bool
 }
 

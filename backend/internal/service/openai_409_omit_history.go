@@ -236,7 +236,7 @@ func openAI409ReadableText(value gjson.Result) bool {
 }
 
 func openAI409HasReadableIntent(body []byte) bool {
-	input := parseRawJSONView(body).Get("input")
+	input := gjson.GetBytes(body, "input")
 	return openAI409InputHasReadableIntent(body, input, input.Array())
 }
 

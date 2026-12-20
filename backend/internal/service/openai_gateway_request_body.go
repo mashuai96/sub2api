@@ -857,8 +857,7 @@ func gjsonArrayHasElements(value gjson.Result) bool {
 // ids, and opaque extensions). Callers scope this normalization to OpenAI
 // destinations; compatible providers may still consume their own content.
 func normalizeOpenAIResponsesReasoningContentReplay(body []byte) ([]byte, bool, error) {
-	root := parseRawJSONView(body)
-	input := root.Get("input")
+	input := parseRawJSONView(body).Get("input")
 	if !input.IsArray() {
 		return body, false, nil
 	}
@@ -866,7 +865,6 @@ func normalizeOpenAIResponsesReasoningContentReplay(body []byte) ([]byte, bool, 
 }
 
 func normalizeOpenAIResponsesReasoningContentReplayWithInput(body []byte, input gjson.Result) ([]byte, bool, error) {
-	root := gjson.ParseBytes(body)
 	if !input.IsArray() {
 		return body, false, nil
 	}
@@ -891,56 +889,6 @@ func normalizeOpenAIResponsesReasoningContentReplayWithInput(body []byte, input 
 		return body, false, nil
 	}
 
-	if !root.IsObject() || !gjson.ValidBytes(body) || !utf8.Valid(body) || openAIReplayNeedsDecodedFallback(root, 0) {
-		return normalizeOpenAIResponsesReasoningContentReplayDecoded(body)
-	}
-	// Decode only changed reasoning items. Large messages, attachments and tool
-	// results remain raw slices until the single final request allocation.
-	items := make([]string, 0)
-	var itemErr error
-	input.ForEach(func(_, item gjson.Result) bool {
-		if !item.IsObject() {
-			items = append(items, item.Raw)
-			return true
-		}
-		if strings.TrimSpace(item.Get("type").String()) != "reasoning" {
-			items = append(items, item.Raw)
-			return true
-		}
-		content := item.Get("content")
-		stripStatus := item.Get("status").Exists()
-		stripContent := content.IsArray() && len(content.Array()) > 0
-		if !stripStatus && !stripContent {
-			items = append(items, item.Raw)
-			return true
-		}
-		var decoded map[string]any
-		if err := decodeOpenAIJSONUseNumber([]byte(item.Raw), &decoded); err != nil {
-			itemErr = fmt.Errorf("normalize OpenAI reasoning content replay: %w", err)
-			return false
-		}
-		if stripStatus {
-			delete(decoded, "status")
-		}
-		if stripContent {
-			delete(decoded, "content")
-		}
-		encoded, err := marshalOpenAIUpstreamJSON(decoded)
-		if err != nil {
-			itemErr = fmt.Errorf("serialize normalized OpenAI reasoning content replay: %w", err)
-			return false
-		}
-		items = append(items, string(encoded))
-		return true
-	})
-	if itemErr != nil {
-		return body, false, itemErr
-	}
-	return replaceOpenAIRawInput(body, input, items), true, nil
-}
-
-// Retain the original decoder semantics for malformed and duplicate-key input.
-func normalizeOpenAIResponsesReasoningContentReplayDecoded(body []byte) ([]byte, bool, error) {
 	var reqBody map[string]any
 	if err := decodeOpenAIJSONUseNumber(body, &reqBody); err != nil {
 		return body, false, fmt.Errorf("normalize OpenAI reasoning content replay: %w", err)

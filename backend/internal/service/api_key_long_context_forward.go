@@ -72,7 +72,13 @@ func checkAPIKeyLongContextRequestBeforeForward(ctx context.Context, c *gin.Cont
 		writeAPIKeyLongContextForwardError(c, err)
 		return err
 	}
-	body, err := readOpenAIReplayBody(ctx, req)
+	reader, err := req.GetBody()
+	if err != nil {
+		writeAPIKeyLongContextForwardError(c, err)
+		return err
+	}
+	defer func() { _ = reader.Close() }()
+	body, err := io.ReadAll(reader)
 	if err != nil {
 		writeAPIKeyLongContextForwardError(c, err)
 		return err

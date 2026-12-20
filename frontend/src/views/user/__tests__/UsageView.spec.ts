@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { reactive, nextTick } from 'vue'
-
-vi.mock('vue-router', async () => ({ ...await vi.importActual<typeof import('vue-router')>('vue-router'), useRoute: () => ({ query: {} }) }))
+import { nextTick } from 'vue'
 
 import { apiClient } from '@/api/client'
 import { listMyErrorRequests as requestUserErrors } from '@/api/usage'
@@ -17,15 +15,6 @@ import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import ExportProgressDialog from '@/components/common/ExportProgressDialog.vue'
 import { EXPORT_PAGE_SIZE } from '@/utils/pagedExport'
-
-const usageViewState = reactive({ mode: 'legacy_2_19_4', ready: true, loading: false, load: vi.fn() })
-vi.mock('@/stores/usageView', () => ({ useUsageViewStore: () => usageViewState }))
-beforeEach(() => {
-  usageViewState.mode = 'legacy_2_19_4'
-  usageViewState.ready = true
-  usageViewState.loading = false
-  usageViewState.load.mockReset()
-})
 
 const {
   query,
@@ -139,7 +128,6 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      locale: { value: 'en' },
       t: (key: string) => messages[key] ?? key,
     }),
   }
@@ -202,9 +190,8 @@ function mountUsageView(realSelect = false) {
         DateRangePicker: true,
         Icon: true,
         UsageStatsCards: { name: 'UsageStatsCards', props: ['stats'], template: '<div />' },
-        UsageViewSettings: true,
-        UsageTable: { ...chartStub, props: ['columns', 'viewMode', 'data', 'loading'] },
-        UserErrorRequestsTable: { ...chartStub, name: 'UserErrorRequestsTable', props: ['page', 'rows', 'total', 'loading'] },
+        UsageTable: { ...chartStub, props: ['columns', 'data', 'loading'] },
+        UserErrorRequestsTable: true,
         UsageApiGuide: true,
         NewFeatureBadge: true,
         ModelDistributionChart: chartStub,
@@ -262,57 +249,6 @@ describe('user UsageView', () => {
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
-  })
-
-  it('keeps latency and performance separate in both modes without self-service mode controls', async () => {
-    const wrapper = mountUsageView()
-    await flushPromises()
-    const table = wrapper.getComponent(UsageTable)
-    for (const mode of ['legacy_2_19_4', 'latest', 'legacy_2_19_4']) {
-      usageViewState.mode = mode
-      await flushPromises()
-      expect(table.props('viewMode')).toBe(mode)
-      const columns = table.props('columns').map((column: { key: string }) => column.key)
-      expect(columns).toContain('latency')
-      expect(columns.slice(columns.indexOf('latency'), columns.indexOf('latency') + 3)).toEqual([
-        'latency', 'performance', 'created_at',
-      ])
-      expect(wrapper.findComponent({ name: 'UsageViewSettings' }).exists()).toBe(false)
-    }
-    wrapper.unmount()
-  })
-
-  it('reloads the administrator-assigned mode when returning to the page', async () => {
-    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'latest' })
-    const firstVisit = mountUsageView()
-    await flushPromises()
-    expect(usageViewState.load).toHaveBeenCalledTimes(1)
-    expect(firstVisit.getComponent(UsageTable).props('viewMode')).toBe('latest')
-    firstVisit.unmount()
-
-    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'legacy_2_19_4' })
-    const revisit = mountUsageView()
-    await flushPromises()
-    expect(usageViewState.load).toHaveBeenCalledTimes(2)
-    expect(revisit.getComponent(UsageTable).props('viewMode')).toBe('legacy_2_19_4')
-    revisit.unmount()
-  })
-
-  it.each([false, true])('uses an in-flight mode load without duplicating it when ready is %s', async (ready) => {
-    usageViewState.ready = ready
-    usageViewState.loading = true
-    const wrapper = mountUsageView()
-    await flushPromises()
-    expect(usageViewState.load).not.toHaveBeenCalled()
-    expect(wrapper.getComponent(UsageTable).props('loading')).toBe(!ready)
-    usageViewState.mode = 'latest'
-    usageViewState.ready = true
-    usageViewState.loading = false
-    await flushPromises()
-    expect(wrapper.getComponent(UsageTable).props('viewMode')).toBe('latest')
-    expect(wrapper.getComponent(UsageTable).props('loading')).toBe(false)
-    expect(usageViewState.load).not.toHaveBeenCalled()
-    wrapper.unmount()
   })
 
   it('shares one exact window across tabs and pages until refreshed, and keeps calendar dates', async () => {

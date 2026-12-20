@@ -796,9 +796,6 @@ func postRawJSON(ctx context.Context, fullURL string, payload []byte, headers ma
 	if err != nil {
 		return nil, resp.StatusCode, fmt.Errorf("read body: %w", err)
 	}
-	if IsUpstreamProbeGuard(resp.Header) || IsUpstreamProbeGuard(resp.Trailer) {
-		return nil, resp.StatusCode, errors.New("upstream probe guard: request was not sent to the model")
-	}
 	if streamProbe && len(respBody) > monitorResponseMaxBytes {
 		return nil, resp.StatusCode, errors.New("stream probe: response_too_large")
 	}

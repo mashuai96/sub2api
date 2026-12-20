@@ -38,7 +38,7 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Toggle from '@/components/common/Toggle.vue'
 import { cacheReadSettingsError, MAX_CACHE_READ_EXEMPT_USERS, type CacheReadSettings, type CacheReadMode } from '@/utils/cacheReadSettings'
-import UserSelector from '@/views/admin/settings/OpenAIFastPolicyUserSelector.vue'
+import UserSelector from './CacheReadUserSelector.vue'
 
 const props = defineProps<{ modelValue: CacheReadSettings }>()
 const emit = defineEmits<{ 'update:modelValue': [value: CacheReadSettings] }>()

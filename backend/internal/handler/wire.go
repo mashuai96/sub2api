@@ -10,12 +10,6 @@ import (
 	"github.com/google/wire"
 )
 
-func ProvideModelPlazaHandler(plaza *service.ModelPlazaService, keys *service.APIKeyService, settings *service.SettingService, changes *service.CatalogueChangesService, performance *service.ModelPlazaPerformanceService) *ModelPlazaHandler {
-	h := NewModelPlazaHandler(plaza, keys, settings, performance)
-	h.changes = changes
-	return h
-}
-
 // ProvideAdminHandlers creates the AdminHandlers struct
 func ProvideAdminHandlers(
 	requestCaptureHandler *admin.RequestCaptureHandler,
@@ -336,7 +330,7 @@ var ProviderSet = wire.NewSet(
 	NewAvailableChannelHandler,
 	NewPelicanShowcaseHandler,
 	NewSupportTicketHandler,
-	ProvideModelPlazaHandler,
+	NewModelPlazaHandler,
 	NewAsyncImageHandler,
 	ProvideBatchImageHandler,
 	NewPublicTransitHandler,

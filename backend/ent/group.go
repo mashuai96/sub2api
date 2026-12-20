@@ -90,18 +90,6 @@ type Group struct {
 	VideoPrice720p *float64 `json:"video_price_720p,omitempty"`
 	// VideoPrice1080p holds the value of the "video_price_1080p" field.
 	VideoPrice1080p *float64 `json:"video_price_1080p,omitempty"`
-	// VideoPricingMode holds the value of the "video_pricing_mode" field.
-	VideoPricingMode string `json:"video_pricing_mode,omitempty"`
-	// VideoPriceRules holds the value of the "video_price_rules" field.
-	VideoPriceRules []map[string]interface{} `json:"video_price_rules,omitempty"`
-	// VideoPerRequestPrice480p holds the value of the "video_per_request_price_480p" field.
-	VideoPerRequestPrice480p *float64 `json:"video_per_request_price_480p,omitempty"`
-	// VideoPerRequestPrice720p holds the value of the "video_per_request_price_720p" field.
-	VideoPerRequestPrice720p *float64 `json:"video_per_request_price_720p,omitempty"`
-	// VideoPerRequestPrice1080p holds the value of the "video_per_request_price_1080p" field.
-	VideoPerRequestPrice1080p *float64 `json:"video_per_request_price_1080p,omitempty"`
-	// VideoMaxInflightPerUser holds the value of the "video_max_inflight_per_user" field.
-	VideoMaxInflightPerUser int `json:"video_max_inflight_per_user,omitempty"`
 	// 按模型族和分辨率覆盖视频每秒价格
 	VideoModelPrices map[string]map[string]float64 `json:"video_model_prices,omitempty"`
 	// Codex alpha/search 网页搜索单次价格（USD/次）；nil 表示使用默认价 0.01（官方 $10/1000 次）
@@ -288,15 +276,15 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case group.FieldI18n, group.FieldVideoPriceRules, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
+		case group.FieldI18n, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
 			values[i] = new([]byte)
 		case group.FieldPeakRateEnabled, group.FieldIsExclusive, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldImageCountBilling, group.FieldImageRateIndependent, group.FieldVideoRateIndependent, group.FieldLongContextPricingEnabled, group.FieldClaudeCodeOnly, group.FieldBlockSubagents, group.FieldCodexCliOnly, group.FieldStreamOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldForceOpenaiUltrafast, group.FieldForceOpenaiFastOauthOnly, group.FieldForceOpenaiUltrafastOauthOnly, group.FieldFreeOpenaiFast, group.FieldFreeOpenaiUltrafast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldProfitControlEnabled:
 			values[i] = new(sql.NullBool)
-		case group.FieldRateMultiplier, group.FieldPeakRateMultiplier, group.FieldDailyLimitUsd, group.FieldWeeklyLimitUsd, group.FieldMonthlyLimitUsd, group.FieldImageRateMultiplier, group.FieldImagePrice1k, group.FieldImagePrice2k, group.FieldImagePrice4k, group.FieldBatchImageDiscountMultiplier, group.FieldBatchImageHoldMultiplier, group.FieldVideoRateMultiplier, group.FieldVideoPrice480p, group.FieldVideoPrice720p, group.FieldVideoPrice1080p, group.FieldVideoPerRequestPrice480p, group.FieldVideoPerRequestPrice720p, group.FieldVideoPerRequestPrice1080p, group.FieldWebSearchPricePerCall, group.FieldSearchPricePer1k, group.FieldAudioRealtimePricePerMin, group.FieldAudioTtsPricePerMillionChars, group.FieldAudioSttPricePerHour, group.FieldProfitMinMargin, group.FieldProfitSafetyBuffer:
+		case group.FieldRateMultiplier, group.FieldPeakRateMultiplier, group.FieldDailyLimitUsd, group.FieldWeeklyLimitUsd, group.FieldMonthlyLimitUsd, group.FieldImageRateMultiplier, group.FieldImagePrice1k, group.FieldImagePrice2k, group.FieldImagePrice4k, group.FieldBatchImageDiscountMultiplier, group.FieldBatchImageHoldMultiplier, group.FieldVideoRateMultiplier, group.FieldVideoPrice480p, group.FieldVideoPrice720p, group.FieldVideoPrice1080p, group.FieldWebSearchPricePerCall, group.FieldSearchPricePer1k, group.FieldAudioRealtimePricePerMin, group.FieldAudioTtsPricePerMillionChars, group.FieldAudioSttPricePerHour, group.FieldProfitMinMargin, group.FieldProfitSafetyBuffer:
 			values[i] = new(sql.NullFloat64)
-		case group.FieldID, group.FieldDefaultValidityDays, group.FieldVideoMaxInflightPerUser, group.FieldFallbackGroupID, group.FieldFallbackGroupIDOnInvalidRequest, group.FieldSortOrder, group.FieldRpmLimit:
+		case group.FieldID, group.FieldDefaultValidityDays, group.FieldFallbackGroupID, group.FieldFallbackGroupIDOnInvalidRequest, group.FieldSortOrder, group.FieldRpmLimit:
 			values[i] = new(sql.NullInt64)
-		case group.FieldName, group.FieldDescription, group.FieldPeakStart, group.FieldPeakEnd, group.FieldStatus, group.FieldDuplicateOperationID, group.FieldPlatform, group.FieldSubscriptionType, group.FieldVideoPricingMode, group.FieldDefaultMappedModel, group.FieldMaxReasoningEffort, group.FieldMaxReasoningEffortOverLimit:
+		case group.FieldName, group.FieldDescription, group.FieldPeakStart, group.FieldPeakEnd, group.FieldStatus, group.FieldDuplicateOperationID, group.FieldPlatform, group.FieldSubscriptionType, group.FieldDefaultMappedModel, group.FieldMaxReasoningEffort, group.FieldMaxReasoningEffortOverLimit:
 			values[i] = new(sql.NullString)
 		case group.FieldCreatedAt, group.FieldUpdatedAt, group.FieldDeletedAt:
 			values[i] = new(sql.NullTime)
@@ -544,47 +532,6 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.VideoPrice1080p = new(float64)
 				*_m.VideoPrice1080p = value.Float64
-			}
-		case group.FieldVideoPricingMode:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field video_pricing_mode", values[i])
-			} else if value.Valid {
-				_m.VideoPricingMode = value.String
-			}
-		case group.FieldVideoPriceRules:
-			if value, ok := values[i].(*[]byte); !ok {
-				return fmt.Errorf("unexpected type %T for field video_price_rules", values[i])
-			} else if value != nil && len(*value) > 0 {
-				if err := json.Unmarshal(*value, &_m.VideoPriceRules); err != nil {
-					return fmt.Errorf("unmarshal field video_price_rules: %w", err)
-				}
-			}
-		case group.FieldVideoPerRequestPrice480p:
-			if value, ok := values[i].(*sql.NullFloat64); !ok {
-				return fmt.Errorf("unexpected type %T for field video_per_request_price_480p", values[i])
-			} else if value.Valid {
-				_m.VideoPerRequestPrice480p = new(float64)
-				*_m.VideoPerRequestPrice480p = value.Float64
-			}
-		case group.FieldVideoPerRequestPrice720p:
-			if value, ok := values[i].(*sql.NullFloat64); !ok {
-				return fmt.Errorf("unexpected type %T for field video_per_request_price_720p", values[i])
-			} else if value.Valid {
-				_m.VideoPerRequestPrice720p = new(float64)
-				*_m.VideoPerRequestPrice720p = value.Float64
-			}
-		case group.FieldVideoPerRequestPrice1080p:
-			if value, ok := values[i].(*sql.NullFloat64); !ok {
-				return fmt.Errorf("unexpected type %T for field video_per_request_price_1080p", values[i])
-			} else if value.Valid {
-				_m.VideoPerRequestPrice1080p = new(float64)
-				*_m.VideoPerRequestPrice1080p = value.Float64
-			}
-		case group.FieldVideoMaxInflightPerUser:
-			if value, ok := values[i].(*sql.NullInt64); !ok {
-				return fmt.Errorf("unexpected type %T for field video_max_inflight_per_user", values[i])
-			} else if value.Valid {
-				_m.VideoMaxInflightPerUser = int(value.Int64)
 			}
 		case group.FieldVideoModelPrices:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -1053,30 +1000,6 @@ func (_m *Group) String() string {
 		builder.WriteString("video_price_1080p=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
-	builder.WriteString(", ")
-	builder.WriteString("video_pricing_mode=")
-	builder.WriteString(_m.VideoPricingMode)
-	builder.WriteString(", ")
-	builder.WriteString("video_price_rules=")
-	builder.WriteString(fmt.Sprintf("%v", _m.VideoPriceRules))
-	builder.WriteString(", ")
-	if v := _m.VideoPerRequestPrice480p; v != nil {
-		builder.WriteString("video_per_request_price_480p=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
-	}
-	builder.WriteString(", ")
-	if v := _m.VideoPerRequestPrice720p; v != nil {
-		builder.WriteString("video_per_request_price_720p=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
-	}
-	builder.WriteString(", ")
-	if v := _m.VideoPerRequestPrice1080p; v != nil {
-		builder.WriteString("video_per_request_price_1080p=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
-	}
-	builder.WriteString(", ")
-	builder.WriteString("video_max_inflight_per_user=")
-	builder.WriteString(fmt.Sprintf("%v", _m.VideoMaxInflightPerUser))
 	builder.WriteString(", ")
 	builder.WriteString("video_model_prices=")
 	builder.WriteString(fmt.Sprintf("%v", _m.VideoModelPrices))

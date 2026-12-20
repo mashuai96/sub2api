@@ -54,11 +54,11 @@ func (r *siteThemeRepoStub) SetMultiple(_ context.Context, updates map[string]st
 func siteThemePtr[T any](v T) *T { return &v }
 
 func TestDefaultSiteThemeSettingsMatchShippedLook(t *testing.T) {
-	require.Equal(t, SiteThemeSettings{Primary: "riyue", Neutral: "slate", Radius: 0.375, Font: "system", DefaultMode: "system"}, DefaultSiteThemeSettings())
+	require.Equal(t, SiteThemeSettings{Primary: "teal", Neutral: "slate", Radius: 0.375, Font: "system", DefaultMode: "system"}, DefaultSiteThemeSettings())
 }
 
 func TestValidateSiteThemePatchAcceptsEveryAllowlistedValue(t *testing.T) {
-	require.Len(t, siteThemePrimaryOptions, 20)
+	require.Len(t, siteThemePrimaryOptions, 19)
 	for _, v := range siteThemePrimaryOptions {
 		require.NoError(t, ValidateSiteThemePatch(SiteThemePatch{Primary: siteThemePtr(v)}), v)
 	}

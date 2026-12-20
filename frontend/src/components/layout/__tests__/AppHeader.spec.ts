@@ -11,7 +11,6 @@ const refreshSummary = vi.fn()
 vi.mock('@/composables/useCustomerSummary', () => ({ useCustomerSummary: () => ({ stats: summary, refresh: refreshSummary }) }))
 
 const copyToClipboard = vi.fn().mockResolvedValue(true)
-const layoutState = vi.hoisted(() => ({ featureEnabled: false, docUrl: '' }))
 const authStore = reactive({
   user: {
     id: 42,
@@ -26,7 +25,7 @@ const authStore = reactive({
 
 vi.mock('@/stores', () => ({
   useAuthStore: () => authStore,
-  useAppStore: () => ({ contactInfo: '', get docUrl() { return layoutState.docUrl }, cachedPublicSettings: {} }),
+  useAppStore: () => ({ contactInfo: '', docUrl: '', cachedPublicSettings: {} }),
   useOnboardingStore: () => ({ replay: vi.fn() }),
 }))
 
@@ -45,7 +44,7 @@ vi.mock('@/router/title', () => ({
 
 vi.mock('@/utils/featureFlags', () => ({
   FeatureFlags: { modelPlaza: {}, subscription: {} },
-  isFeatureFlagEnabled: () => layoutState.featureEnabled,
+  isFeatureFlagEnabled: () => false,
   resolveFeatureFlag: () => false,
 }))
 
@@ -55,9 +54,8 @@ vi.mock('@/composables/useClipboard', () => ({
 
 enableAutoUnmount(afterEach)
 
-function mountHeader(locale = 'zh', workspace = false) {
+function mountHeader(locale = 'zh') {
   return shallowMount(AppHeader, {
-    props: { workspace },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages: { en, zh }, missingWarn: false, fallbackWarn: false })],
       renderStubDefaultSlot: true,
@@ -69,8 +67,6 @@ function mountHeader(locale = 'zh', workspace = false) {
 describe('AppHeader user ID', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    layoutState.featureEnabled = false
-    layoutState.docUrl = ''
     summary.value = null
     authStore.isSimpleMode = false
     authStore.user = {
@@ -186,20 +182,5 @@ describe('AppHeader user ID', () => {
     expect(wrapper.find('button[aria-label="复制用户 ID：42"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="用户菜单"]').exists()).toBe(false)
     expect(copyToClipboard).not.toHaveBeenCalled()
-  })
-
-  it('keeps original workspace header tools visible without opening the user menu', async () => {
-    layoutState.featureEnabled = true
-    layoutState.docUrl = 'https://docs.example.invalid/'
-    const wrapper = mountHeader('zh', true)
-    expect(wrapper.find('help-links-stub').exists()).toBe(false)
-    const tools = ['announcement-bell-stub', 'theme-picker-stub', 'catalogue-changes-stub', 'locale-switcher-stub', 'subscription-progress-mini-stub']
-    for (const selector of tools) {
-      expect(wrapper.findAll(selector)).toHaveLength(1)
-      expect(wrapper.get(selector).element.closest('.dropdown')).toBeNull()
-    }
-    expect(wrapper.get('a[href="https://docs.example.invalid/"]').exists()).toBe(true)
-    await wrapper.get('button[aria-label="用户菜单"]').trigger('click')
-    for (const selector of tools) expect(wrapper.findAll(selector)).toHaveLength(1)
   })
 })

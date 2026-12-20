@@ -386,7 +386,6 @@ type SystemSettings struct {
 	UsageShowCacheRate                    bool
 	UsageShowCacheRateToUsers             bool
 	UsageShowUpstreamResponseModelToUsers bool
-	UsageViewDefault                      string
 	ExcelBPSImageRelayEnabled             bool
 	ExcelBPSImageBaseURL                  string
 	ExcelBPSImageBodyLimitMiB             int

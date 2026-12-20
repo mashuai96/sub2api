@@ -98,7 +98,6 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (out *OpenAIForwardResult, outErr error) {
-	ctx = s.withOpenAIHTTPBudget(ctx, c, body)
 	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
 	s.configureCacheReadProjection(usageProjection, ctx, c, account, body)
 	defer func() {
@@ -116,9 +115,6 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 			return nil, err
 		}
 		account = view
-	}
-	if err := s.checkExtractionAccount(ctx, c, account); err != nil {
-		return nil, err
 	}
 
 	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, gjson.GetBytes(body, "model").String())
@@ -906,7 +902,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", clientMsg)
 			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
 		}
-		if upstreamReasonFailure(0, nil, payload) == nil && explicitContextWindowError(payload) {
+		if explicitContextWindowError(payload) {
 			rejection := writeContextRejection(c, resp.StatusCode, true, account.Platform, payload)
 			return &OpenAIForwardResult{RequestID: requestID, Usage: usage, Model: originalModel, BillingModel: billingModel, UpstreamModel: upstreamModel, Duration: time.Since(startTime)}, rejection
 		}
@@ -1193,20 +1189,8 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 				}
 				return true
 			}
-			if upstreamReasonFailure(0, nil, payloadBytes) == nil && explicitContextWindowError(payloadBytes) {
+			if explicitContextWindowError(payloadBytes) {
 				streamNonFailoverErr = writeContextRejection(c, resp.StatusCode, true, account.Platform, payloadBytes)
-				return true
-			}
-			if failure := openAIClassifiedFailure(account, 0, resp.Header, payloadBytes); failure != nil {
-				recordACXRiskUnavailable(c, account, resp.Header, failure)
-				if !clientOutputStarted {
-					streamFailoverErr = failure
-				} else {
-					if writeClassifiedCompatTerminal(c, failure, false) != nil {
-						clientDisconnected = true
-					}
-					streamNonFailoverErr = &openAIClassifiedTerminalError{failure.ClientMessage}
-				}
 				return true
 			}
 			shouldFailover := openAIStreamFailedEventShouldFailover(payloadBytes, message)

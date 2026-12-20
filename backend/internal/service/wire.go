@@ -940,10 +940,8 @@ func ProvideOpsIngressRejectAggregator(opsRepo OpsRepository, opsService *OpsSer
 }
 
 // ProvideSettingService wires SettingService with group reader and proxy repo.
-func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config, db *sql.DB, rdb *redis.Client) *SettingService {
+func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config) *SettingService {
 	svc := NewSettingService(settingRepo, cfg)
-	svc.ConfigureUpstreamContract(db)
-	// Independent extraction-risk enforcement is retired; keep its stored history.
 	svc.scopedAdminKeyRepo = scopedKeys
 	svc.SetDefaultSubscriptionGroupReader(groupRepo)
 	svc.SetProxyRepository(proxyRepo)
@@ -1041,10 +1039,10 @@ func ProvideAPIKeyServiceWithGroupProtection(
 	teams *TeamService, sites *SubsiteService, db *sql.DB,
 ) (*APIKeyService, error) {
 	svc, err := ProvideAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg, billingCacheService, concurrencyService, authority, autoCredit)
-	// Retired detector: keep its stored settings and admin history, not execution.
 	if err == nil {
 		svc.SetCollaboration(teams, sites)
 		svc.AppOAuth = NewAppOAuthService(db, svc)
+		svc.groupAntiDistillation = protection
 		svc.SetGroupPolicy(NewSettingService(settings, nil))
 	}
 	return svc, err
@@ -1194,7 +1192,6 @@ var ProviderSet = wire.NewSet(
 	NewModelPricingResolver,
 	NewModelPlazaPerformanceService,
 	NewModelPlazaService,
-	NewCatalogueChangesService,
 	ProvideContentModerationService,
 	NewAffiliateService,
 	ProvidePaymentConfigService,
@@ -1217,12 +1214,19 @@ var ProviderSet = wire.NewSet(
 
 // ProvideUsageBillingRepository 以按用户合并结算的通道作为各服务使用的计费仓储。
 func ProvideUsageBillingRepository(lanes *UsageBillingLaneCombiner) UsageBillingRepository {
-	// Mixed ms.53 peers require durable journal/cache acknowledgement. Do not
-	// expose UsageSettlementRepository until every writer has been coordinated.
 	if durable, ok := lanes.repo.(DurableUsageBillingRepository); ok {
-		return &durableUsageBillingLanes{UsageBillingLaneCombiner: lanes, DurableUsageBillingRepository: durable}
+		wrapped := &durableUsageBillingLanes{UsageBillingLaneCombiner: lanes, DurableUsageBillingRepository: durable}
+		if settlement, ok := lanes.repo.(UsageSettlementRepository); ok {
+			return &upstreamUsageBillingLanes{wrapped, settlement}
+		}
+		return wrapped
 	}
 	return lanes
+}
+
+type upstreamUsageBillingLanes struct {
+	*durableUsageBillingLanes
+	UsageSettlementRepository
 }
 
 // Staged delivery keeps its transactional journal and cache acknowledgement.
@@ -1447,7 +1451,7 @@ func ProvideGeminiMessagesCompatService(accountRepo AccountRepository, groupRepo
 func ProvideUsageService(repo UsageLogRepository, users UserRepository, client *dbent.Client, invalidator APIKeyAuthCacheInvalidator, cfg *config.Config, wheel *TimingWheelService) *UsageService {
 	s := NewUsageService(repo, users, client, invalidator)
 	s.discountDisabled = cfg != nil && cfg.RunMode == config.RunModeSimple
-	if pub, ok := repo.(discountPublisher); ok && cfg.RunsBackgroundJobs() && !s.discountDisabled && wheel != nil {
+	if pub, ok := repo.(discountPublisher); ok && !s.discountDisabled && wheel != nil {
 		refresh := func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 			defer cancel()

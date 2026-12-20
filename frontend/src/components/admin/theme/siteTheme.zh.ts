@@ -17,7 +17,6 @@ export default {
   modes: { system: '跟随系统', light: '浅色', dark: '深色' },
   fonts: { system: '系统字体', publicSans: 'Public Sans', inter: 'Inter', notoSansSc: '思源黑体 (Noto Sans SC)' },
   colors: {
-    riyue: '日月蓝',
     black: '黑', red: '红', orange: '橙', amber: '琥珀', yellow: '黄', lime: '青柠',
     green: '绿', emerald: '翡翠', teal: '蓝绿', cyan: '青', sky: '天蓝', blue: '蓝',
     indigo: '靛蓝', violet: '紫罗兰', purple: '紫', fuchsia: '品红', pink: '粉', rose: '玫瑰',

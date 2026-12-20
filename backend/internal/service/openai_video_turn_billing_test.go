@@ -84,12 +84,8 @@ func TestVideoReadTurnTierAndPartialUsageSettlement(t *testing.T) {
 			require.Equal(t, 300, logs.lastLog.InputTokens)
 			require.InDelta(t, 0.9, logs.lastLog.TotalCost, 1e-10)
 			require.InDelta(t, tc.wantCustomer, logs.lastLog.ActualCost, 1e-10)
-			// Settlement resolves tier prices on its own copy. The original
-			// upstream usage remains unchanged for account-cost auditing.
-			require.Empty(t, result.TurnUsages[0].BillingServiceTier)
-			require.Empty(t, result.TurnUsages[1].BillingServiceTier)
-			require.False(t, result.TurnUsages[0].HasBillingServiceTier)
-			require.False(t, result.TurnUsages[1].HasBillingServiceTier)
+			require.Equal(t, "priority", result.TurnUsages[0].BillingServiceTier)
+			require.Equal(t, "ultrafast", result.TurnUsages[1].BillingServiceTier)
 			if tc.freeFast || tc.freeUltra {
 				require.NotNil(t, logs.lastLog.CustomerCostDetails)
 				require.Equal(t, tc.freeFast, logs.lastLog.CustomerCostDetails.FreeFast)

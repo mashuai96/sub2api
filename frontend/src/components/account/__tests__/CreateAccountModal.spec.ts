@@ -307,19 +307,6 @@ describe('CreateAccountModal media entry', () => {
 })
 
 describe('CreateAccountModal OpenAI long-context billing', () => {
-  it('defaults the small-input switch off and saves a custom account threshold', async () => {
-    const wrapper = mountModal()
-    await selectButtonByText(wrapper, 'OpenAI')
-    await selectButtonByText(wrapper, 'API Key')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="small-input-enabled"]').attributes('aria-checked')).toBe('false')
-    await wrapper.get('[data-testid="small-input-enabled"]').trigger('click')
-    await wrapper.get('[data-testid="small-input-threshold"]').setValue(600)
-    await wrapper.get('form#create-account-form input[type="text"]').setValue('Small input routing')
-    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent'); await flushPromises()
-    expect(createAccountMock).toHaveBeenCalledWith(expect.objectContaining({ extra: expect.objectContaining({ openai_small_input_guard_enabled: true, openai_small_input_guard_threshold: 600 }) }))
-  })
   it('offers one unified single or multiple proxy entry for ordinary OpenAI OAuth', async () => {
     const wrapper = mountModal([], false, [{ id: 11, name: 'Proxy A', status: 'active', expires_at: null }])
     await selectButtonByText(wrapper, 'OpenAI')
@@ -2175,15 +2162,6 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       expect(payload.extra).toEqual({
         mixed_scheduling: true,
         cost_multiplier: 0.1,
-        cache_read_exempt_user_ids: [],
-        cache_read_mode: 'cap',
-        cache_read_multiplier_max: 1,
-        cache_read_multiplier_min: 1,
-        cache_read_policy_enabled: false,
-        cache_read_ratio_jitter_percent: 0,
-        cache_read_ratio_percent: 100,
-        cache_read_subtract_max_percent: 0,
-        cache_read_subtract_min_percent: 0,
         allow_overages: true,
         upstream_request_id_header: 'x-trace-id',
       })

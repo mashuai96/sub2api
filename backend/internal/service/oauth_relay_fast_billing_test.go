@@ -20,10 +20,9 @@ func TestOAuthRelayFastBillingContract(t *testing.T) {
 	}{
 		{"opt in", "priority", "default", "priority", true, false, true},
 		{"fast alias", "fast", " DEFAULT ", "fast", true, false, true},
-		// Keep sub_ms request-tier Fast billing even without upstream's relay opt-in.
-		{"missing flag", "priority", "default", "priority", nil, false, false},
-		{"disabled", "priority", "default", "priority", false, false, false},
-		{"wrong flag type", "priority", "default", "priority", "true", false, false},
+		{"missing flag", "priority", "default", "default", nil, false, false},
+		{"disabled", "priority", "default", "default", false, false, false},
+		{"wrong flag type", "priority", "default", "default", "true", false, false},
 		{"response contract wins", "priority", "default", "default", true, true, false},
 		{"explicit flex downgrade", "priority", "flex", "flex", true, false, false},
 		{"explicit standard downgrade", "priority", "standard", "standard", true, false, false},
@@ -81,7 +80,7 @@ func TestOAuthRelayFastRecordUsage(t *testing.T) {
 		wantTier                 string
 		costFactor, chargeFactor float64
 	}{
-		{"ordinary API retains local request-tier contract", false, false, "priority", 2, 2},
+		{"ordinary API retains downgrade", false, false, "default", 1, 1},
 		{"trusted relay charges fast", true, false, "priority", 2, 2},
 		{"free fast still applies", true, true, "priority", 2, 1},
 	} {

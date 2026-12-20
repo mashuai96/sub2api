@@ -117,8 +117,6 @@ type UsageLog struct {
 	ImageSizeBreakdown map[string]int `json:"image_size_breakdown,omitempty"`
 	// 视频生成数量；>0 表示本行是视频生成用量
 	VideoCount int `json:"video_count,omitempty"`
-	// VideoQuality holds the value of the "video_quality" field.
-	VideoQuality *string `json:"video_quality,omitempty"`
 	// 计费用视频分辨率 480p/720p/1080p
 	VideoResolution *string `json:"video_resolution,omitempty"`
 	// 提交时请求的视频时长（秒），按秒计费的乘数
@@ -129,8 +127,6 @@ type UsageLog struct {
 	CustomerCostDetails map[string]interface{} `json:"customer_cost_details,omitempty"`
 	// Explicit measured server/forward boundaries; NULL means unknown
 	QueueTiming map[string]interface{} `json:"queue_timing,omitempty"`
-	// Versioned original and billed cache token classification
-	CacheReadBilling map[string]interface{} `json:"cache_read_billing,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -216,7 +212,7 @@ func (*UsageLog) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case usagelog.FieldImageSizeBreakdown, usagelog.FieldCustomerCostDetails, usagelog.FieldQueueTiming, usagelog.FieldCacheReadBilling:
+		case usagelog.FieldImageSizeBreakdown, usagelog.FieldCustomerCostDetails, usagelog.FieldQueueTiming:
 			values[i] = new([]byte)
 		case usagelog.FieldUpstreamModelMismatch, usagelog.FieldLongContextBillingApplied, usagelog.FieldStream, usagelog.FieldCacheTTLOverridden:
 			values[i] = new(sql.NullBool)
@@ -224,7 +220,7 @@ func (*UsageLog) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case usagelog.FieldID, usagelog.FieldUserID, usagelog.FieldAPIKeyID, usagelog.FieldAccountID, usagelog.FieldChannelID, usagelog.FieldGroupID, usagelog.FieldSubscriptionID, usagelog.FieldInputTokens, usagelog.FieldOutputTokens, usagelog.FieldCacheCreationTokens, usagelog.FieldCacheReadTokens, usagelog.FieldCacheCreation5mTokens, usagelog.FieldCacheCreation1hTokens, usagelog.FieldCacheCreation30mTokens, usagelog.FieldCacheCreation12hTokens, usagelog.FieldBillingType, usagelog.FieldDurationMs, usagelog.FieldFirstTokenMs, usagelog.FieldQueueWaitMs, usagelog.FieldImageCount, usagelog.FieldVideoCount, usagelog.FieldVideoDurationSeconds:
 			values[i] = new(sql.NullInt64)
-		case usagelog.FieldPlatform, usagelog.FieldRequestID, usagelog.FieldModel, usagelog.FieldRequestedModel, usagelog.FieldUpstreamModel, usagelog.FieldUpstreamResponseModel, usagelog.FieldModelMappingChain, usagelog.FieldBillingTier, usagelog.FieldBillingMode, usagelog.FieldUserAgent, usagelog.FieldIPAddress, usagelog.FieldImageSize, usagelog.FieldImageInputSize, usagelog.FieldImageOutputSize, usagelog.FieldImageSizeSource, usagelog.FieldVideoQuality, usagelog.FieldVideoResolution:
+		case usagelog.FieldPlatform, usagelog.FieldRequestID, usagelog.FieldModel, usagelog.FieldRequestedModel, usagelog.FieldUpstreamModel, usagelog.FieldUpstreamResponseModel, usagelog.FieldModelMappingChain, usagelog.FieldBillingTier, usagelog.FieldBillingMode, usagelog.FieldUserAgent, usagelog.FieldIPAddress, usagelog.FieldImageSize, usagelog.FieldImageInputSize, usagelog.FieldImageOutputSize, usagelog.FieldImageSizeSource, usagelog.FieldVideoResolution:
 			values[i] = new(sql.NullString)
 		case usagelog.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -554,13 +550,6 @@ func (_m *UsageLog) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.VideoCount = int(value.Int64)
 			}
-		case usagelog.FieldVideoQuality:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field video_quality", values[i])
-			} else if value.Valid {
-				_m.VideoQuality = new(string)
-				*_m.VideoQuality = value.String
-			}
 		case usagelog.FieldVideoResolution:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field video_resolution", values[i])
@@ -595,14 +584,6 @@ func (_m *UsageLog) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.QueueTiming); err != nil {
 					return fmt.Errorf("unmarshal field queue_timing: %w", err)
-				}
-			}
-		case usagelog.FieldCacheReadBilling:
-			if value, ok := values[i].(*[]byte); !ok {
-				return fmt.Errorf("unexpected type %T for field cache_read_billing", values[i])
-			} else if value != nil && len(*value) > 0 {
-				if err := json.Unmarshal(*value, &_m.CacheReadBilling); err != nil {
-					return fmt.Errorf("unmarshal field cache_read_billing: %w", err)
 				}
 			}
 		case usagelog.FieldCreatedAt:
@@ -855,11 +836,6 @@ func (_m *UsageLog) String() string {
 	builder.WriteString("video_count=")
 	builder.WriteString(fmt.Sprintf("%v", _m.VideoCount))
 	builder.WriteString(", ")
-	if v := _m.VideoQuality; v != nil {
-		builder.WriteString("video_quality=")
-		builder.WriteString(*v)
-	}
-	builder.WriteString(", ")
 	if v := _m.VideoResolution; v != nil {
 		builder.WriteString("video_resolution=")
 		builder.WriteString(*v)
@@ -878,9 +854,6 @@ func (_m *UsageLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("queue_timing=")
 	builder.WriteString(fmt.Sprintf("%v", _m.QueueTiming))
-	builder.WriteString(", ")
-	builder.WriteString("cache_read_billing=")
-	builder.WriteString(fmt.Sprintf("%v", _m.CacheReadBilling))
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

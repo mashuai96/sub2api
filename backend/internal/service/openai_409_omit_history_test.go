@@ -283,11 +283,7 @@ func TestOpenAI409HTTPDiscoveryRecoveryPreservesStandaloneInput(t *testing.T) {
 	const standalone = `{"type":"function_call_output","id":"fco_ide","namespace":"agent","name":"ide_context","output":"Active file: main.go"}`
 	opaque := gjson.Get(issue715OpaqueBody, "input.0").Raw
 	c.Request = c.Request.WithContext(ctx)
-	// Provider sent a JSON string; the following client turn uses the same
-	// object. Recovery must still check the committed receipt and its anchors.
-	providerCall := strings.Replace(call, `{"query":"inspect"}`, `"{\"query\":\"inspect\"}"`, 1)
-	require.NoError(t, observeOpenAIAgentRecoveryOutput(c, []byte(`{"type":"response.output_item.done","item":`+providerCall+`}`), true))
-	require.NoError(t, observeOpenAIAgentRecoveryOutput(c, []byte(`{"type":"response.completed","response":{"id":"resp_discovery","status":"completed","output":[`+opaque+`,`+providerCall+`]}}`), true))
+	require.NoError(t, observeOpenAIAgentRecoveryOutput(c, []byte(`{"type":"response.completed","response":{"id":"resp_discovery","status":"completed","output":[`+opaque+`,`+call+`]}}`), true))
 	finish(true)
 	// The HTTP recovery consumes the actually observed call and its committed
 	// delivery proof. The independent context contributes no invocation evidence.

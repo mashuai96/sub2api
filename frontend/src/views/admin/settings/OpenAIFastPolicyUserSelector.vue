@@ -40,10 +40,6 @@
         autocomplete="off"
         class="input input-sm w-full pl-9"
         :placeholder="t('admin.settings.openaiFastPolicy.userSearchPlaceholder')"
-        :aria-label="label"
-        :disabled="maxUsers !== undefined && selectedUserIds.length >= maxUsers"
-        @keydown.enter.prevent="selectFirstResult"
-        @keydown.esc="showDropdown = false"
         @input="debounceSearch"
         @focus="showDropdown = true"
       />
@@ -92,8 +88,6 @@ import Icon from "@/components/icons/Icon.vue";
 
 const props = defineProps<{
   modelValue: number[];
-  maxUsers?: number;
-  label?: string;
 }>();
 
 const emit = defineEmits<{
@@ -165,7 +159,6 @@ function debounceSearch(): void {
 }
 
 function selectUser(user: SimpleUser): void {
-  if (selectedUserIds.value.includes(user.id) || (props.maxUsers !== undefined && selectedUserIds.value.length >= props.maxUsers)) return;
   selectedUsers.value = { ...selectedUsers.value, [user.id]: user };
   emit("update:modelValue", [...selectedUserIds.value, user.id]);
   clearPendingSearch();
@@ -173,10 +166,6 @@ function selectUser(user: SimpleUser): void {
   searchResults.value = [];
   searchLoading.value = false;
   showDropdown.value = false;
-}
-
-function selectFirstResult(event: KeyboardEvent): void {
-  if (!event.isComposing && showDropdown.value && !searchLoading.value && availableResults.value[0]) selectUser(availableResults.value[0]);
 }
 
 function removeUser(userId: number): void {

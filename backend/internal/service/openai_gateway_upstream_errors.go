@@ -327,9 +327,6 @@ func (s *OpenAIGatewayService) shouldFailoverUpstreamError(statusCode int) bool 
 }
 
 func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Account, statusCode int, upstreamMsg string, upstreamBody []byte) bool {
-	if isOpenAIUpstreamRiskRejection(statusCode, upstreamBody) {
-		return false
-	}
 	if isDeepSeekInputContentResponse(account, statusCode, upstreamBody) {
 		return false
 	}
@@ -417,8 +414,7 @@ func newOpenAIUpstreamFailoverError(
 	responseBody []byte,
 	upstreamMsg string,
 	retryableOnSameAccount bool,
-) (failure *UpstreamFailoverError) {
-	defer func() { applyACXRecoveryV1(failure, responseBody) }()
+) *UpstreamFailoverError {
 	requestScopedCapacity := isOpenAIRequestScopedCapacityResponse(statusCode, responseHeaders, responseBody, upstreamMsg)
 	var upstreamRetryAfter time.Duration
 	if requestScopedCapacity {
@@ -432,9 +428,6 @@ func newOpenAIUpstreamFailoverError(
 		RetryableOnSameAccount: retryableOnSameAccount || capacitySameAccountRetry,
 		RequestScopedTransient: requestScopedCapacity,
 		UpstreamRetryAfter:     upstreamRetryAfter,
-	}
-	if applyACXRecoveryContract(failoverErr, responseBody) {
-		return failoverErr
 	}
 	if requestScopedCapacity {
 		failoverErr.SameAccountRetryDelay = openAIRequestScopedRetryDelay(responseHeaders, responseBody)
@@ -530,9 +523,6 @@ func (s *OpenAIGatewayService) newOpenAIAccountFailoverErrorWithClassificationHe
 	shouldDisable bool,
 	retryableOnSameAccount bool,
 ) *UpstreamFailoverError {
-	if failure := openAIClassifiedFailure(account, statusCode, responseHeaders, responseBody); failure != nil {
-		return failure
-	}
 	oauth429Retry := s.shouldRetryOpenAIOAuth429OnSameAccountWithResponse(account, statusCode, shouldDisable, classificationHeaders, responseBody)
 	if oauth429Retry && isOpenAIRequestScopedCapacityShed(upstreamMsg, responseBody) {
 		if upstreamRetryAfter, ok := parseUpstreamRetryAfterDelay(responseHeaders, responseBody); ok && !openAICapacityShedAllowsSameAccountRetry(upstreamRetryAfter) {
@@ -716,19 +706,8 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 	requestBody []byte,
 	requestedModel ...string,
 ) (*OpenAIForwardResult, error) {
-	body, complete := s.readUpstreamErrorBodyWithIntegrity(resp)
+	body := s.readUpstreamErrorBody(resp)
 	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
-	if failure := s.acxFinalFailure(c, account, resp, body, complete); failure != nil {
-		return nil, failure
-	}
-	if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, body); failure != nil {
-		restrictIncompleteErrorReplay(failure, complete)
-		recordACXRiskUnavailable(c, account, resp.Header, failure)
-		return nil, failure
-	}
-	if err, handled := s.handleOpenAIUpstreamRiskRejection(resp, c, account, body); handled {
-		return nil, err
-	}
 	if writeDeepSeekInputContentRejection(c, account, resp, body, writeChatCompletionsError) {
 		return nil, fmt.Errorf("deepseek input content rejected")
 	}
@@ -828,7 +807,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 			AccountID:          account.ID,
 			AccountName:        account.Name,
 			UpstreamStatusCode: resp.StatusCode,
-			UpstreamRequestID:  upstreamErrorRequestID(account, resp.Header),
+			UpstreamRequestID:  resp.Header.Get("x-request-id"),
 			Kind:               "failover",
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
@@ -877,17 +856,18 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 			AccountID:          account.ID,
 			AccountName:        account.Name,
 			UpstreamStatusCode: resp.StatusCode,
-			UpstreamRequestID:  upstreamErrorRequestID(account, resp.Header),
+			UpstreamRequestID:  resp.Header.Get("x-request-id"),
 			Kind:               "http_error",
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
-		clientStatus, clientType, clientMsg := rejectedInputStatus(resp.StatusCode, body)
-		if clientStatus == 500 {
-			clientType = "upstream_error"
-		}
-		c.JSON(clientStatus, gin.H{"error": gin.H{"type": clientType, "message": clientMsg}})
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": gin.H{
+				"type":    "upstream_error",
+				"message": "Upstream gateway error",
+			},
+		})
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}
@@ -915,7 +895,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		AccountID:          account.ID,
 		AccountName:        account.Name,
 		UpstreamStatusCode: resp.StatusCode,
-		UpstreamRequestID:  upstreamErrorRequestID(account, resp.Header),
+		UpstreamRequestID:  resp.Header.Get("x-request-id"),
 		Kind:               kind,
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
@@ -941,7 +921,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 	// 兄弟路径早已这么做：handleCompatErrorResponse（ChatCompletions / Anthropic）
 	// 回真实状态码 + invalid_request_error + 真实 message；/v1/images 还额外透传
 	// code/param。原生 Responses 是唯一漏掉的一条。
-	if isOpenAIDeterministicClientError(resp.StatusCode) || isOpenAIStructuredModelNotFoundError(resp.StatusCode, body) {
+	if isOpenAIDeterministicClientError(resp.StatusCode) {
 		// xAI reports an oversized prompt as a flat invalid-argument body that the
 		// shared extractor cannot read; keep the explicit reason as the OpenAI code
 		// and the context window Grok Build needs to compact and resend.
@@ -1030,19 +1010,8 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	writeError compatErrorWriter,
 	requestedModel ...string,
 ) (*OpenAIForwardResult, error) {
-	body, complete := s.readUpstreamErrorBodyWithIntegrity(resp)
+	body := s.readUpstreamErrorBody(resp)
 	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
-	if failure := s.acxFinalFailure(c, account, resp, body, complete); failure != nil {
-		return nil, failure
-	}
-	if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, body); failure != nil {
-		restrictIncompleteErrorReplay(failure, complete)
-		recordACXRiskUnavailable(c, account, resp.Header, failure)
-		return nil, failure
-	}
-	if err, handled := s.handleOpenAIUpstreamRiskRejection(resp, c, account, body); handled {
-		return nil, err
-	}
 	if IsUpstreamContextRejection(resp.StatusCode, body) {
 		writeGatewayContextRejection(c, resp.StatusCode)
 		return nil, errGatewayContextRejection
@@ -1141,14 +1110,13 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 			AccountID:          account.ID,
 			AccountName:        account.Name,
 			UpstreamStatusCode: resp.StatusCode,
-			UpstreamRequestID:  upstreamErrorRequestID(account, resp.Header),
+			UpstreamRequestID:  resp.Header.Get("x-request-id"),
 			Kind:               "http_error",
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
 		})
 		MarkResponseCommitted(c)
-		clientStatus, clientType, clientMsg := rejectedInputStatus(resp.StatusCode, body)
-		writeError(c, clientStatus, clientType, clientMsg)
+		writeError(c, http.StatusInternalServerError, "api_error", "Upstream gateway error")
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d (not in custom error codes)", resp.StatusCode)
 		}
@@ -1174,7 +1142,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		AccountID:          account.ID,
 		AccountName:        account.Name,
 		UpstreamStatusCode: resp.StatusCode,
-		UpstreamRequestID:  upstreamErrorRequestID(account, resp.Header),
+		UpstreamRequestID:  resp.Header.Get("x-request-id"),
 		Kind:               kind,
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,

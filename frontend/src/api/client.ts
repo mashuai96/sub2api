@@ -69,12 +69,11 @@ apiClient.interceptors.request.use(
       config.headers['Accept-Language'] = getLocale()
     }
 
-    // AI operations rejects query parameters. Upstream events use an explicit
-    // UTC window and strictly validate filters. Other GET APIs may use timezone
-    // for default ranges; preserve caller parameters for server validation.
+    // AI operations rejects query parameters; other GET APIs may use timezone
+    // for default date ranges. Preserve explicitly supplied parameters so the
+    // backend can still reject unsupported input.
     const isAIOpsRequest = /^\/admin\/ops\/ai(?:\/|$)/.test(requestURL)
-    const hasExplicitEventWindow = requestURL.split('?')[0] === '/admin/settings/upstream-response-policy/events'
-    if (config.method === 'get' && !isAIOpsRequest && !hasExplicitEventWindow) {
+    if (config.method === 'get' && !isAIOpsRequest) {
       if (!config.params) {
         config.params = {}
       }

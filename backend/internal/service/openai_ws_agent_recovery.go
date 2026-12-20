@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -28,8 +30,6 @@ type openAIWSAgentSourceKey struct{}
 // The scope uses immutable client input before account projection. The original
 // identity callbacks, fresh authorization and per-turn admission keep their order.
 func (s *OpenAIGatewayService) WithOpenAIWSAgentRecovery(ctx context.Context, c *gin.Context, body []byte, session, model string) context.Context {
-	ctx, release := WithOpenAIRequestAnalysis(ctx)
-	defer release()
 	ctx = s.WithOpenAIAgentMessageRecovery(ctx, c, body, session, model)
 	return context.WithValue(ctx, openAIWSAgentRecoveryRetryKey{}, &atomic.Bool{})
 }
@@ -261,8 +261,6 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	analysisCtx, releaseAnalysis := WithOpenAIRequestAnalysis(r.ctx)
-	defer releaseAnalysis()
 	if r.finish != nil {
 		r.finish(false)
 		r.finish = nil
@@ -274,7 +272,12 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 		// HTTP builders can still normalize the prepared body. Validate the
 		// built request's bytes, rather than replacing them with the earlier
 		// bridge payload and accidentally granting a transformed opaque item.
-		actual, err := readOpenAIReplayBody(analysisCtx, req)
+		reader, err := req.GetBody()
+		if err != nil {
+			return openAIWSWireRefusal(r.ctx, "ws_body_unreadable", source, payload)
+		}
+		actual, err := io.ReadAll(reader)
+		_ = reader.Close()
 		if err != nil {
 			return openAIWSWireRefusal(r.ctx, "ws_body_unreadable", source, payload)
 		}
@@ -288,12 +291,12 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	} else if initial := openAIAgentRecoveryFromContext(r.ctx); initial != nil {
 		model = initial.model
 	}
-	ctx := r.service.WithOpenAIAgentMessageRecovery(analysisCtx, r.c, source, r.session, model)
+	ctx := r.service.WithOpenAIAgentMessageRecovery(r.ctx, r.c, source, r.session, model)
 	if r.protected != nil {
 		if r.protected.nativeAccountID != account.ID {
 			return openAIAgentRecoveryRefusal(ctx, "route_identity")
 		}
-		if cachedOpenAIInputDigest(ctx, source) != r.protectedSource || openAI409ControlsDigest(source) != r.protectedControls {
+		if openAIAgentRecoveryInputDigest(source) != r.protectedSource || openAI409ControlsDigest(source) != r.protectedControls {
 			return openAIAgentRecoveryRefusal(ctx, "input_integrity")
 		}
 		// Keep fresh authoritative lookup/fences; the trusted input remains
@@ -312,7 +315,7 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 		fresh.conflict = fresh.conflict || r.protected.conflict
 	}
 	if r.readable != nil {
-		if cachedOpenAIInputDigest(ctx, source) != r.readableSource || openAI409ControlsDigest(source) != r.readableControls {
+		if openAIAgentRecoveryInputDigest(source) != r.readableSource || openAI409ControlsDigest(source) != r.readableControls {
 			return openAIWSWireRefusal(ctx, "ws_readable_source", source, payload)
 		}
 		ctx = context.WithValue(ctx, openAIAgentRecoveryContextKey{}, r.readable)
@@ -324,7 +327,7 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 				return err
 			}
 			snapshot := *r.readable
-			snapshot.apiInputDigest, snapshot.apiControlsDigest = cachedOpenAIInputDigest(ctx, projected), openAI409ControlsDigest(projected)
+			snapshot.apiInputDigest, snapshot.apiControlsDigest = openAIAgentRecoveryInputDigest(projected), openAI409ControlsDigest(projected)
 			snapshot.apiFingerprints = openAI409FingerprintControls(projected)
 			ctx = context.WithValue(ctx, openAIAgentRecoveryContextKey{}, &snapshot)
 		}
@@ -363,14 +366,14 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 			r.request.owner != nil || len(r.request.items) != 0 || r.request.preservesHistory() ||
 			proof.previous != previous || r.request.previousResponseID != previous ||
 			gjson.GetBytes(source, "store").Type != gjson.False || gjson.GetBytes(payload, "previous_response_id").Exists() ||
-			proof.sourceInput != cachedOpenAIInputDigest(ctx, source) || proof.sourceControls != openAI409ControlsDigest(source) || proof.input != cachedOpenAIInputDigest(ctx, payload) ||
+			proof.sourceInput != openAIAgentRecoveryInputDigest(source) || proof.sourceControls != openAI409ControlsDigest(source) || proof.input != openAIAgentRecoveryInputDigest(payload) ||
 			proof.controls != openAI409ControlsDigest(payload) {
 			return openAIWSWireRefusal(ctx, "ws_projection_integrity", source, payload)
 		}
 		if account.IsOpenAIOAuth() && (r.request.disallowLearning || r.request.userID <= 0 || r.request.keyID <= 0 ||
 			!oauthBridgeDeliveredResults(source, r.request.model, previous, r.completedTurnTools) ||
 			openAIWSHasOpaqueField(gjson.GetBytes(proof.history, "input"), 0) ||
-			cachedOpenAIInputDigest(ctx, proof.history) != proof.input ||
+			openAIAgentRecoveryInputDigest(proof.history) != proof.input ||
 			openAI409ControlsDigest(proof.history) != proof.controls) {
 			return openAIWSWireRefusal(ctx, "ws_projection_integrity", source, payload)
 		}
@@ -398,20 +401,11 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 			if !found {
 				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_missing")
 			}
-			switch {
-			case !valid:
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_call_invalid")
-			case observed.conflicted:
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_conflicted")
-			case observed.fingerprint != fingerprint:
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_call_changed")
-			case observed.accountID != account.ID:
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_account_changed")
-			case observed.config != openAIAgentRecoveryConfig(account, r.request.model):
-				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_config_changed")
+			if !valid || observed.conflicted || observed.fingerprint != fingerprint || observed.accountID != account.ID || observed.config != openAIAgentRecoveryConfig(account, r.request.model) {
+				return openAIToolProvenanceRefusal(ctx, r.request, "bridge_delivery_mismatch")
 			}
 		}
-		handoff := &openAIWSDiscoveryHandoff{scope: *r.request, input: cachedOpenAIInputDigest(ctx, proof.history), controls: openAI409ControlsDigest(proof.history), proofs: make(map[string]openAIToolProofSnapshot)}
+		handoff := &openAIWSDiscoveryHandoff{scope: *r.request, input: openAIAgentRecoveryInputDigest(proof.history), controls: openAI409ControlsDigest(proof.history), proofs: make(map[string]openAIToolProofSnapshot)}
 		for _, item := range gjson.GetBytes(proof.history, "input").Array() {
 			if item.Get("type").String() != "tool_search_call" {
 				continue
@@ -454,7 +448,9 @@ func (r *openAIWSAgentRecovery) begin(account *Account, source, payload []byte, 
 	copyReq.URL = &copyURL
 	// The actual request may have already been consumed by a caller. Only the
 	// immutable final payload is used for the compatibility check.
-	bindOpenAIReplayBody(copyReq, payload)
+	copyReq.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(payload)), nil
+	}
 	finish, err := r.service.prepareOpenAIAgentRecoveryAttempt(ctx, account, copyReq)
 	if err != nil {
 		return err

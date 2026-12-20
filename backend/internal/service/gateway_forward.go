@@ -547,13 +547,6 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 		// 发送请求
 		resp, err = send(upstreamReq)
-		if err == nil {
-			if failure := peekUpstreamReasonFailure(resp); failure != nil {
-				_ = resp.Body.Close()
-				recordACXRiskUnavailable(c, account, resp.Header, failure)
-				return nil, failure
-			}
-		}
 		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -804,9 +797,6 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		}
 
 		// 检查是否需要通用重试（排除400，因为400已经在上面特殊处理过了）
-		if s.stopUnfundedAttempt(ctx, c, account, resp) {
-			return nil, errProviderUnfunded
-		}
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
 				if failure := s.anthropicModelNotFoundFailover(c, account, resp); failure != nil {
@@ -882,7 +872,6 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	if failure := s.anthropicModelNotFoundFailover(c, account, resp); failure != nil {
 		return nil, failure
@@ -1303,9 +1292,6 @@ func anthropicStreamErrorStatus(body []byte) int {
 // 的规则可以按上面的语义状态码匹配。
 func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rawData, model string, outputStarted bool) *UpstreamFailoverError {
 	body := []byte(rawData)
-	if failure := upstreamReasonFailure(0, resp.Header, body); failure != nil {
-		return failure
-	}
 	semanticStatus := http.StatusForbidden
 	errorType := gjson.GetBytes(body, "error.type").String()
 	if errorType == "stream_incomplete" {

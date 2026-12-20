@@ -1190,8 +1190,6 @@ export default {
         autoBPSCreateFailed: '账号已创建，但有 {count} 个账号没加上自动开启 BPS 规则：{error}。可到 智能运维 → 质量运维 为它们新建规则。',
         autoBPSUnsupportedSkipped: 'Codex PAT 和 Agent Identity 账号不支持 BPS，没有为它们添加自动开启 BPS 规则。',
         copilotSDKDesc: '保留 Codex 原生工具结构，断连时取消 SDK 回合。请使用仅含一个 sidecar 账号的独立分组；Base URL 和 API Key 填适配服务地址及密钥。',
-        encryptedContent409Compat: '409 密文兼容',
-        encryptedContent409CompatDesc: '仅用于 HTTP Responses。上游明确拒绝可读消息的密文且尚未执行时，保留正文，在同一账号重试一次。可能丢失部分加密历史。',
         oauthPassthroughDesc:
           '开启后，该 OpenAI 账号将自动透传请求与响应，仅替换认证并保留计费/并发/审计及必要安全过滤；如遇兼容性问题可随时关闭回滚。',
         passthroughModelFilter: '透传时按账号模型筛选',
@@ -2474,7 +2472,6 @@ export default {
         todayRequests: '今日请求',
         todayTokens: '今日 Token',
         todayCost: '今日计费',
-        todayUpstreamErrors: '今日上游错误',
         upstreamErrors: '上游错误',
         totalUpstreamErrors: '30天上游错误',
         usageTrend: '30天费用与请求趋势',

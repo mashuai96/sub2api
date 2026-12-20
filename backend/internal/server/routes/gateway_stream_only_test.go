@@ -31,7 +31,9 @@ func TestGatewayRoutesGroupStreamOnlyMountedOnEveryGatewayChain(t *testing.T) {
 			allowlistChain = chain.group + ".Use(groupModelAllowlist, rejectConflictingFields, apiKeyModelPolicy)"
 		}
 		streamOnlyChain := chain.group + ".Use(groupStreamOnly)"
-		require.NotContains(t, source, "GroupAntiDistillation()", "retired detector must not reenter admission")
+		if chain.group == "gateway" {
+			streamOnlyChain = "gateway.Use(groupAntiDistillation, groupStreamOnly)"
+		}
 		re := regexp.MustCompile(
 			regexp.QuoteMeta(allowlistChain) +
 				`\s*` + regexp.QuoteMeta(chain.group+".Use(groupCodexCLIOnly, groupBlockSubagents)") +

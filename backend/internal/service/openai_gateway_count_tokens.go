@@ -101,7 +101,6 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 		return fmt.Errorf("responses input_tokens: upstream request failed: %s", safeErr)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -359,7 +358,6 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 		return fmt.Errorf("openai input_tokens upstream request failed: %s", safeErr)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {

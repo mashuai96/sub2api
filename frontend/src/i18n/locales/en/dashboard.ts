@@ -78,7 +78,6 @@ export default {
 
   // API Keys
   keys: {
-    moreActions: 'More actions for {name}',
     title: 'API Keys',
     description: 'Manage your API keys and access tokens',
     searchPlaceholder: 'Search name or key...',
@@ -505,14 +504,14 @@ export default {
     latency: 'Latency',
     latencyFirstTokenShort: 'First token',
     latencyFirstToken: 'Server TTFT',
-    latencyFirstTokenHint: 'Server TTFT uses the recorded first_token_ms value with the v2.19.4 timer. Queue-inclusive and SSE-event measurements do not replace it. This is not client end-to-end time.',
+    latencyFirstTokenHint: 'Server TTFT uses sampled server boundaries, including admission and earlier attempts within the recorded scope. This is not client end-to-end time.',
     latencyDurationShort: 'Total',
-    latencyDurationHint: 'Server total uses the recorded duration_ms value with the v2.19.4 timer. Average TPS uses this same duration. This is not client end-to-end time.',
+    latencyDurationHint: 'Server total uses sampled server boundaries within the recorded scope, including internal retries. This is not client end-to-end time. Average TPS uses the unchanged legacy duration.',
     latencyDuration: 'Server total',
-    latencyTps: 'Avg TPS',
     performance: 'Performance',
     performanceTps: 'TPS',
     performanceCache: 'Cache',
+    latencyTps: 'Avg TPS',
     latencyTpsHint: 'Average TPS = output tokens ÷ total duration (seconds). Includes waiting time and any reasoning tokens reported in output usage; not model generation speed.',
     latencyCacheRate: 'Cache rate',
     latencyCacheRateHint: 'Cache rate = cache read {read} ÷ (input {input} + cache read {read} + cache write {write}). Same definition as channel monitor and the usage trend.',

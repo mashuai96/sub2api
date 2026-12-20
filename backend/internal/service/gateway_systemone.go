@@ -78,7 +78,6 @@ func (s *GatewayService) ForwardSystemOne(ctx context.Context, c *gin.Context, a
 		})
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, s.handleSystemOneErrorResponse(ctx, c, account, resp, upstreamURL)

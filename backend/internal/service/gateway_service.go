@@ -835,9 +835,6 @@ type GatewayFailureReason string
 // trigger account failover. Additive metadata keeps existing composite literals
 // source-compatible and preserves their legacy retry-next-account behavior.
 type UpstreamFailoverError struct {
-	RecoveryReplayDenied             bool
-	HistoryClarification             string // authenticated ACX pre-dispatch decision, never provider output
-	Recovery                         *ACXRecoveryEvidence
 	openaiWSExplicitAccountRejection bool
 	// QuotaRejectedBeforeExecution is set after any provisional tool receipts are restored.
 	QuotaRejectedBeforeExecution bool
@@ -863,8 +860,6 @@ type UpstreamFailoverError struct {
 	NextAccountAction        NextAccountAction
 	ClientStatusCode         int
 	ClientMessage            string
-	ClientErrorCode          string                   // Fixed allowlisted presentation code, not upstream free text.
-	SuppressAccountHealth    bool                     // Inner-pool/request failure is not outer-channel health.
 	StreamFailedFrame        *OpenAIStreamFailedFrame // 触发本次 failover 的流内 failed/error 帧；耗尽时用于错误透传规则匹配
 	// ConnectionResetBeforeOutput marks a connection reset/EOF observed after the
 	// upstream connection was established and before any byte reached the client.
@@ -885,13 +880,13 @@ func (e *UpstreamFailoverError) Error() string {
 }
 
 func (e *UpstreamFailoverError) ShouldRetryNextAccount() bool {
-	return e != nil && !e.RecoveryReplayDenied && e.NextAccountAction != NextAccountStop
+	return e != nil && e.NextAccountAction != NextAccountStop
 }
 
 // SameAccountRetryOnly separates retry affinity from account-health scope.
 // An ambiguous Grok 403 is request-scoped too, but has its own one-backup budget.
 func (e *UpstreamFailoverError) SameAccountRetryOnly() bool {
-	return e != nil && (e.RecoveryReplayDenied || e.RequestScopedTransient && e.Scope == GatewayFailureScopeRequest && e.Reason != GrokUnknownForbiddenReason)
+	return e != nil && e.RequestScopedTransient && e.Scope == GatewayFailureScopeRequest && e.Reason != GrokUnknownForbiddenReason
 }
 
 func (e *UpstreamFailoverError) IsCredentialFailure() bool {
@@ -910,9 +905,6 @@ const OpenAIWSModelUnavailableReason GatewayFailureReason = "openai_ws_model_una
 // except an Excel BPS 429, which only cools the account's BPS route, and a
 // local BPS image admission rejection, which never reached the upstream.
 func (e *UpstreamFailoverError) ShouldReportAccountScheduleFailure() bool {
-	if e != nil && e.SuppressAccountHealth {
-		return false
-	}
 	if e == nil || e.Stage == GatewayFailureStageRequestCompatibility || e.Reason == OpenAIWSModelUnavailableReason || e.Reason == ExcelBPSRateLimitedReason || e.Reason == GrokUnknownForbiddenReason || e.IsExcelBPSImageAdmissionRejection() {
 		return false
 	}
@@ -1621,8 +1613,7 @@ func (s *GatewayService) listModelCatalogAccounts(ctx context.Context, groupID *
 	return s.accountRepo.ListSchedulable(ctx)
 }
 
-func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) (result []string) {
-	defer func() { result = s.filterACXListing(ctx, groupID, platform, result) }()
+func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
 	legacy := s.cachedAvailableModels(ctx, groupID, platform)
 	catalog, err := s.readGatewayModelCatalog(ctx, groupID, platform)
 	if err != nil {

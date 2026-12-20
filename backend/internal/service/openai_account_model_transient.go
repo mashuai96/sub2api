@@ -35,7 +35,6 @@ type openAIAccountModelTransientEntry struct {
 	failureStreak int
 	lastFailure   time.Time
 	blockUntil    time.Time
-	probeDone     <-chan struct{}
 	lastTouched   time.Time
 }
 
@@ -77,7 +76,7 @@ func openAIAccountModelTransientKey(accountID int64, model string) (openAIAccoun
 	return openAIAccountModelKey{AccountID: accountID, Model: model}, true
 }
 
-func (s *openAIAccountModelTransientState) recordFailure(accountID int64, model string, now time.Time, retryAfter ...time.Duration) openAIAccountModelTransientDecision {
+func (s *openAIAccountModelTransientState) recordFailure(accountID int64, model string, now time.Time) openAIAccountModelTransientDecision {
 	key, ok := openAIAccountModelTransientKey(accountID, model)
 	if s == nil || !ok {
 		return openAIAccountModelTransientDecision{}
@@ -105,7 +104,6 @@ func (s *openAIAccountModelTransientState) recordFailure(accountID int64, model 
 		entry.failureStreak = 0
 		entry.blockUntil = time.Time{}
 	}
-	entry.probeDone = nil
 	entry.failureStreak++
 	entry.lastFailure = now
 	entry.lastTouched = now
@@ -116,14 +114,6 @@ func (s *openAIAccountModelTransientState) recordFailure(accountID int64, model 
 		cooldown = openAIModelTransientLongCooldown
 	case entry.failureStreak == 2:
 		cooldown = openAIModelTransientShortCooldown
-	}
-	// Honor bounded explicit cooldowns, not arbitrary body text. Do not
-	// shorten an existing wait because an older request finished late.
-	if len(retryAfter) > 0 && retryAfter[0] > cooldown && retryAfter[0] <= 5*time.Minute {
-		cooldown = retryAfter[0]
-	}
-	if previous := entry.blockUntil.Sub(now); previous > cooldown {
-		cooldown = previous
 	}
 	if cooldown > 0 {
 		entry.blockUntil = now.Add(cooldown)
@@ -153,10 +143,6 @@ func (s *openAIAccountModelTransientState) isBlocked(accountID int64, model stri
 }
 
 func (s *openAIAccountModelTransientState) blockedUntil(accountID int64, model string, now time.Time) time.Time {
-	return s.blockedUntilFor(accountID, model, now, true)
-}
-
-func (s *openAIAccountModelTransientState) blockedUntilFor(accountID int64, model string, now time.Time, includeProbe bool) time.Time {
 	key, ok := openAIAccountModelTransientKey(accountID, model)
 	if s == nil || !ok {
 		return time.Time{}
@@ -180,48 +166,7 @@ func (s *openAIAccountModelTransientState) blockedUntilFor(accountID int64, mode
 	if now.Before(entry.blockUntil) {
 		return entry.blockUntil
 	}
-	if includeProbe && entry.probeDone != nil {
-		select {
-		case <-entry.probeDone:
-		default:
-			return now.Add(time.Second)
-		}
-	}
 	return time.Time{}
-}
-
-// Claim only at final HTTP admission, never during speculative selection.
-// The owner may re-enter admission before the same send. Store only its
-// Done channel, not request data; no goroutine or separate timer is needed.
-func (s *openAIAccountModelTransientState) admitProbe(id int64, model string, done <-chan struct{}, now time.Time) bool {
-	key, ok := openAIAccountModelTransientKey(id, model)
-	if s == nil || !ok || done == nil {
-		return true
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e, found := s.entries[key]
-	if !found || e.blockUntil.IsZero() || now.Sub(e.lastFailure) > openAIModelTransientStreakTTL {
-		return true
-	}
-	if now.Before(e.blockUntil) {
-		return false
-	}
-	if e.probeDone != nil && e.probeDone != done {
-		select {
-		case <-e.probeDone:
-		default:
-			CountGatewayEvent("half_open_busy")
-			return false
-		}
-	}
-	if e.probeDone != done {
-		CountGatewayEvent("half_open")
-	}
-	e.probeDone = done
-	e.lastTouched = now
-	s.entries[key] = e
-	return true
 }
 
 func (s *openAIAccountModelTransientState) size() int {

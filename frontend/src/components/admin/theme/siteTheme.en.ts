@@ -17,7 +17,6 @@ export default {
   modes: { system: 'System', light: 'Light', dark: 'Dark' },
   fonts: { system: 'System font', publicSans: 'Public Sans', inter: 'Inter', notoSansSc: 'Noto Sans SC' },
   colors: {
-    riyue: 'Riyue Blue',
     black: 'Black', red: 'Red', orange: 'Orange', amber: 'Amber', yellow: 'Yellow', lime: 'Lime',
     green: 'Green', emerald: 'Emerald', teal: 'Teal', cyan: 'Cyan', sky: 'Sky', blue: 'Blue',
     indigo: 'Indigo', violet: 'Violet', purple: 'Purple', fuchsia: 'Fuchsia', pink: 'Pink', rose: 'Rose',

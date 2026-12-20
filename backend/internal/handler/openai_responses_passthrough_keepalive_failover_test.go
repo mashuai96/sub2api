@@ -32,7 +32,7 @@ const openAIPassthroughKeepaliveSuccessSSE = "event: response.created\n" +
 	`data: {"type":"response.completed","response":{"id":"resp_passthrough_ok","object":"response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}` + "\n\n"
 
 const openAIPassthroughKeepaliveOverloadedSSE = "event: error\n" +
-	`data: {"type":"error","error":{"code":"quota_exceeded","type":"rate_limit_error","message":"Quota exhausted before execution","status":429}}` + "\n\n"
+	`data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded","status":529}}` + "\n\n"
 
 type openAIPassthroughKeepaliveUpstream struct {
 	service.HTTPUpstream

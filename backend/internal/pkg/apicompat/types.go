@@ -157,7 +157,6 @@ type AnthropicResponse struct {
 	Model        string                  `json:"model"`
 	StopReason   *string                 `json:"stop_reason"`
 	StopSequence *string                 `json:"stop_sequence,omitempty"`
-	StopDetails  json.RawMessage         `json:"stop_details,omitempty"`
 	Usage        AnthropicUsage          `json:"usage"`
 }
 
@@ -336,9 +335,8 @@ type AnthropicDelta struct {
 	Signature string `json:"signature,omitempty"`
 
 	// message_delta fields
-	StopReason   string          `json:"stop_reason,omitempty"`
-	StopSequence *string         `json:"stop_sequence,omitempty"`
-	StopDetails  json.RawMessage `json:"stop_details,omitempty"`
+	StopReason   string  `json:"stop_reason,omitempty"`
+	StopSequence *string `json:"stop_sequence,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +565,6 @@ type ResponsesResponse struct {
 
 // ResponsesError describes an error in a failed response.
 type ResponsesError struct {
-	Reason  string `json:"reason,omitempty"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }

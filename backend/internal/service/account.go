@@ -60,8 +60,6 @@ type Account struct {
 
 	Schedulable       bool
 	PerformancePaused bool
-	// Set only on redacted scheduler metadata; full credentials are checked after hydration.
-	VideoGenerationReady *bool `json:"video_generation_ready,omitempty"`
 
 	// Only scheduler metadata sets this hint. It must never authorize forwarding
 	// without rechecking the hydrated account and its actual workspace.
@@ -132,7 +130,6 @@ const (
 	OpenAIEndpointCapabilityEmbeddings      OpenAIEndpointCapability = "embeddings"
 	OpenAIEndpointCapabilityAlphaSearch     OpenAIEndpointCapability = "alpha_search"
 	OpenAIEndpointCapabilityLive            OpenAIEndpointCapability = "live"
-	OpenAIEndpointCapabilityVideoGeneration OpenAIEndpointCapability = "video_generation"
 	// OpenAIEndpointCapabilityGrokMediaGeneration keeps image/video generation
 	// away from Grok accounts that are explicitly disabled or whose billing
 	// entitlement probe was forbidden. Video status lookups intentionally do not
@@ -878,12 +875,12 @@ func (a *Account) GetModelMapping() map[string]string {
 		a.modelMappingCacheMode == mode &&
 		a.modelMappingCacheRuntimeVersion == runtimeVersion {
 		if a.modelMappingCacheShared {
-			return acxEffectiveMapping(a, a.modelMappingCache)
+			return a.modelMappingCache
 		}
 		rawSig = modelMappingSignature(rawMapping)
 		rawSigReady = true
 		if a.modelMappingCacheRawSig == rawSig {
-			return acxEffectiveMapping(a, a.modelMappingCache)
+			return a.modelMappingCache
 		}
 	}
 
@@ -910,7 +907,7 @@ func (a *Account) GetModelMapping() map[string]string {
 	a.modelMappingCacheRuntimeVersion = runtimeVersion
 	a.modelMappingCacheMode = mode
 	a.modelMappingCacheShared = false
-	return acxEffectiveMapping(a, mapping)
+	return mapping
 }
 
 // PrepareSharedSnapshot 预解析模型映射，并把账号标记为只读共享母本。
@@ -1263,9 +1260,6 @@ func (a *Account) IsModelSupported(requestedModel string) bool {
 }
 
 func (a *Account) isModelMappingSupported(requestedModel string) bool {
-	if remote, _ := acxCatalogFor(a); remote != nil && !remote[a.GetMappedModel(requestedModel)] {
-		return false
-	}
 	if !a.oauthInitialSelectionAllows(requestedModel) || !a.oauthInitialSelectionAllows(a.GetMappedModel(requestedModel)) {
 		return false
 	}

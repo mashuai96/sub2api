@@ -88,27 +88,19 @@ func (s *OpenAIGatewayService) RestoreOpenAIReadableShadow(ctx context.Context, 
 	if !hasStore || !hasEpoch || keyID <= 0 || userID <= 0 || session == "" {
 		return ctx, body
 	}
-	// Only one opaque agent envelope can use a snapshot. Stop at the
-	// second item before validating/digesting an unrelated full history.
-	inputView := parseRawJSONView(body).Get("input")
-	if !inputView.IsArray() {
+	if openAI409HasReadableIntent(body) || !utf8.Valid(body) || !openAIEncryptedJSONUnambiguous(body) {
 		return ctx, body
 	}
-	var envelope gjson.Result
-	count := 0
-	inputView.ForEach(func(_, item gjson.Result) bool {
-		count++
-		envelope = item
-		return count < 2
-	})
-	if count != 1 || envelope.Get("type").String() != "agent_message" ||
-		openAI409InputHasReadableIntent(body, inputView, []gjson.Result{envelope}) ||
-		!utf8.Valid(body) || !cachedOpenAIUnambiguous(ctx, body) {
+	items := openAIAgentRecoveryItemDigests(body)
+	if len(items) != 1 || !gjson.GetBytes(body, "input").IsArray() || len(gjson.GetBytes(body, "input").Array()) != 1 {
 		return ctx, body
 	}
-	items := cachedOpenAIItemDigests(ctx, body)
-	if len(items) != 1 {
-		return ctx, body
+	for _, item := range gjson.GetBytes(body, "input").Array() {
+		if item.Get("type").String() != "agent_message" {
+			// A media/opaque user request or new tool result can be a distinct
+			// task. Never replace that unknown intent with an older objective.
+			return ctx, body
+		}
 	}
 	r := &openAIAgentRecoveryRequest{keyID: keyID, userID: userID,
 		groupID: getOpenAIGroupIDFromContext(c), session: session, shadowModel: gjson.GetBytes(body, "model").String()}
@@ -174,7 +166,9 @@ func (s *OpenAIGatewayService) RestoreOpenAIReadableShadow(ctx context.Context, 
 	if json.Unmarshal(record.Input, &restored) != nil {
 		return ctx, body
 	}
-	restored = append(restored, json.RawMessage(envelope.Raw))
+	for _, item := range gjson.GetBytes(body, "input").Array() {
+		restored = append(restored, json.RawMessage(item.Raw))
+	}
 	input, err := json.Marshal(restored)
 	if err != nil {
 		return ctx, body
@@ -256,57 +250,8 @@ func openAIReadableShadowCandidate(body []byte) *openAIReadableShadow {
 	if !utf8.Valid(body) || !openAIEncryptedJSONUnambiguous(body) {
 		return nil
 	}
-	return openAIValidatedShadowCandidate(body)
-}
-
-// Only count decoded bytes that must survive projection. Never count opaque
-// parts, agent envelopes, IDs, compaction or reasoning as retained text.
-func openAIShadowExceedsBudget(input gjson.Result, items []gjson.Result) bool {
-	if len(input.Raw) <= OpenAIReadableShadowMaxBytes {
-		return false
-	}
-	if input.Type == gjson.String {
-		return len(input.Str) > OpenAIReadableShadowMaxBytes
-	}
-	remaining := OpenAIReadableShadowMaxBytes
-	for _, item := range items {
-		var value gjson.Result
-		switch item.Get("type").String() {
-		case "", "message":
-			value = item.Get("content")
-		case "function_call_output", "custom_tool_call_output":
-			value = item.Get("output")
-		default:
-			continue
-		}
-		if value.Type == gjson.String {
-			remaining -= len(value.Str)
-		} else if value.IsArray() {
-			value.ForEach(func(_, part gjson.Result) bool {
-				switch part.Get("type").String() {
-				case "text", "input_text", "output_text", "summary_text":
-					if text := part.Get("text"); text.Type == gjson.String {
-						remaining -= len(text.Str)
-					}
-				}
-				return remaining >= 0
-			})
-		}
-		if remaining < 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// body is the exact UTF-8, duplicate-free wire payload already checked by
-// the caller. Views are local; the returned record owns its JSON bytes.
-func openAIValidatedShadowCandidate(body []byte) *openAIReadableShadow {
-	input := parseRawJSONView(body).Get("input")
+	input := gjson.GetBytes(body, "input")
 	items := input.Array()
-	if openAIShadowExceedsBudget(input, items) {
-		return nil
-	}
 	if !openAI409InputHasReadableIntent(body, input, items) {
 		return nil
 	}
@@ -326,7 +271,7 @@ func openAIValidatedShadowCandidate(body []byte) *openAIReadableShadow {
 	checkImages := input.IsArray() && len(input.Raw) > OpenAIReadableShadowMaxBytes && strings.Contains(input.Raw, `"input_image"`)
 	portable := make([]json.RawMessage, 0, len(items))
 	independent := make([]json.RawMessage, 0, len(items))
-	removed, retainedAgent := false, false
+	removed := false
 	for _, item := range items {
 		kind := item.Get("type").String()
 		if checkImages && (kind == "" || kind == "message") && item.Get(`content.#(type=="input_image")`).Exists() {
@@ -341,7 +286,6 @@ func openAIValidatedShadowCandidate(body []byte) *openAIReadableShadow {
 			removed = true
 			continue
 		}
-		retainedAgent = retainedAgent || kind == "agent_message"
 		portable = append(portable, json.RawMessage(item.Raw))
 	}
 	if removed {
@@ -358,20 +302,15 @@ func openAIValidatedShadowCandidate(body []byte) *openAIReadableShadow {
 	// classify retained envelopes as assistant history when the original
 	// non-agent input/instructions supplies intent independently. This uses
 	// the unchanged latest-user rules, including opaque-user boundaries.
-	var encoded []byte
-	var err error
-	hasIndependentIntent := false
-	if retainedAgent {
-		encoded, err = json.Marshal(independent)
-		if err != nil {
-			return nil
-		}
-		independentBody, err := sjson.SetRawBytes(clean, "input", encoded)
-		if err != nil {
-			return nil
-		}
-		hasIndependentIntent = openAI409HasReadableIntent(independentBody)
+	encoded, err := json.Marshal(independent)
+	if err != nil {
+		return nil
 	}
+	independentBody, err := sjson.SetRawBytes(clean, "input", encoded)
+	if err != nil {
+		return nil
+	}
+	hasIndependentIntent := openAI409HasReadableIntent(independentBody)
 	originalItems := items
 	if removed {
 		originalItems = gjson.GetBytes(clean, "input").Array()
@@ -551,7 +490,7 @@ func (s *OpenAIGatewayService) prepareOpenAIReadableShadow(ctx context.Context, 
 		return
 	}
 	if _, ok := s.cache.(OpenAIReadableShadowCache); ok {
-		r.shadowCandidate = openAIValidatedShadowCandidate(body)
+		r.shadowCandidate = openAIReadableShadowCandidate(body)
 	}
 }
 

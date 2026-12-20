@@ -553,7 +553,6 @@ var ErrNoAvailableCompactAccounts = errors.New("no available accounts support /r
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
-	acxCaps                 acxCapabilityCache
 	agentMessageRecovery    openAIAgentRecoveryState
 	groupAntiDistillation   *GroupAntiDistillationService
 	smartProtocolHistory    openAISmartProtocolHistory
@@ -783,7 +782,6 @@ func NewOpenAIGatewayService(
 		option(svc)
 	}
 
-	svc.registerACXCatalogs()
 	svc.logOpenAIWSModeBootstrap()
 	svc.StartOpenAICodexTicketHarvester()
 	return svc

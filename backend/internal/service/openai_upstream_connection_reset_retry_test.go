@@ -103,8 +103,8 @@ func openAIResetRetryStreamResponse(requestID string, body io.ReadCloser) *http.
 	}
 }
 
-// Published Sub policy refuses to replay a consumed POST without execution proof.
-func TestOpenAIForwardMS63DoesNotReplayConsumedResetBeforeOutput(t *testing.T) {
+// 首字节前连接被重置：同账号重放一次后成功，客户端拿到完整响应。
+func TestOpenAIForwardRetriesConnectionResetBeforeOutputOnSameAccount(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	upstream := &openAIResetRetryUpstream{
 		responses: []*http.Response{
@@ -117,17 +117,22 @@ func TestOpenAIForwardMS63DoesNotReplayConsumedResetBeforeOutput(t *testing.T) {
 	}
 	c, rec, body, svc := newOpenAIResetRetryForward(t, upstream, nil)
 
-	_, err := svc.Forward(c.Request.Context(), c, newOpenAIResetRetryAccount(), body)
-	var rejected *UpstreamFailoverError
-	require.ErrorAs(t, err, &rejected)
-	require.True(t, rejected.RecoveryReplayDenied)
-	require.Len(t, upstream.requests, 1)
-	require.Len(t, upstream.bodies, 1)
-	require.NotContains(t, rec.Body.String(), "response.completed")
+	result, err := svc.Forward(c.Request.Context(), c, newOpenAIResetRetryAccount(), body)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Len(t, upstream.requests, 2, "reset before any client byte must be replayed exactly once")
+	require.Equal(t, upstream.requests[0].URL.String(), upstream.requests[1].URL.String(),
+		"the replay must stay on the same upstream endpoint/account")
+	require.Len(t, upstream.bodies, 2)
+	require.Equal(t, upstream.bodies[0], upstream.bodies[1], "the replay must resend the original request body")
+	require.Equal(t, 5, result.Usage.InputTokens)
+	require.Contains(t, rec.Body.String(), "response.completed")
+	require.NotContains(t, rec.Body.String(), "upstream_stream_read_error")
 }
 
-// An ambiguous reset before headers keeps the existing Sub execution-unknown veto.
-func TestOpenAIForwardMS63DoesNotReplayUncertainResetBeforeHeaders(t *testing.T) {
+// 响应头到达前 TCP 连接被重置（issue 中 146/147 的形态）：同账号重放一次后成功。
+func TestOpenAIForwardRetriesTransportConnectionResetBeforeResponseHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	upstream := &openAIResetRetryUpstream{
 		errors: []error{syscall.ECONNRESET, nil},
@@ -138,17 +143,19 @@ func TestOpenAIForwardMS63DoesNotReplayUncertainResetBeforeHeaders(t *testing.T)
 	}
 	c, rec, body, svc := newOpenAIResetRetryForward(t, upstream, nil)
 
-	_, err := svc.Forward(c.Request.Context(), c, newOpenAIResetRetryAccount(), body)
-	var rejected *UpstreamFailoverError
-	require.ErrorAs(t, err, &rejected)
-	require.True(t, rejected.RecoveryReplayDenied)
-	require.Len(t, upstream.requests, 1)
-	require.Len(t, upstream.bodies, 1)
-	require.NotContains(t, rec.Body.String(), "response.completed")
+	result, err := svc.Forward(c.Request.Context(), c, newOpenAIResetRetryAccount(), body)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Len(t, upstream.requests, 2, "a reset before response headers must be replayed exactly once")
+	require.Len(t, upstream.bodies, 2)
+	require.Equal(t, upstream.bodies[0], upstream.bodies[1], "the replay must resend the original request body")
+	require.Equal(t, 5, result.Usage.InputTokens)
+	require.Contains(t, rec.Body.String(), "response.completed")
 }
 
-// The generic reset path cannot create another attempt after the Sub veto.
-func TestOpenAIForwardMS63DoesNotStackResetRetries(t *testing.T) {
+// 重放本身再次被重置：整个请求只多试一次，随后按原错误返回 failover。
+func TestOpenAIForwardRetriesConnectionResetOnlyOnce(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	newResetResponse := func(requestID string) *http.Response {
 		return openAIResetRetryStreamResponse(requestID, &openAIStreamReadThenErrorCloser{
@@ -167,8 +174,7 @@ func TestOpenAIForwardMS63DoesNotStackResetRetries(t *testing.T) {
 	var failoverErr *UpstreamFailoverError
 	require.ErrorAs(t, err, &failoverErr)
 	require.Equal(t, http.StatusBadGateway, failoverErr.StatusCode)
-	require.True(t, failoverErr.RecoveryReplayDenied)
-	require.Len(t, upstream.requests, 1, "an uncertain first reset must not start another attempt")
+	require.Len(t, upstream.requests, 2, "a second reset must not start a third attempt")
 }
 
 // 已经向客户端写出字节后再重置：SSE 无法续传，不得重放（回归）。

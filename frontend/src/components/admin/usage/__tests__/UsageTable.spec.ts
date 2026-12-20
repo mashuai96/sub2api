@@ -9,14 +9,12 @@ const appStoreMocks = vi.hoisted(() => ({
   showError: vi.fn(),
   cachedPublicSettings: undefined as { usage_show_long_context_badge?: boolean; usage_show_cache_rate?: boolean; usage_show_cache_rate_to_users?: boolean; usage_show_upstream_response_model_to_users?: boolean } | undefined,
 }))
-const timingAPIMocks = vi.hoisted(() => ({ get: vi.fn() }))
 
 vi.mock('@/utils/ipGeoLookup', () => ipGeoMocks)
 vi.mock('@/stores/app', () => ({ useAppStore: () => appStoreMocks }))
-vi.mock('@/api/admin/usageTiming', () => ({ getUsageTiming: timingAPIMocks.get }))
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import en from '@/i18n/locales/en/admin/resources'
@@ -79,9 +77,9 @@ const localizedMessages: Record<'en' | 'zh', Record<string, string>> = {
 }
 
 const messages: Record<string, string> = {
+  'usage.latencyTps': 'Avg TPS',
   'usage.performanceTps': 'TPS',
   'usage.performanceCache': 'Cache',
-  'usage.latencyTps': 'Avg TPS',
   'usage.latencyCacheRate': 'Cache rate',
   'usage.latencyCacheRateHint': 'cache rate hint',
   'admin.usage.userDeletedBadge': 'Deleted',
@@ -160,8 +158,7 @@ const DataTableStub = {
         <slot name="cell-reasoning_effort" :row="row" :value="row.reasoning_effort" />
         <slot name="cell-billing_mode" :row="row" />
         <slot name="cell-tokens" :row="row" />
-        <slot name="cell-latency" :row="row" />
-        <slot name="cell-performance" :row="row" />
+        <slot name="cell-latency" :row="row" /><slot name="cell-performance" :row="row" />
         <slot name="cell-cost" :row="row" />
         <slot name="cell-request_id" :row="row" />
         <slot name="cell-upstream_request_id" :row="row" />
@@ -199,36 +196,6 @@ const baseImageRow = {
 }
 
 describe('admin UsageTable tooltip', () => {
-  it.each(['legacy_2_19_4', 'latest'] as const)('keeps user token details classic even if an old response contains a billing audit (%s)', async (viewMode) => {
-    appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: true, usage_show_cache_rate_to_users: true }
-    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', input_tokens: 4003, output_tokens: 14,
-      cache_read_billing: { version: 1, event_id: 'private-event', policy: { enabled: true, mode: 'subtract', subtract_min: 1, subtract_max: 2 },
-        selected_value: 1, original: { input_tokens: 4003, cache_read_tokens: 0 }, billed: { input_tokens: 4003, cache_read_tokens: 0 } } }
-    const original = structuredClone(row)
-    const wrapper = mount(UsageTable, {
-      props: { data: [row], columns: [], viewMode, cacheRateAudience: 'user', showAccountBilling: false },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
-    })
-    try {
-      await wrapper.find('.group.relative').trigger('mouseenter')
-      await nextTick()
-      const text = wrapper.get('.fixed').text()
-      expect(text).toContain('4,003')
-      expect(text).toContain('14')
-      expect(text).toContain('4,017')
-      expect(text).toContain('Cache rate')
-      expect(text).not.toContain('cacheBilling.')
-      expect(wrapper.get('[data-testid="usage-performance"]').text()).toContain('Cache:')
-      expect(wrapper.get('[data-testid="latency-cache-rate"]').attributes('title')).toBe('cache rate hint')
-      expect(wrapper.findComponent({ name: 'CacheReadBillingDetails' }).exists()).toBe(false)
-      await wrapper.setProps({ cacheRateAudience: 'admin' })
-      expect(wrapper.get('.fixed').text()).toContain('cacheBilling.auditTitle')
-      expect(wrapper.get('.fixed').text()).toContain('cacheBilling.billedCache')
-      expect(wrapper.get('[data-testid="latency-cache-rate"]').attributes('title')).toBe('cacheBilling.auditNote')
-      expect(row).toEqual(original)
-    } finally { wrapper.unmount() }
-  })
-
   it.each(['en', 'zh'] as const)('shows verified image failure without treating every zero charge as failure (%s)', (language) => {
     locale = language
     const wrapper = mount(UsageTable, {
@@ -274,75 +241,7 @@ describe('admin UsageTable tooltip', () => {
     }
   })
 
-  it('keeps separate latency and performance cells while switching timing modes without changing the record', async () => {
-    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', input_tokens: 100, cache_read_tokens: 900,
-      output_tokens: 100, first_token_ms: 876, duration_ms: 8180,
-      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
-        server_first_token_ms: 32940, server_duration_ms: 190240, forward_first_token_ms: 876, forward_duration_ms: 8180 } }
-    const originalRow = structuredClone(row)
-    const wrapper = mount(UsageTable, {
-      props: { data: [row], columns: [{ key: 'latency', label: 'Latency' }, { key: 'performance', label: 'Performance' }] },
-      global: { stubs: { EmptyState: true, Icon: true, Teleport: true } },
-    })
-    try {
-      for (const mode of ['legacy_2_19_4', 'latest', 'legacy_2_19_4'] as const) {
-        await wrapper.setProps({ viewMode: mode })
-        expect(wrapper.findAll('th').map(header => header.text())).toEqual(['Latency', 'Performance'])
-        const cells = wrapper.findAll('tbody tr td')
-        expect(cells).toHaveLength(2)
-        const latency = cells[0].get(`[data-testid="${mode === 'latest' ? 'usage-latency-latest' : 'usage-latency'}"]`)
-        expect(latency.classes()).toEqual(expect.arrayContaining(['min-h-11', 'text-sm', 'leading-5']))
-        expect(latency.findAll('.col-start-2')).toHaveLength(2)
-        expect(latency.get('.col-start-3.row-start-1').text()).toBe(mode === 'latest' ? '32.94s' : '876ms')
-        expect(latency.get('.col-start-3.row-start-2').text()).toBe(mode === 'latest' ? '3m 10s' : '8.18s')
-        expect(latency.get('.col-start-3.row-start-1').classes()).toContain(mode === 'latest' ? 'text-orange-600' : 'text-emerald-600')
-        expect(latency.get('.col-start-3.row-start-2').classes()).toContain(mode === 'latest' ? 'text-orange-600' : 'text-emerald-600')
-        expect(latency.find('[data-testid="latency-tps"]').exists()).toBe(false)
-        expect(latency.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
-        const bar = latency.get('[data-testid="latency-bar"]')
-        expect(bar.classes()).toContain('row-span-2')
-        expect(bar.attributes('style')).toBeUndefined()
-        const performance = cells[1].get('[data-testid="usage-performance"]')
-        expect(performance.get('[data-testid="latency-tps"]').text()).toBe('12.2 t/s')
-        expect(performance.get('[data-testid="latency-tps"]').classes()).toContain('text-violet-500')
-        expect(performance.get('[data-testid="latency-cache-rate"]').text()).toBe('90.0%')
-        expect(performance.get('[data-testid="latency-cache-rate"]').classes()).toContain('text-blue-500')
-      }
-      expect(row).toEqual(originalRow)
-    } finally { wrapper.unmount() }
-  })
-
-  it.each([undefined, null, 'not_measured'])('latest falls back to historical timing and colors with queue status %s', (status) => {
-    const row = { ...baseImageRow, first_token_ms: 12_000, duration_ms: 70_000,
-      queue_timing: status == null ? status : { status, source: 'http', scope: 'pre_final_forward', queue_clamped: false,
-        server_first_token_ms: 60_000, server_duration_ms: 300_000, forward_first_token_ms: 876, forward_duration_ms: 8180 } }
-    const wrapper = mount(UsageTable, { props: { data: [row], viewMode: 'latest', columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } } })
-    const latency = wrapper.get('[data-testid="usage-latency-latest"]')
-    expect(latency.get('.col-start-3.row-start-1').text()).toBe('12.00s')
-    expect(latency.get('.col-start-3.row-start-2').text()).toBe('1m 10s')
-    expect(latency.get('.col-start-3.row-start-1').classes()).toContain('text-amber-600')
-    expect(latency.get('.col-start-3.row-start-2').classes()).toContain('text-amber-600')
-    expect(latency.get('[data-testid="latency-bar"]').classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-amber-400']))
-    wrapper.unmount()
-  })
-  it.each(['legacy_2_19_4', 'latest'] as const)('retains historical video dimensions without the retired download link in %s', (viewMode) => {
-    const row = { ...baseImageRow, image_count: 0, video_count: 1, billing_mode: 'video',
-      video_resolution: '1080p', video_duration_seconds: 31, video_quality: 'high',
-      video_url: 'https://storage.invalid/video.mp4', first_token_ms: 876, duration_ms: 8180 }
-    const wrapper = mount(UsageTable, {
-      props: { data: [row, { ...row, request_id: 'unsafe', video_url: 'javascript:alert(1)' }], viewMode, loading: false, columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
-    })
-    const items = wrapper.findAll('[data-testid="video-usage"]')
-    expect(items[0].text()).toContain('1080p')
-    expect(items[0].text()).toContain('31s')
-    expect(items[0].find('a').exists()).toBe(false)
-    expect(items[1].find('a').exists()).toBe(false)
-    expect(wrapper.text()).toContain('876ms')
-    wrapper.unmount()
-  })
-  it('shows output TPS in its performance cell using total duration', () => {
+  it('shows output TPS in the latency cell using total duration', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 1000, duration_ms: 20_000, first_token_ms: 10_000 }
     const wrapper = mount(UsageTable, {
       props: {
@@ -353,10 +252,10 @@ describe('admin UsageTable tooltip', () => {
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
     expect(wrapper.findAll('[data-testid="latency-tps"]').map(cell => cell.text())).toEqual(['50.0 t/s', '-', '-'])
-    expect(wrapper.text()).toContain('TPS:')
+    expect(wrapper.text()).toContain('TPS')
   })
 
-  it('uses legacy first token and total instead of queue-inclusive measurements', () => {
+  it('keeps queue-inclusive first token without disclosing the queue portion', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 100, duration_ms: 20_000, first_token_ms: 2_000, queue_wait_ms: 30_000,
       queue_timing: { status: 'measured', source: 'ws_frame_ctx_pool', scope: 'pre_final_forward', queue_clamped: false,
         server_first_token_ms: 32_000, server_duration_ms: 50_000, forward_first_token_ms: 2_000, forward_duration_ms: 20_000 } }
@@ -364,8 +263,8 @@ describe('admin UsageTable tooltip', () => {
       props: { data: [row], loading: false, columns: [{ key: 'latency', label: 'Latency' }] },
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
-    expect(wrapper.text()).toContain('2.00s')
-    expect(wrapper.text()).toContain('20.00s')
+    expect(wrapper.text()).toContain('32.00s')
+    expect(wrapper.text()).toContain('50.00s')
     expect(wrapper.text()).not.toContain('30.00s')
     expect(wrapper.find('[data-testid="latency-e2e-uncollected"]').exists()).toBe(false)
   })
@@ -1301,8 +1200,7 @@ const DataTableStubWithLatency = {
   template: `
     <div>
       <div v-for="row in data" :key="row.request_id" :data-row="row.request_id">
-        <slot name="cell-latency" :row="row" />
-        <slot name="cell-performance" :row="row" />
+        <slot name="cell-latency" :row="row" /><slot name="cell-performance" :row="row" />
       </div>
     </div>
   `,
@@ -1346,64 +1244,19 @@ describe('admin UsageTable latency TPS', () => {
   const barClasses = (wrapper: ReturnType<typeof mountLatency>, requestId: string) =>
     wrapper.find(`[data-row="${requestId}"] [data-testid="latency-bar"]`).classes()
 
-  it.each([
-    [0, 0, 'emerald-600', 'emerald-400', 'emerald-500'],
-    [9_999, 59_999, 'emerald-600', 'emerald-400', 'emerald-500'],
-    [10_000, 60_000, 'amber-600', 'amber-400', 'amber-400'],
-    [29_999, 179_999, 'amber-600', 'amber-400', 'amber-400'],
-    [30_000, 180_000, 'orange-600', 'orange-400', 'orange-500'],
-    [59_999, 299_999, 'orange-600', 'orange-400', 'orange-500'],
-    [60_000, 300_000, 'red-600', 'red-400', 'red-500'],
-  ] as const)('retains latest latency colors at %dms / %dms independently of TPS and cache', (first, duration, textColor, darkColor, barColor) => {
-    const wrapper = mountLatency([{
-      request_id: 'latest-threshold', first_token_ms: 876, duration_ms: 8180, output_tokens: 2,
-      input_tokens: 100, cache_read_tokens: 900, cache_creation_tokens: 0,
-      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
-        server_first_token_ms: first, server_duration_ms: duration, forward_first_token_ms: 876, forward_duration_ms: 8180 },
-    }], { viewMode: 'latest' })
-    try {
-      const latency = wrapper.get('[data-testid="usage-latency-latest"]')
-      for (const value of latency.findAll('.col-start-3')) {
-        expect(value.classes()).toEqual(expect.arrayContaining([`text-${textColor}`, `dark:text-${darkColor}`]))
-      }
-      const bar = latency.get('[data-testid="latency-bar"]')
-      expect(bar.classes()).toEqual(expect.arrayContaining(['row-span-2', `from-${barColor}`, `to-${barColor}`]))
-      expect(bar.classes().some(name => name.startsWith('via-'))).toBe(false)
-      expect(bar.attributes('style')).toBeUndefined()
-      const performance = wrapper.get('[data-testid="usage-performance"]')
-      expect(performance.get('[data-testid="latency-tps"]').classes()).toContain('text-violet-500')
-      expect(performance.get('[data-testid="latency-cache-rate"]').classes()).toContain('text-blue-500')
-    } finally { wrapper.unmount() }
-  })
-
-  it('uses latest duration severity for a missing first token without substituting a raw first token', () => {
-    const wrapper = mountLatency([{
-      request_id: 'latest-missing-first', first_token_ms: 876, duration_ms: 8180, output_tokens: 2,
-      queue_timing: { status: 'measured', source: 'http', scope: 'pre_final_forward', queue_clamped: false,
-        server_first_token_ms: null, server_duration_ms: 70_000, forward_first_token_ms: 876, forward_duration_ms: 8180 },
-    }], { viewMode: 'latest' })
-    try {
-      const latency = wrapper.get('[data-testid="usage-latency-latest"]')
-      expect(latency.get('.col-start-3.row-start-1').text()).toBe('-')
-      expect(latency.get('.col-start-3.row-start-1').classes()).toContain('text-gray-400')
-      expect(latency.get('.col-start-3.row-start-2').text()).toBe('1m 10s')
-      expect(latency.get('[data-testid="latency-bar"]').classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-amber-400']))
-    } finally { wrapper.unmount() }
-  })
-
   it('shows average output throughput over the total duration for streaming rows', () => {
     const wrapper = mountLatency([
       { request_id: 'req-tps-stream', output_tokens: 872, duration_ms: 31_260, first_token_ms: 2_910 },
     ])
 
-    expect(wrapper.text()).toContain('TPS:')
+    expect(wrapper.text()).toContain('TPS')
     const cell = tpsCell(wrapper, 'req-tps-stream')
     expect(cell.text()).toBe('27.9 t/s')
     expect(cell.attributes('title')).toBe('usage.latencyTpsHint')
     expect(cell.classes()).toContain('text-violet-500')
   })
 
-  it('keeps TPS purple independently of the first-token and duration health colors', () => {
+  it('keeps TPS purple and latency health independent of throughput', () => {
     const wrapper = mountLatency([
       // first token 12s (warn), total 17s (good), 1.5 t/s (critical)
       { request_id: 'req-tps-slow', output_tokens: 25, duration_ms: 17_000, first_token_ms: 12_000 },
@@ -1424,7 +1277,7 @@ describe('admin UsageTable latency TPS', () => {
     )
   })
 
-  it('lets a missing first-token bar segment follow the total-duration color', () => {
+  it('lets bar segments without first-token or TPS data follow the total-duration color', () => {
     const wrapper = mountLatency([
       // no first token, total 70s (warn), 1400 tokens / 70s = 20 t/s (good)
       { request_id: 'req-bar-sync', output_tokens: 1_400, duration_ms: 70_000, first_token_ms: null },
@@ -1491,7 +1344,7 @@ describe('admin UsageTable latency TPS', () => {
     ])
 
     const hit = wrapper.find('[data-row="req-cache-hit"] [data-testid="latency-cache-rate"]')
-    expect(wrapper.text()).toContain('Cache:')
+    expect(wrapper.text()).toContain('Cache')
     expect(hit.text()).toBe('98.6%')
     expect(hit.attributes('title')).toBe('cache rate hint')
     expect(hit.classes()).toContain('text-blue-500')
@@ -1504,49 +1357,40 @@ describe('admin UsageTable latency TPS', () => {
     expect(bar.attributes('style')).toBeUndefined()
   })
 
-  it('keeps only two latency bar segments when cache rate is shown in the separate performance column', () => {
+  it('keeps the latency bar limited to two rows when cache rate is shown', () => {
     const wrapper = mountLatency([
       { request_id: 'req-cache-bar', input_tokens: 100, cache_read_tokens: 0, cache_creation_tokens: 0, output_tokens: 25, duration_ms: 17_000, first_token_ms: 12_000 },
     ])
 
     const bar = wrapper.find('[data-row="req-cache-bar"] [data-testid="latency-bar"]')
-    expect(bar.classes()).toEqual(expect.arrayContaining(['row-span-2', 'from-amber-400', 'to-emerald-500']))
-    expect(wrapper.get('[data-testid="usage-latency"]').find('[data-testid="latency-tps"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="usage-performance"]').find('[data-testid="latency-tps"]').exists()).toBe(true)
+    expect(bar.classes()).toContain('row-span-2')
+    expect(bar.classes()).toEqual(expect.arrayContaining(['from-amber-400', 'to-emerald-500']))
   })
 
   const cacheHitRow = { request_id: 'req-cache-visibility', input_tokens: 4_057, cache_read_tokens: 278_272, cache_creation_tokens: 4, output_tokens: 101, duration_ms: 345, first_token_ms: 12 }
 
-  it.each(['legacy_2_19_4', 'latest'] as const)('hides the cache rate from admins when the feature switch is off in %s', (viewMode) => {
+  it('hides the cache rate from admins when the feature switch is off', () => {
     appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: false, usage_show_cache_rate_to_users: true }
-    const wrapper = mountLatency([cacheHitRow], { viewMode })
+    const wrapper = mountLatency([cacheHitRow])
     expect(wrapper.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Cache:')
-    expect(wrapper.get('[data-testid="usage-performance"] [data-testid="latency-tps"]').text()).toBe('293 t/s')
-    expect(wrapper.get('[data-testid="latency-bar"]').classes()).toContain('row-span-2')
-    wrapper.unmount()
+    expect(wrapper.text()).not.toContain('Cache')
     appStoreMocks.cachedPublicSettings = undefined
   })
 
-  it.each(['legacy_2_19_4', 'latest'] as const)('hides the cache rate from users unless that switch is on in %s', (viewMode) => {
+  it('hides the cache rate from users unless that switch is on', () => {
     appStoreMocks.cachedPublicSettings = undefined
-    const hidden = mountLatency([cacheHitRow], { cacheRateAudience: 'user', viewMode })
+    const hidden = mountLatency([cacheHitRow], { cacheRateAudience: 'user' })
     expect(hidden.find('[data-testid="latency-cache-rate"]').exists()).toBe(false)
-    expect(hidden.get('[data-testid="latency-bar"]').classes()).toContain('row-span-2')
-    hidden.unmount()
 
     appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: true, usage_show_cache_rate_to_users: true }
-    const shown = mountLatency([cacheHitRow], { cacheRateAudience: 'user', viewMode })
-    expect(shown.findAll('[data-testid="latency-cache-rate"]')).toHaveLength(1)
-    expect(shown.get('[data-testid="usage-performance"] [data-testid="latency-cache-rate"]').text()).toBe('98.6%')
-    expect(shown.get('[data-testid="latency-bar"]').attributes('style')).toBeUndefined()
-    shown.unmount()
+    const shown = mountLatency([cacheHitRow], { cacheRateAudience: 'user' })
+    expect(shown.find('[data-testid="latency-cache-rate"]').text()).toBe('98.6%')
     appStoreMocks.cachedPublicSettings = undefined
   })
 })
 
 for (const [language, first, total] of [['en', 'First token', 'Total'], ['zh', '首字', '总耗时']] as const) {
-  it(`keeps two latency rows and separate performance while omitting typed-content timing in ${language}`, () => {
+  it(`separates the two latency rows from performance and omits typed-content timing in ${language}`, () => {
     locale = language
     const dashboardMessages = language === 'en' ? enDashboard : zhDashboard
     appStoreMocks.cachedPublicSettings = { usage_show_cache_rate: true }
@@ -1558,8 +1402,8 @@ for (const [language, first, total] of [['en', 'First token', 'Total'], ['zh', '
     })
     expect(wrapper.text()).toContain(first)
     expect(wrapper.text()).toContain(total)
-    expect(wrapper.text()).toContain('2.00s')
-    expect(wrapper.text()).toContain('20.00s')
+    expect(wrapper.text()).toContain('32.00s')
+    expect(wrapper.text()).toContain('50.00s')
     expect(wrapper.findAll('[class*="col-start-2"][class*="row-start-"]').map(node => node.text())).toEqual([
       dashboardMessages.usage.latencyFirstTokenShort,
       dashboardMessages.usage.latencyDurationShort,
@@ -1572,7 +1416,7 @@ for (const [language, first, total] of [['en', 'First token', 'Total'], ['zh', '
   })
 }
 
-it('keeps legacy admin latency compact and explains the original timer on hover', () => {
+it('keeps queue-inclusive admin latency compact and explains server boundaries on hover', () => {
   const row = {
     ...baseImageRow,
     image_count: 0,
@@ -1593,22 +1437,22 @@ it('keeps legacy admin latency compact and explains the original timer on hover'
     },
   }
   const wrapper = mount(UsageTable, {
-    props: { data: [row], loading: false, enableTimingDetails: true, columns: [{ key: 'latency', label: 'Latency' }] },
+    props: { data: [row], loading: false, columns: [{ key: 'latency', label: 'Latency' }] },
     global: { stubs: { DataTable: DataTableStubWithLatency, EmptyState: true, Icon: true, Teleport: true } },
   })
 
   expect(wrapper.text()).toContain('First token')
   expect(wrapper.text()).toContain('Total')
-  expect(wrapper.text()).toContain('2.00s')
-  expect(wrapper.text()).toContain('20.00s')
+  expect(wrapper.text()).toContain('32.00s')
+  expect(wrapper.text()).toContain('50.00s')
   expect(wrapper.text()).not.toContain('incl. pre-forward wait')
   expect(wrapper.text()).not.toContain('30.00s')
-  const firstValue = wrapper.findAll('span').find((span) => span.text() === '2.00s')
-  const totalValue = wrapper.findAll('span').find((span) => span.text() === '20.00s')
+  const firstValue = wrapper.findAll('span').find((span) => span.text() === '32.00s')
+  const totalValue = wrapper.findAll('span').find((span) => span.text() === '50.00s')
   expect(firstValue?.attributes('title')).not.toContain('30.00s')
-  expect(firstValue?.attributes('title')).toContain('recorded')
+  expect(firstValue?.attributes('title')).toContain('sampled server boundaries')
   expect(totalValue?.attributes('title')).not.toContain('30.00s')
-  expect(totalValue?.attributes('title')).toContain('recorded')
+  expect(totalValue?.attributes('title')).toContain('sampled server boundaries')
   wrapper.unmount()
 })
 
@@ -1656,7 +1500,7 @@ for (const language of ['en', 'zh'] as const) {
     const wrapper = mount(UsageTable, {
       props: { data: [{ ...baseImageRow, stream: true, first_token_ms: 300,
         content_timing: { sse_event_first_ms: 100, semantic_first_ms: 300, visible_text_first_ms: 800 } }],
-        loading: false, enableTimingDetails: true, columns: [{ key: 'latency', label: 'Latency' }] },
+        loading: false, columns: [{ key: 'latency', label: 'Latency' }] },
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
     expect(wrapper.find('[data-testid="latency-content-timing"]').exists()).toBe(false)
@@ -1671,58 +1515,12 @@ for (const language of ['en', 'zh'] as const) {
     await wrapper.setProps({ data: [{ ...baseImageRow, stream: false, first_token_ms: 300 }] })
     expect(wrapper.find('[data-testid="latency-content-timing"]').exists()).toBe(false)
     await wrapper.setProps({ data: [{ ...baseImageRow, stream: true, first_token_ms: 300 }] })
-    await wrapper.setProps({ enableTimingDetails: false })
     expect(wrapper.find('[data-testid="latency-content-timing"]').exists()).toBe(false)
     wrapper.unmount()
     locale = 'en'
   })
 }
 
-it('opens legacy timing details without the newer SSE-event notice', async () => {
-  timingAPIMocks.get.mockResolvedValue({ traces: [], retention_days: 30 })
-  const wrapper = mount(UsageTable, {
-    props: { data: [{ ...baseImageRow, stream: true, first_token_ms: 876 }],
-      columns: [{ key: 'latency', label: 'Latency' }], enableTimingDetails: true, noticeUserId: 41 },
-    global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true,
-      BaseDialog: { template: '<section><slot /></section>' } } },
-  })
-  try {
-    expect(wrapper.find('[data-testid="new-feature-badge"]').exists()).toBe(false)
-    await wrapper.get('button[aria-label="requestTiming.title"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('876ms')
-    expect(timingAPIMocks.get).toHaveBeenCalled()
-  } finally { wrapper.unmount() }
-})
-
-it.each(['admin', 'user'] as const)('opens latest final SSE details from the separate latency cell for %s', async (cacheRateAudience) => {
-  timingAPIMocks.get.mockReset().mockResolvedValue({ traces: [], retention_days: 30 })
-  const wrapper = mount(UsageTable, {
-    props: {
-      data: [{ ...baseImageRow, id: 42, stream: true, first_token_ms: 876, duration_ms: 8180,
-        content_timing: { sse_event_first_ms: 897, semantic_first_ms: 4010, reasoning_first_ms: 4200, visible_text_first_ms: 5300 } }],
-      viewMode: 'latest', cacheRateAudience, enableTimingDetails: true,
-      columns: [{ key: 'latency', label: 'Latency' }, { key: 'performance', label: 'Performance' }],
-    },
-    global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true,
-      BaseDialog: { template: '<section><slot /></section>' } } },
-  })
-  try {
-    const latency = wrapper.get('button[data-testid="usage-latency-latest"]')
-    expect(latency.find('[data-testid="latency-tps"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
-    await latency.trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="final-content-event"]').text()).toContain('897ms')
-    expect(wrapper.get('[data-testid="final-content-semantic"]').text()).toContain('4.01s')
-    expect(wrapper.get('[data-testid="final-content-reasoning"]').text()).toContain('4.20s')
-    expect(wrapper.get('[data-testid="final-content-text"]').text()).toContain('5.30s')
-    expect(timingAPIMocks.get).toHaveBeenCalledTimes(cacheRateAudience === 'admin' ? 1 : 0)
-    await wrapper.setProps({ viewMode: 'legacy_2_19_4' })
-    expect(wrapper.find('[data-testid="final-content-timing"]').exists()).toBe(false)
-  } finally { wrapper.unmount() }
-})
 
 describe('Free Fast customer cost snapshot', () => {
   it.each(['priority', 'ultrafast'])('renders saved Standard costs with an image minimum for %s', async (serviceTier) => {

@@ -5,12 +5,6 @@ import { createPinia } from 'pinia'
 
 import UserUsageView from '@/views/user/UsageView.vue'
 import AdminUsageView from '@/views/admin/UsageView.vue'
-import { getUsageView } from '@/api/usageView'
-
-vi.mock('@/api/usageView', async () => ({
-  ...await vi.importActual<typeof import('@/api/usageView')>('@/api/usageView'),
-  getUsageView: vi.fn(),
-}))
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 41 } }) }))
 
@@ -142,7 +136,6 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      locale: { value: 'en' },
       t: (key: string) => messages[key] ?? key,
     }),
   }
@@ -247,10 +240,9 @@ function mountAdminUsage() {
   })
 }
 
-describe.each(['legacy_2_19_4', 'latest'] as const)('usage reasoning effort page display (%s)', mode => {
+describe('usage reasoning effort page display', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(getUsageView).mockResolvedValue({ mode, effective_mode: mode, default_mode: 'legacy_2_19_4' })
     userQuery.mockReset().mockResolvedValue({ items: [userMappedLog], total: 1, pages: 1 })
     userGetStats.mockReset().mockResolvedValue(emptyStats)
     userGetDashboardModels.mockReset().mockResolvedValue({ models: [], start_date: '2026-08-25', end_date: '2026-08-25' })
@@ -279,7 +271,7 @@ describe.each(['legacy_2_19_4', 'latest'] as const)('usage reasoning effort page
 
   it('user usage page only shows the requested reasoning effort', async () => {
     const wrapper = mount(UserUsageView, {
-      global: { plugins: [createPinia()], stubs: sharedPageStubs },
+      global: { stubs: sharedPageStubs },
     })
     await flushPromises()
 
@@ -288,7 +280,6 @@ describe.each(['legacy_2_19_4', 'latest'] as const)('usage reasoning effort page
     expect(cell).not.toContain('XHigh')
     expect(cell).not.toContain('↳')
     expect(wrapper.text()).not.toContain('XHigh')
-    wrapper.unmount()
   })
 
   it('admin usage page shows BPS requested and forwarded effort by default', async () => {
@@ -335,6 +326,5 @@ describe.each(['legacy_2_19_4', 'latest'] as const)('usage reasoning effort page
     const cell = reasoningCellText(wrapper)
     expect(cell).toContain('High')
     expect(cell).not.toContain('↳')
-    wrapper.unmount()
   })
 })

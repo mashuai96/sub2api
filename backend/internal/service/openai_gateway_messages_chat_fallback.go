@@ -145,7 +145,6 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	// 4. Handle error responses
 	if resp.StatusCode >= 400 {

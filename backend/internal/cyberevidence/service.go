@@ -142,10 +142,6 @@ func (s *Service) PrepareWithSession(body []byte, reason, sessionID string, upst
 }
 
 func (s *Service) prepare(body []byte, reason, sessionID string, upstreamStatus ...int) Prepared {
-	return s.prepareSource(body, reason, sessionID, "", upstreamStatus...)
-}
-
-func (s *Service) prepareSource(body []byte, reason, sessionID, source string, upstreamStatus ...int) Prepared {
 	p := Prepared{Status: "disabled", CapturedAt: time.Now().UTC()}
 	if !s.Config().Enabled {
 		return p
@@ -177,9 +173,6 @@ func (s *Service) prepareSource(body []byte, reason, sessionID, source string, u
 		return p
 	}
 	payload := SnapshotWithSession(body, reason, sessionID)
-	if source != "" {
-		payload.Source = source
-	}
 	if len(upstreamStatus) > 0 {
 		payload.UpstreamHTTPStatus = upstreamStatus[0]
 	}
@@ -204,27 +197,6 @@ func (s *Service) prepareSource(body []byte, reason, sessionID, source string, u
 	p.Status = "pending"
 	keepLease = true
 	return p
-}
-
-// Persist is reserved for already-blocked local requests. It reports the actual
-// bounded write result instead of declaring queued evidence to be saved.
-func (s *Service) Persist(ctx context.Context, id int64, p Prepared) string {
-	defer p.Release()
-	if p.Status != "pending" {
-		return p.Status
-	}
-	if id <= 0 || p.Ciphertext == "" {
-		return "capture_failed"
-	}
-	if err := s.store.Save(ctx, id, p, s.Config().RetentionDays); err != nil {
-		s.failed.Add(1)
-		if s.store.Status(ctx, id, "storage_failed") != nil {
-			s.statusFailed.Add(1)
-		}
-		return "storage_failed"
-	}
-	s.saved.Add(1)
-	return "saved"
 }
 func (s *Service) setStatus(id int64, status string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

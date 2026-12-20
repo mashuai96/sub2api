@@ -1,6 +1,8 @@
 # 本地杂项文档、测试数据和外部项目副本
 /docs-local/
 .codex
+/.build/
+/frontend/vite.config.js
 
 # ===================
 # Go 后端
@@ -106,7 +108,6 @@ backend/internal/web/dist/*
 
 # 后端运行时缓存数据
 backend/data/
-backend/internal/service/data/
 
 # ===================
 # 本地配置文件（包含敏感信息）
@@ -249,34 +250,6 @@ tools/local-worker/
 
 !docs/key-risk-patrol.md
 
-# Local verification and reproducible sub_ms release artifacts.
-/.build/
-!LOCAL_CHANGES.md
-!/scripts/
-/scripts/*
-!scripts/verify-usage-ui.cjs
-!scripts/verify-video-ui.cjs
-!scripts/video-local.cjs
-!scripts/verify-video-local.cjs
-!scripts/verify-video-local-recovery.cjs
-!scripts/verify-video-operations-ui.cjs
-!scripts/video-release-sandbox.cjs
-!scripts/layered-risk-lab.py
-!scripts/layered-risk-corpus-lab.py
-!scripts/layered-risk-session-lab.py
-!scripts/verify-layered-risk-ui.cjs
-!scripts/vendor-vm2-risk.mjs
-!scripts/vm2-risk-lab.py
-!scripts/verify-vm2-risk-ui.cjs
-!docs/LAYERED_RISK.md
-!docs/VM2_RISK.md
-!docs/VIDEO_PROVIDER_TEMPLATES.md
-!docs/SUB_MS_BUILD.md
-!docs/RELEASE_MS44_20261118.md
-!docs/ASYNC_VIDEO_PORT.md
-!docs/VIDEO_UPGRADE_ACCEPTANCE.md
-!docs/UI_CONSOLE_COMPACT_20261110.md
-
 # Reproducible Free Fast customer-cost evidence runners.
 !/.github/scripts/
 !/.github/scripts/free-fast-customer-cost-browser.mjs
@@ -286,12 +259,6 @@ tools/local-worker/
 
 !docs/free-ultrafast-billing.md
 !/.github/scripts/free-ultrafast-browser.mjs
-# Local cache for the separately pinned vm2 bridge dependencies.
-.build-vm2-npm-cache/
-
-# Pinned original source and tests are part of the reproducible risk engine.
-!risk/vm2/vendor/
-!risk/vm2/vendor/**
 
 !docs/smart-ops-retirement.md
 !docs/upstream-rejection-matcher.md
@@ -305,3 +272,5 @@ tools/local-worker/
 
 !docs/gemini-upstream-protocols.md
 !docs/pricing/
+!/AGENTS.md
+!/docs/riyue-ms91-scope.md

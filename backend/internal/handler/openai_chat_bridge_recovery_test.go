@@ -45,7 +45,6 @@ func TestChatBridgeHandlerRecoveryAndOpsOutcome(t *testing.T) {
 	created := `data: {"type":"response.created","response":{"id":"resp_mock","model":"gpt-6-luna"}}` + "\n\n"
 	partial := `data: {"type":"response.output_text.delta","delta":"partial"}` + "\n\n"
 	failed := `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"backend unavailable"}}}` + "\n\n"
-	admissionRejected := `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"quota_exceeded","message":"Quota exhausted before execution"}}}` + "\n\n"
 	completed := `data: {"type":"response.output_text.delta","delta":"OK"}` + "\n\n" +
 		`data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":4,"output_tokens":1}}}` + "\n\n"
 	for _, tc := range []struct {
@@ -54,9 +53,9 @@ func TestChatBridgeHandlerRecoveryAndOpsOutcome(t *testing.T) {
 		wantCalls int
 		recovered bool
 	}{
-		{"recovered_admission_before_output", []string{created + admissionRejected, created + completed}, 2, true},
+		{"recovered_before_output", []string{created + failed, created + completed}, 2, true},
 		{"failed_after_output", []string{created + partial + failed}, 1, false},
-		{"unknown_execution_before_output", []string{created + failed}, 1, false},
+		{"exhausted_before_output", []string{created + failed}, 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupOpsErrorLogTestQueue(t, 4)
@@ -123,7 +122,7 @@ func TestChatBridgeHandlerRecoveryAndOpsOutcome(t *testing.T) {
 				require.GreaterOrEqual(t, entry.StatusCode, 400, "final failures must count toward SLA")
 				require.NotContains(t, entry.ErrorMessage, "Recovered")
 				require.Equal(t, "provider", entry.ErrorOwner)
-				if tc.name == "failed_after_output" {
+				if tc.wantCalls == 1 {
 					require.Equal(t, http.StatusOK, rec.Code, "cannot rewrite an already committed stream")
 					require.Contains(t, rec.Body.String(), "partial")
 				}

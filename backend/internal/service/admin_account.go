@@ -1208,17 +1208,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if account.Platform == PlatformOpenAI && account.Extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
 		if account.Type != AccountTypeAPIKey || (input.Extra == nil && previousTierEndpoint != account.GetCredential("base_url")) {
 			delete(account.Extra, OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
-			if account.Type == AccountTypeAPIKey {
-				account.Extra[relayTierResetKey] = true
-			}
 		} else if err := validateOpenAITierEndpoint(account.Credentials); err != nil {
 			if input.Extra != nil {
 				return nil, err
 			}
 			delete(account.Extra, OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
-			account.Extra[relayTierResetKey] = true
-		} else {
-			delete(account.Extra, relayTierResetKey)
 		}
 	}
 	// 只在指针非 nil 时更新 Concurrency（支持设置为 0）

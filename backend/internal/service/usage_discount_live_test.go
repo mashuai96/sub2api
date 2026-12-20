@@ -7,48 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/stretchr/testify/require"
 )
-
-type discountPublisherStub struct {
-	UsageLogRepository
-	published chan struct{}
-}
-
-func (s discountPublisherStub) DiscountStatus(context.Context) (DiscountStatus, error) {
-	return DiscountStatus{Enabled: true}, nil
-}
-
-func (s discountPublisherStub) PublishDiscount(context.Context, *DiscountAction) (DiscountStatus, error) {
-	s.published <- struct{}{}
-	return DiscountStatus{}, nil
-}
-
-func TestUsageDiscountSchedulerRespectsReplicaRole(t *testing.T) {
-	replica := discountPublisherStub{published: make(chan struct{}, 2)}
-	for _, runtime := range []config.RuntimeConfig{
-		{Role: config.RuntimeRoleFull, DisableBackgroundJobs: true},
-		{Role: config.RuntimeRoleGateway},
-	} {
-		// A replica may serve status reads, but must never touch the timer wheel.
-		svc := ProvideUsageService(replica, nil, nil, nil, &config.Config{Runtime: runtime}, &TimingWheelService{})
-		status, err := svc.DiscountStatus(context.Background(), nil)
-		require.NoError(t, err)
-		require.True(t, status.Enabled)
-	}
-	primary := discountPublisherStub{published: make(chan struct{}, 1)}
-	wheel, err := NewTimingWheelService()
-	require.NoError(t, err)
-	defer wheel.Stop()
-	ProvideUsageService(primary, nil, nil, nil, &config.Config{}, wheel)
-	select {
-	case <-primary.published:
-	case <-time.After(6 * time.Second):
-		t.Fatal("primary did not refresh an expired policy")
-	}
-	require.Empty(t, replica.published)
-}
 
 type discountReaderStub struct{ UsageLogRepository }
 

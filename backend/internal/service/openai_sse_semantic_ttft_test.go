@@ -98,7 +98,7 @@ func TestOpenAIResponsesTTFTSharedSemanticForwarders(t *testing.T) {
 					upstream := &httpUpstreamRecorder{}
 					svc = wsSSETestService(t, dialer, upstream)
 					SetOpenAIClientTransport(c, OpenAIClientTransportHTTP)
-					r, e := svc.Forward(ctx, c, wsSSETestAccount(), []byte(wsSSETestRequest))
+					r, e := svc.Forward(context.Background(), c, wsSSETestAccount(), []byte(wsSSETestRequest))
 					err = e
 					require.NotNil(t, r)
 					require.EqualValues(t, 1, dialer.calls.Load(), "HTTP SSE ingress must really dial the WS upstream")
@@ -121,8 +121,12 @@ func TestOpenAIResponsesTTFTSharedSemanticForwarders(t *testing.T) {
 					}
 				}
 				require.NoError(t, err)
-				require.NotNil(t, first, "v2.19.4 usage timer also observes a terminal-only response")
-				if path != "http_bridge" {
+				if tc.want || tc.name == "created" || tc.name == "in_progress" {
+					require.NotNil(t, first, "upstream start or semantic content must establish TTFT")
+				} else {
+					require.Nil(t, first, "metadata, untyped/empty payload and terminal must not establish semantic TTFT")
+				}
+				if path == "native" || path == "native_guarded" || path == "passthrough" {
 					collector.Finish(200, false)
 					collector.WhenFinished(func(snapshot requesttiming.Snapshot) {
 						_, recorded := snapshot.Events["first_semantic"]
@@ -134,10 +138,9 @@ func TestOpenAIResponsesTTFTSharedSemanticForwarders(t *testing.T) {
 	}
 }
 
-func TestOpenAIResponsesTTFTKeepsV2194ForceOutputContract(t *testing.T) {
+func TestOpenAIResponsesTTFTForceOutputIsDeliveryOnly(t *testing.T) {
 	for _, event := range []string{`{"type":"response.failed","response":{"error":{"code":"invalid_request_error"}}}`, `{"type":"error","error":{"code":"invalid_request_error"}}`, `{"type":"response.output_text.delta","delta":""}`, `not-json`} {
-		require.True(t, openAIStreamDataStartsTTFT(event, "", true, OpenAITTFTModeSemantic), "legacy usage timer observes forced delivery: %s", event)
-		require.False(t, openAIStreamDataStartsSemanticTTFT(event, ""), "typed semantic diagnostics stay independent: %s", event)
+		require.False(t, openAIStreamDataStartsTTFT(event, "", true, OpenAITTFTModeSemantic), "forced delivery cannot invent semantic output: %s", event)
 	}
 }
 
@@ -267,7 +270,7 @@ func TestOpenAIResponsesTTFTForcedFailureDelivery(t *testing.T) {
 				require.Error(t, err)
 				var failover *UpstreamFailoverError
 				require.False(t, errors.As(err, &failover), "non-retryable error must be delivered without failover")
-				require.NotNil(t, first, "v2.19.4 usage timer observes forced failure delivery without claiming success")
+				require.Nil(t, first, "forced failed/error delivery must not establish semantic TTFT")
 				require.Equal(t, 9, usage.InputTokens)
 				require.Equal(t, 2, usage.OutputTokens)
 				require.Equal(t, 1, strings.Count(recorder.Body.String(), `"type":"response.failed"`))

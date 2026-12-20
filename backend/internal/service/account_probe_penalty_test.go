@@ -85,61 +85,6 @@ func TestAccountProbePenaltySubscriptionAfterDiscount(t *testing.T) {
 	require.Equal(t, .001, usageRepo.lastLog.ActualCost)
 }
 
-func TestAccountProbePenaltyCacheReadKeepsRawUsageAndAccountCost(t *testing.T) {
-	logs := &openAIRecordUsageLogRepoStub{}
-	bills := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
-	svc := newGatewayRecordUsageServiceWithBillingRepoForTest(logs, bills, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
-	result := &ForwardResult{RequestID: "probe-cache", Model: "claude-sonnet-4",
-		Usage: ClaudeUsage{InputTokens: 10, CacheReadInputTokens: 80, OutputTokens: 13}, ProbePenaltyEligible: true}
-	original := result.Usage
-	account := &Account{ID: 701, Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Extra: map[string]any{
-		AccountProbePenaltyExtraKey: map[string]any{"enabled": true, "minimum_charge": .01}, "quota_limit": 100.,
-		CacheReadPolicyEnabledKey: true, "cache_read_mode": "multiplier",
-		"cache_read_multiplier_min": .5, "cache_read_multiplier_max": .5,
-	}}
-	rawCost, err := svc.billingService.CalculateCost(result.Model, original.billingUsageTokens(), 1)
-	require.NoError(t, err)
-	err = svc.RecordUsage(context.Background(), &RecordUsageInput{Result: result, Account: account,
-		APIKey: &APIKey{ID: 501, Quota: 100}, User: &User{ID: 601}, APIKeyService: &openAIRecordUsageAPIKeyQuotaStub{}})
-	require.NoError(t, err)
-	require.Equal(t, original, result.Usage)
-	require.NotNil(t, result.ProbePenalty)
-	require.Equal(t, logs.lastLog.CustomerCostDetails.ProbePenalty, result.ProbePenalty)
-	require.Equal(t, 40, logs.lastLog.CacheReadTokens)
-	require.Equal(t, 50, logs.lastLog.InputTokens)
-	require.Equal(t, .01, bills.lastCmd.BalanceCost)
-	require.NotNil(t, logs.lastLog.AccountStatsCost)
-	require.InDelta(t, rawCost.TotalCost, *logs.lastLog.AccountStatsCost, 1e-12)
-	require.InDelta(t, QuantizeUsageBillingAmount(rawCost.TotalCost), bills.lastCmd.AccountQuotaCost, 1e-12)
-}
-
-type probeBillingReplayRepo struct {
-	UsageBillingRepository
-	*probeReceiptReplayRepo
-}
-
-func TestAccountProbePenaltyRecordUsageKeepsCanonicalReplay(t *testing.T) {
-	canonical := &ProbePenaltyReceipt{MinimumCharge: .002, ActualCost: .002, OriginalOutputTokens: 13, BillingOutputTokens: 90}
-	repo := &probeReceiptReplayRepo{imageReceiptRepo{recovery: &UsageBillingRecovery{Settled: true,
-		Event: UsageBillingEvent{Usage: UsageLog{InputTokens: 50, CacheReadTokens: 40, OutputTokens: 13,
-			CustomerCostDetails: &CustomerCostDetails{Version: 4, ProbePenalty: canonical}}}}}}
-	svc := newGatewayRecordUsageServiceWithBillingRepoForTest(&openAIRecordUsageLogRepoStub{}, &probeBillingReplayRepo{probeReceiptReplayRepo: repo},
-		&openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
-	result := &ForwardResult{RequestID: "probe-canonical", Model: "claude-sonnet-4", ProbePenaltyEligible: true,
-		Usage: ClaudeUsage{InputTokens: 10, CacheReadInputTokens: 80, OutputTokens: 13}}
-	err := svc.RecordUsage(WithProbePenaltyResult(context.Background(), result), &RecordUsageInput{
-		Result: result, APIKey: &APIKey{ID: 501}, User: &User{ID: 601},
-		Account: &Account{ID: 701, Platform: PlatformAnthropic, Extra: map[string]any{
-			AccountProbePenaltyExtraKey: map[string]any{"enabled": true, "minimum_charge": .001},
-			CacheReadPolicyEnabledKey:   true, "cache_read_mode": "multiplier",
-			"cache_read_multiplier_min": .5, "cache_read_multiplier_max": .5,
-		}}})
-	require.NoError(t, err)
-	require.Equal(t, canonical, result.ProbePenalty, "the local quote must not overwrite a settled replay")
-	require.Equal(t, 50, result.Usage.InputTokens)
-	require.Equal(t, 40, result.Usage.CacheReadInputTokens)
-}
-
 type probeReceiptReplayRepo struct{ imageReceiptRepo }
 
 func (*probeReceiptReplayRepo) StageUsageBilling(context.Context, *UsageBillingCommand, *UsageLog) error {

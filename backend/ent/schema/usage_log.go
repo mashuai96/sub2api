@@ -178,7 +178,6 @@ func (UsageLog) Fields() []ent.Field {
 		field.Int("video_count").
 			Default(0).
 			Comment("视频生成数量；>0 表示本行是视频生成用量"),
-		field.String("video_quality").Optional().Nillable(),
 		field.String("video_resolution").
 			MaxLen(10).
 			Optional().
@@ -195,7 +194,6 @@ func (UsageLog) Fields() []ent.Field {
 		field.JSON("customer_cost_details", map[string]any{}).Optional().Immutable().Comment("Request-time Standard customer cost display snapshot; NULL is unknown history"),
 
 		field.JSON("queue_timing", map[string]any{}).Optional().Comment("Explicit measured server/forward boundaries; NULL means unknown"),
-		field.JSON("cache_read_billing", map[string]any{}).Optional().Comment("Versioned original and billed cache token classification"),
 
 		// 时间戳（只有 created_at，日志不可修改）
 		field.Time("created_at").

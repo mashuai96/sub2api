@@ -691,12 +691,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	forceHTTPBridge := account.Platform == PlatformGrok ||
 		(s.pluginManager != nil && s.pluginManager.ShouldRouteOpenAIOAuth(account))
 
-	if bridgeGroup, ok := ctx.Value(acxBridgeGroupKey{}).(int64); ok {
-		if bridgeGroup <= 0 || !s.openAIWSHTTPBridgeEnabled() || !s.trustedACXAccount(account) || account.IsOpenAIWSForceHTTPEnabled() || s.wsNodeOwnerEnabled() {
-			return NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "authorized HTTP bridge unavailable", nil)
-		}
-		forceHTTPBridge = true
-	}
 	// Resolve exactly once before dispatching passthrough/native/bridge. Legacy
 	// forced bridges retain precedence; shadow never changes the active path.
 	var smartSession *openAISmartProtocolSession
@@ -742,9 +736,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	}
 	modeRouterV2Enabled := s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.ModeRouterV2Enabled
 	ingressMode := OpenAIWSIngressModeCtxPool
-	if _, ok := ctx.Value(acxBridgeGroupKey{}).(int64); ok {
-		ingressMode = OpenAIWSIngressModeHTTPBridge
-	}
 	if modeRouterV2Enabled && !forceHTTPBridge {
 		ingressMode = account.ResolveOpenAIResponsesWebSocketV2Mode(s.cfg.Gateway.OpenAIWS.IngressModeDefault)
 		if ingressMode == OpenAIWSIngressModeOff {
@@ -920,11 +911,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	}
 	parseClientPayload := func(turn int, raw []byte) (openAIWSClientPayload, error) {
 		clientPayloadRaw := append([]byte(nil), raw...)
-		if normalized, err := NormalizeOpenAIWSBootstrapContext(raw); err != nil {
-			return openAIWSClientPayload{}, err
-		} else {
-			raw = normalized
-		}
 		protected := s.preserveOpenAIAgentHistory(raw) || turn == 1 && initial.preservesHistory()
 		if err := deepSeekWSCatalogError(raw, previousDeepSeekTools, protected, turn == 1 && frozen); err != nil {
 			return openAIWSClientPayload{}, err
@@ -1093,11 +1079,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			normalized = litePayload
 		}
 		apiKey := getAPIKeyFromContext(c)
-		// The first frame is projected before account selection in the handler.
-		// Follow-ups keep clientPayloadRaw for audit and use their own catalog.
-		if turn > 1 && mayContainExplicitImageGenerationIntent(normalized) && account.IsOpenAI() && !account.IsModelSupported("gpt-image-2") {
-			normalized, _ = s.ProjectOptionalImageTool(ctx, apiKey, originalModel, normalized)
-		}
 		imageGenerationAllowed := GroupAllowsImageGenerationLatest(ctx, apiKeyGroup(apiKey))
 		codexImageGenerationExplicitToolPolicy := codexImageGenerationExplicitToolPolicyAllow
 		if isCodexCLI {
@@ -1756,28 +1737,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					turn,
 					writeClientMessage,
 				)
-			}
-			if bridgeErr == nil && result != nil && result.UpstreamTerminalEvent == "local.clarification_required" {
-				// Only the service notice was sent. Do not charge it or use it as upstream history.
-				if hooks != nil && hooks.AfterTurn != nil {
-					hooks.AfterTurn(turn, nil, nil)
-				}
-				next, readErr := readClientMessage(turn + 1)
-				if readErr != nil {
-					if isOpenAIWSClientReadDisconnect(readErr) {
-						return nil
-					}
-					return readErr
-				}
-				if err := preflightFollowupPayload(turn+1, next); err != nil {
-					return err
-				}
-				parsed, err := parseClientPayload(turn+1, next)
-				if err != nil {
-					return err
-				}
-				currentBridgePayload = parsed
-				continue
 			}
 			if bridgeErr != nil && isOpenAIWSSessionPreempted(ctx) {
 				return errOpenAIWSSessionPreempted

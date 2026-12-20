@@ -96,12 +96,6 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 
 		recoveryRequest, recoveryWire = upstreamReq, wireBody
 		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
-		if err == nil {
-			if failure := peekUpstreamReasonFailure(resp); failure != nil {
-				_ = resp.Body.Close()
-				return nil, failure
-			}
-		}
 		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -132,9 +126,6 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 		// 透传分支禁止 400 请求体降级重试（该重试会改写请求体）
 		if failure := s.anthropicModelNotFoundFailover(c, account, resp); failure != nil {
 			return nil, failure
-		}
-		if s.stopUnfundedAttempt(ctx, c, account, resp) {
-			return nil, errProviderUnfunded
 		}
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
@@ -189,7 +180,6 @@ func (s *GatewayService) forwardAnthropicAPIKeyCompatibilityWithInput(
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {

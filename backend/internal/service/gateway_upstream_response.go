@@ -524,11 +524,6 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	scheduleOllamaCloudUsageActivity(s.deferredService, account)
 	scheduleOpenCodeGoUsageActivity(s.deferredService, account)
 	body, readErr := s.readUpstreamErrorBody(resp)
-	if readErr == nil {
-		if failure := upstreamReasonFailure(resp.StatusCode, resp.Header, body); failure != nil {
-			return nil, failure
-		}
-	}
 	if readErr != nil {
 		// 读取失败时 body 可能被截断，错误分类会基于不完整数据；记录日志以便排查，
 		// 避免静默吞掉导致误判。
@@ -942,7 +937,6 @@ func sseEventNeedsJSONParse(eventName string, data []byte, useNoopDeltaKeepalive
 }
 
 func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool) (*streamingResult, error) {
-	defer beginUpstreamProbeObservation(c, resp)()
 	// Stop the upstream read as soon as forwarding ends, including silent upstreams.
 	defer func() { _ = resp.Body.Close() }()
 	observer := upstreamResponseModelObserverFromContext(c)
@@ -1343,13 +1337,6 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			}
 			var sseErr *sseStreamErrorEventError
 			isSemanticError := errors.As(err, &sseErr)
-			if isSemanticError {
-				if failure := upstreamReasonFailure(0, resp.Header, []byte(sseErr.RawData)); failure != nil {
-					prepareHeaders()
-					WriteUpstreamReasonFailure(c, failure, "messages", true)
-					return upstreamReasonTerminalError(failure)
-				}
-			}
 			safetyRejected := isSemanticError && isAnthropicStructuredSafetyRejection([]byte(sseErr.RawData))
 			if !isSemanticError || safetyRejected || c.Writer.Written() || usage.hasObservedTokens() || claudeToolRecoveryResent(c) {
 				message := "upstream stream protocol failure"
@@ -1842,7 +1829,6 @@ func (s *GatewayService) resolveCacheTTLUsageOverrideTarget(ctx context.Context,
 }
 
 func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (*ClaudeUsage, error) {
-	defer beginUpstreamProbeObservation(c, resp)()
 	// 更新5h窗口状态
 	s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
 

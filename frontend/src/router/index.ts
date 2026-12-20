@@ -246,18 +246,6 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/connect', name: 'Connect', component: () => import('@/views/user/ConnectView.vue'),
-    meta: { requiresAuth: true, title: 'Connect tools', titleKey: 'workspace.connect' }
-  },
-  {
-    path: '/playground', name: 'Playground', component: () => import('@/views/user/PlaygroundView.vue'),
-    meta: { requiresAuth: true, title: 'Playground', titleKey: 'workspace.playground' }
-  },
-  {
-    path: '/image-mcp', name: 'ImageMCP', component: () => import('@/views/user/ImageMCPView.vue'),
-    meta: { requiresAuth: true, title: 'Image MCP', titleKey: 'workspace.imageMcp' }
-  },
-  {
     path: '/batch-image',
     name: 'BatchImageGuide',
     alias: '/docs/batch-image',
@@ -577,12 +565,6 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, requiresRequestCapture: true, titleKey: 'admin.requestCapture.title' }
   },
   {
-    path: '/admin/ops/gateway-health',
-    name: 'AdminOpsGatewayHealth',
-    component: () => import('@/views/admin/ops/GatewayHealthView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'Gateway health', titleKey: 'admin.ops.gatewayHealth.title' }
-  },
-  {
     path: '/admin/public-transit',
     name: 'AdminPublicTransit',
     component: () => import('@/views/admin/PublicTransitPreviewView.vue'),
@@ -736,7 +718,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/admin/qqbot/checkin', redirect: { path: '/admin/qqbot/activities', query: { tab: 'checkin' } } },
   { path: '/admin/qqbot/lottery', redirect: { path: '/admin/qqbot/activities', query: { tab: 'lottery' } } },
   { path: '/admin/channel-config', name: 'AdminChannelConfig', component: () => import('@/views/admin/ChannelConfigView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'channelConfig.title' } },
-  { path: '/admin/upstream-response-policy', name: 'AdminUpstreamResponsePolicy', component: () => import('@/views/admin/UpstreamContractView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'upstreamContract.title' } },
   { path: '/admin/channel-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/upstream-channels', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'channels' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
   { path: '/admin/profit-operations', redirect: to => ({ path: '/admin/channel-config', query: { ...to.query, panel: 'profit' }, hash: to.hash }), meta: { requiresAuth: true, requiresAdmin: true } },
@@ -1225,12 +1206,6 @@ router.beforeEach(async (to, _from, next) => {
 
   if (to.meta.requiresAccountManagement && !authStore.canManageAccounts) {
     next('/dashboard')
-    return
-  }
-
-  // Observation-only sessions do not acquire new inference or key-management UI.
-  if (authStore.isObserver && ['/connect', '/playground', '/image-mcp'].includes(to.path)) {
-    next('/admin/accounts')
     return
   }
 

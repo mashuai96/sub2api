@@ -25,7 +25,6 @@ import (
 
 // UpdateSettingsRequest 更新设置请求
 type UpdateSettingsRequest struct {
-	UsageViewDefault                  json.RawMessage                  `json:"usage_view_default"`
 	ExcelBPSEnabled                   *bool                            `json:"excel_bps_enabled"`
 	OpenAICodexTicketHarvestScope     *service.CodexTicketHarvestScope `json:"openai_codex_ticket_harvest_scope"`
 	OpenAICodexTicketStrictResponse   *bool                            `json:"openai_codex_ticket_strict_response"`
@@ -586,13 +585,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
-	}
-	var usageViewDefault string
-	if req.UsageViewDefault != nil {
-		if err := json.Unmarshal(req.UsageViewDefault, &usageViewDefault); err != nil || (usageViewDefault != service.UsageViewLegacy && usageViewDefault != service.UsageViewLatest) {
-			response.BadRequest(c, "usage_view_default must be legacy_2_19_4 or latest")
-			return
-		}
 	}
 	if req.ErrorRequestsBalanceMode != nil && *req.ErrorRequestsBalanceMode != "hide" && *req.ErrorRequestsBalanceMode != "collapse" {
 		response.BadRequest(c, "error_requests_balance_mode must be hide or collapse")
@@ -2139,7 +2131,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.UsageShowCacheRateToUsers
 		}(),
-		UsageViewDefault: usageViewDefault,
 		UsageShowUpstreamResponseModelToUsers: func() bool {
 			if req.UsageShowUpstreamResponseModelToUsers != nil {
 				return *req.UsageShowUpstreamResponseModelToUsers
@@ -3141,7 +3132,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		UsageShowCacheRate:                    updatedSettings.UsageShowCacheRate,
 		UsageShowCacheRateToUsers:             updatedSettings.UsageShowCacheRateToUsers,
 		UsageShowUpstreamResponseModelToUsers: updatedSettings.UsageShowUpstreamResponseModelToUsers,
-		UsageViewDefault:                      updatedSettings.UsageViewDefault,
 		SmartOpsHiddenMenuItems:               updatedSettings.SmartOpsHiddenMenuItems,
 		RequestCaptureEnabled:                 updatedSettings.RequestCaptureEnabled,
 		RequestCaptureQuotaMiB:                updatedSettings.RequestCaptureQuotaMiB,

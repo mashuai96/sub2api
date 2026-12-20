@@ -136,13 +136,6 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	upstreamMsg string,
 	upstreamModel string,
 ) *UpstreamFailoverError {
-	if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, respBody); failure != nil {
-		// This caller supplies a bounded error preview, not an EOF integrity proof.
-		// It may classify the response but cannot grant new replay permission.
-		restrictIncompleteErrorReplay(failure, false)
-		recordACXRiskUnavailable(c, account, resp.Header, failure)
-		return failure
-	}
 	if IsUpstreamContextRejection(resp.StatusCode, respBody) {
 		return nil
 	}

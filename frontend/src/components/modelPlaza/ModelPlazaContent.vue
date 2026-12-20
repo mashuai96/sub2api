@@ -1,5 +1,5 @@
 <template>
-  <div class="min-w-0 space-y-4">
+  <div class="space-y-5">
     <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题) -->
     <header v-if="isCatalog" class="catalog-header text-center" :class="{ 'pt-4 sm:pt-7': !embedded }">
       <h1 v-if="!embedded" class="text-3xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-5xl">
@@ -42,7 +42,7 @@
     <!-- 全局价格说明(管理员配置,Markdown) -->
     <div
       v-if="descriptionHtml"
-      class="plaza-description border-b border-gray-200 pb-3 text-sm dark:border-dark-700"
+      class="plaza-description rounded-2xl border border-gray-100 bg-white px-5 py-4 text-sm shadow-card dark:border-dark-700/50 dark:bg-dark-800/50"
       v-html="descriptionHtml"
     ></div>
 
@@ -62,7 +62,7 @@
     </div>
     <div
       v-else-if="error"
-      class="rounded-md border border-red-200 bg-red-50 px-4 py-6 text-center text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+      class="rounded-2xl border border-red-200 bg-red-50 px-5 py-8 text-center text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
     >
       {{ t('modelPlaza.loadFailed') }}
     </div>
@@ -86,15 +86,13 @@
         @update:search="searchQuery = $event"
       />
 
-      <div class="flex gap-2"><button class="btn" :class="view==='cards'?'btn-primary':'btn-secondary'" @click="view='cards'">{{ w('模型卡片','Model cards') }}</button><button class="btn" :class="view==='pricing'?'btn-primary':'btn-secondary'" @click="view='pricing'">{{ w('完整价目','Full pricing') }}</button></div>
-      <ModelWorkspace v-if="view==='cards' && filteredGroups.length" :groups="filteredGroups" :price-display="priceDisplay" />
-      <!-- Keep the full published schedule including tiers, peak and media rates. -->
-      <div v-else-if="filteredGroups.length > 0" class="space-y-5">
-        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" :show-admin-verification="authStore.isAdmin" :price-display="priceDisplay" />
+      <!-- 分组分节的模型清单(默认按生效倍率升序) -->
+      <div v-if="filteredGroups.length > 0" class="space-y-5">
+        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" :price-display="priceDisplay" />
       </div>
       <div
         v-else
-        class="border-y border-dashed border-gray-300 px-4 py-10 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
+        class="rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
       >
         {{ searchActive ? t('modelPlaza.noSearchResult') : t('modelPlaza.empty') }}
       </div>
@@ -110,8 +108,6 @@ import DOMPurify from 'dompurify'
 import Icon from '@/components/icons/Icon.vue'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
-import ModelWorkspace from '@/components/workspace/ModelWorkspace.vue'
-import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
 import { hasPlazaCurrencyRates, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
@@ -131,8 +127,6 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const authStore = useAuthStore()
-const { w } = useWorkspaceLabels()
-const view = ref<'cards'|'pricing'>('cards')
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 
 const priceDisplay = computed<PlazaPriceDisplay | undefined>(() => {

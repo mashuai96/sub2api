@@ -1541,10 +1541,6 @@ func ChatCompletionsResponseToResponses(resp *ChatCompletionsResponse, model str
 			out.Status = "incomplete"
 			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: reason}
 		}
-		if choice.FinishReason == "content_filter" {
-			out.Status = "incomplete"
-			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: "content_filter"}
-		}
 		if choice.FinishReason != "content_filter" && choice.Message.Refusal == "" && strings.TrimSpace(choice.Message.reasoningText()) != "" && strings.TrimSpace(chatMessageContentText(choice.Message.Content)) == "" && len(choice.Message.ToolCalls) == 0 {
 			out.Status = "failed"
 			out.IncompleteDetails = nil
@@ -2130,11 +2126,6 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 		eventType = "response.incomplete"
 		status = "incomplete"
 		incompleteDetails = &ResponsesIncompleteDetails{Reason: reason}
-	}
-	if state.FinishReason == "content_filter" {
-		eventType = "response.incomplete"
-		status = "incomplete"
-		incompleteDetails = &ResponsesIncompleteDetails{Reason: "content_filter"}
 	}
 	terminalType := eventType
 	var responseError *ResponsesError

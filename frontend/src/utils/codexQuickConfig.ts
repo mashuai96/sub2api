@@ -26,7 +26,6 @@ export function isCodexQuickConfigPlatform(
 }
 
 export interface CodexQuickConfigInput {
-  model?: string
   apiKey: string
   baseUrl: string
   platform?: CodexQuickConfigPlatform | null
@@ -87,9 +86,9 @@ function encodeUtf16LeBase64(value: string): string {
 export function buildCodexQuickConfigToml(input: CodexQuickConfigInput, includeLocalCatalogPath = true): string {
   const platform = input.platform || 'openai'
   const isOpenAI = platform === 'openai'
-  const model = input.model?.trim() || (isOpenAI
+  const model = isOpenAI
     ? selectOpenAICodexModel(parseCodexCatalogModels(input.modelCatalogContent).map(({ slug }) => slug))
-    : preferredModels[platform])
+    : preferredModels[platform]
   const provider = isOpenAI ? 'OpenAI' : 'sub2api'
   const providerName = resolveSiteProviderName(input.siteName)
   const catalogLine = input.modelCatalogContent && includeLocalCatalogPath

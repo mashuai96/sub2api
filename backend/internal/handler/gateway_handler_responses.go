@@ -167,7 +167,6 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		h.responsesSecurityAuditError(c, decision)
 		return
 	}
-	requestCtx = c.Request.Context()
 
 	// Error passthrough binding
 	if h.errorPassthroughService != nil {
@@ -571,7 +570,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 			setActualUpstreamEndpoint(c, EndpointAntigravityGenerateContent)
-			result, err = h.antigravityGatewayService.ForwardAsResponses(attemptCtx, c, account, forwardBody, parsedReq)
+			result, err = h.gatewayService.ForwardWithCacheReadUsage(attemptCtx, c, account, reqModel, service.IsForceCacheBilling(attemptCtx), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+				return h.antigravityGatewayService.ForwardAsResponses(projectedCtx, c, account, forwardBody, parsedReq)
+			})
 		} else if account.Platform == service.PlatformGemini {
 			if h.geminiCompatService == nil {
 				message := "Gemini compatibility service is not configured"
@@ -588,7 +589,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 			setActualUpstreamEndpoint(c, EndpointGeminiModels)
-			result, err = h.geminiCompatService.ForwardAsResponses(attemptCtx, c, account, forwardBody)
+			result, err = h.gatewayService.ForwardWithCacheReadUsage(attemptCtx, c, account, reqModel, service.IsForceCacheBilling(attemptCtx), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+				return h.geminiCompatService.ForwardAsResponses(projectedCtx, c, account, forwardBody)
+			})
 		} else if compositeOrPoolDispatchActive(isPoolRequest, schedAPIKey) && compositePoolAccountDelegatesResponsesToOpenAI(account) {
 			// 纯 OpenAI 族 / 原生 Responses 账号在池激活时委派 OpenAI 网关 Responses
 			// 链：入站同族优先（零或近零转换），响应写回与 failover 错误信封都由该
@@ -769,9 +772,6 @@ func (h *GatewayHandler) responsesErrorResponse(c *gin.Context, status int, code
 
 // handleResponsesFailoverExhausted writes a failover-exhausted error in Responses format.
 func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastErr *service.UpstreamFailoverError, streamStarted bool) {
-	if service.WriteUpstreamReasonFailure(c, lastErr, "responses", streamStarted) {
-		return
-	}
 	if lastErr != nil {
 		applyRateLimitRetryAfter(c, lastErr, h.cfg)
 	}

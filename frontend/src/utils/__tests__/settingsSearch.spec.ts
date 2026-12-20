@@ -83,7 +83,7 @@ describe('settings feature search', () => {
       for (const child of node.children) visit(child, tab)
     }
     for (const child of root.children) visit(child)
-    expect([...anchors.keys()].sort()).toEqual(SETTINGS_SECTIONS.map(section => `settings-section-${section.id}`).sort())
+    expect(anchors.size).toBe(SETTINGS_SECTIONS.length)
     for (const section of SETTINGS_SECTIONS) expect(anchors.get(`settings-section-${section.id}`), section.id).toBe(section.tab)
   })
 

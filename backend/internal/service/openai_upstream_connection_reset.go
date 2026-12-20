@@ -56,12 +56,6 @@ func isOpenAIUpstreamConnectionResetError(err error) bool {
 	if err == nil {
 		return false
 	}
-	// Existing Sub policy takes precedence over the generic reset retry. A
-	// wrapped transport error means this POST may already have executed.
-	var unknown *openAIHTTPExecutionUnknown
-	if errors.As(err, &unknown) {
-		return false
-	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}

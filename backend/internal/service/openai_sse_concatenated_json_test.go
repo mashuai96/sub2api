@@ -84,7 +84,7 @@ func TestOpenAIWSv2StreamingRepairsConcatenatedJSONDocumentsInSingleMessage(t *t
 	require.NotNil(t, result)
 	require.Equal(t, 7, result.Usage.InputTokens)
 	require.Equal(t, 9, result.Usage.OutputTokens)
-	require.NotNil(t, result.FirstTokenMs, "v2.19.4 usage timing observes terminal delivery")
+	require.NotNil(t, result.FirstTokenMs, "response.in_progress starts TTFT")
 	assertOpenAISSEFrames(t, recorder.Body.String(), []string{
 		"response.in_progress",
 		"response.output_item.added",

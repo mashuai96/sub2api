@@ -711,10 +711,6 @@ func TestAPIContracts(t *testing.T) {
 							"queue_wait_ms": null,
 							"queue_timing": null,
 							"image_count": 0,
-							"video_count": 0,
-							"video_resolution": null,
-							"video_duration_seconds": null,
-							"video_quality": null,
 							"image_size": null,
 							"image_input_size": null,
 							"image_output_size": null,
@@ -1202,8 +1198,7 @@ func TestAPIContracts(t *testing.T) {
 					"usage_show_long_context_badge": true,
 					"usage_show_cache_rate": true,
 					"usage_show_cache_rate_to_users": false,
-					"usage_show_upstream_response_model_to_users": false,
-					"usage_view_default": "legacy_2_19_4"
+					"usage_show_upstream_response_model_to_users": false
 				}
 			}`,
 		},
@@ -1635,8 +1630,7 @@ func TestAPIContracts(t *testing.T) {
 					"usage_show_long_context_badge": true,
 					"usage_show_cache_rate": true,
 					"usage_show_cache_rate_to_users": false,
-					"usage_show_upstream_response_model_to_users": false,
-					"usage_view_default": "legacy_2_19_4"
+					"usage_show_upstream_response_model_to_users": false
 				}
 			}`,
 		},

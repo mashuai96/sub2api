@@ -1,6 +1,5 @@
 <template>
-  <AppLayout workspace-content>
-    <WorkspaceHeading :title="w('账单与用量','Billing and usage')" :description="w('费用、缓存和请求结果，按原始记录核对。','Review recorded costs, cache usage and request outcomes.')" />
+  <AppLayout>
     <div class="space-y-6">
       <section v-if="showUsageControls" class="card space-y-2 p-4 sm:p-6" aria-labelledby="usage-help-title">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -20,7 +19,7 @@
         {{ endpointStatsLoading ? t('common.loading') : t('usage.statsUnavailable') }}
       </p>
 
-      <details v-if="showUsageControls" class="ws-panel"><summary class="cursor-pointer text-sm font-medium">{{ w('趋势与分布统计','Trends and distributions') }}</summary><div class="space-y-4 pt-4">
+      <div v-if="showUsageControls" class="space-y-4">
         <div class="card p-4">
           <div class="flex flex-wrap items-center gap-4">
             <div class="flex items-center gap-2">
@@ -83,7 +82,7 @@
           />
           <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
         </div>
-      </div></details>
+      </div>
 
       <div v-if="showUsageControls" class="card p-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
@@ -201,11 +200,8 @@
 
       <template v-if="activeTab === 'usage'">
         <UsageTable
-          enable-record-details
-          enable-timing-details
-          :view-mode="usageView.mode"
           :data="usageLogs"
-          :loading="loading || !usageView.ready"
+          :loading="loading"
           :columns="visibleColumns"
           :server-side-sort="true"
           :show-account-billing="false"
@@ -256,7 +252,6 @@
 </template>
 
 <script setup lang="ts">
-import { useUsageViewStore } from '@/stores/usageView'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -264,9 +259,6 @@ import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import WorkspaceHeading from '@/components/workspace/WorkspaceHeading.vue'
-import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
-import { useRoute } from 'vue-router'
 import Pagination from '@/components/common/Pagination.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
@@ -306,10 +298,7 @@ import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES, formatErrorStatusLabel } from '@/utils/errorBadges'
 
 const { t } = useI18n()
-const { w } = useWorkspaceLabels()
-const route = useRoute()
 const appStore = useAppStore()
-const usageView = useUsageViewStore()
 const authStore = useAuthStore()
 
 type DistributionMetric = 'tokens' | 'actual_cost'
@@ -419,7 +408,6 @@ const includeCacheRate = computed(() => showUsageCacheRate(appStore.cachedPublic
 const includeUpstreamResponseModel = computed(() => showUpstreamResponseModelToUsers(appStore.cachedPublicSettings))
 
 const filters = ref<UsageQueryParams>({
-  api_key_id: Number(route.query.api_key_id) > 0 ? Number(route.query.api_key_id) : undefined,
   request_type: undefined,
   native_compaction_v2: null,
   billing_type: null,
@@ -764,7 +752,7 @@ const exportToCSV = async () => {
       log.inbound_endpoint || '',
       log.ip_address || '',
       getRequestTypeExportText(log),
-      getBillingModeLabel(getDisplayBillingMode(log), t, log.video_billing_mode),
+      getBillingModeLabel(getDisplayBillingMode(log), t),
       log.input_tokens,
       log.output_tokens,
       log.cache_read_tokens,
@@ -1047,7 +1035,6 @@ watch(activeTab, tab => {
 }, { flush: 'post' })
 
 onMounted(() => {
-  if (!usageView.loading) void usageView.load()
   loadSavedColumns()
   loadSavedErrColumns()
   document.addEventListener('click', handleColumnClickOutside)

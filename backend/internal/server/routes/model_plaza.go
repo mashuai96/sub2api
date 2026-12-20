@@ -26,8 +26,6 @@ func RegisterModelPlazaRoutes(
 	plaza.Use(middleware.BackendModeUserGuard(settingService))
 	{
 		plaza.GET("", h.ModelPlaza.Get)
-		plaza.GET("/changes", h.ModelPlaza.Changes)
-		plaza.POST("/changes/read", h.ModelPlaza.ReadChanges)
 		// Heavy applies only to authenticated viewers. PublicIP still covers guests.
 		plaza.GET("/performance", panelRateLimiter.Heavy(), h.ModelPlaza.Performance)
 	}

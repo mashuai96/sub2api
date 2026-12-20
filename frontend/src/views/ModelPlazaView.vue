@@ -1,6 +1,6 @@
 <template>
   <!-- 后台内嵌形态:?embedded=1 且已登录,套完整后台布局 -->
-  <AppLayout v-if="isEmbedded" workspace-content>
+  <AppLayout v-if="isEmbedded">
     <ModelPlazaContent :mode="mode" :response="data" :loading="loading" :error="loadFailed" embedded />
   </AppLayout>
 

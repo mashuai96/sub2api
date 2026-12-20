@@ -482,7 +482,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				}
 				return
 			}
-			result, err = h.geminiCompatService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody)
+			result, err = h.gatewayService.ForwardWithCacheReadUsage(attemptCtx, c, account, reqModel, service.IsForceCacheBilling(attemptCtx), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+				return h.geminiCompatService.ForwardAsChatCompletions(projectedCtx, c, account, forwardBody)
+			})
 		} else if shouldUseAntigravityCompat(account) {
 			if h.antigravityGatewayService == nil {
 				h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "upstream_error", "Antigravity compatibility service is not configured")
@@ -492,7 +494,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				return
 			}
 			setActualUpstreamEndpoint(c, EndpointAntigravityGenerateContent)
-			result, err = h.antigravityGatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq)
+			result, err = h.gatewayService.ForwardWithCacheReadUsage(attemptCtx, c, account, reqModel, service.IsForceCacheBilling(attemptCtx), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+				return h.antigravityGatewayService.ForwardAsChatCompletions(projectedCtx, c, account, forwardBody, parsedReq)
+			})
 		} else if compositeOrPoolDispatchActive(isPoolRequest, schedAPIKey) && compositePoolAccountDelegatesChatCompletionsToOpenAI(account) {
 			// OpenAI 兼容族账号在池激活时委派 OpenAI 网关 CC 链：入站同族优先
 			//（零转换，adaptive 账号由该链直转供应商原生 CC 端点），响应写回与
@@ -667,9 +671,6 @@ func (h *GatewayHandler) chatCompletionsErrorResponse(c *gin.Context, status int
 
 // handleCCFailoverExhausted writes a failover-exhausted error in CC format.
 func (h *GatewayHandler) handleCCFailoverExhausted(c *gin.Context, lastErr *service.UpstreamFailoverError, streamStarted bool) {
-	if service.WriteUpstreamReasonFailure(c, lastErr, "chat", streamStarted) {
-		return
-	}
 	if streamStarted {
 		return
 	}

@@ -14,10 +14,6 @@ const OpenAIResponseTierBillingEnabledKey = "openai_response_tier_billing_enable
 // contract from the provider URL or account name. Other tiers keep their rules.
 const OpenAIOAuthRelayFastBillingKey = "openai_oauth_relay_fast_billing"
 
-// A relay opt-in cleared on an endpoint change must not silently fall back
-// to the legacy Fast rule when the address is edited a second time.
-const relayTierResetKey = "riyue_relay_service_tier_reset"
-
 // ServiceTierBillingResolution describes how the billable service tier of one
 // request was settled between the tier the client asked for and the tier the
 // upstream reports having used.
@@ -28,7 +24,6 @@ type ServiceTierBillingResolution struct {
 	Downgraded      bool   // Billing is cheaper than Requested
 	Upgraded        bool   // explicitly enabled response billing raised the tier
 	ResponseBilling bool   // selected API key opts into actual response-tier billing
-	RequestBilling  bool   // Fast request kept despite a compatible gateway's default echo
 	OAuthRelayFast  bool   // trusted OAuth relay's default marker retained outbound Fast
 }
 
@@ -78,9 +73,12 @@ func serviceTierCostRank(tier string) (rank int, known bool) {
 }
 
 // ResolveOpenAIServiceTierBilling applies the response-tier contract for the
-// selected credential. In this deployment API-key Fast billing follows the
-// effective outbound request when a gateway reports default. Explicit actual
-// response-tier billing still takes precedence; raw observations are retained.
+// selected credential. Public OpenAI API responses declare the actual tier and
+// may lower billing. The private ChatGPT Codex endpoint does not: it commonly
+// reports default for effective Fast/Ultrafast turns, so OAuth-like credentials
+// — and OpenAI API-key credentials explicitly configured for Codex relays via
+// accounts.extra.openai_ignore_default_service_tier_downgrade — retain the
+// final outbound tier while still exposing the observed value.
 func ResolveOpenAIServiceTierBilling(account *Account, requested, observed string) ServiceTierBillingResolution {
 	// A fixed-tier compatible provider can serve a more expensive tier than
 	// the client requested. This contract must be enabled explicitly for that
@@ -101,11 +99,6 @@ func ResolveOpenAIServiceTierBilling(account *Account, requested, observed strin
 		}
 		return resolution
 	}
-	if account != nil && account.IsOpenAIApiKey() && codexOAuthResponseTierIsNonAuthoritative(observed) &&
-		(account.Extra[relayTierResetKey] == true || account.Extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true) &&
-		!account.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled() {
-		return ResolveBillingServiceTier(requested, observed)
-	}
 	if account != nil && account.IsOpenAIApiKey() && account.Extra[OpenAIOAuthRelayFastBillingKey] == true &&
 		codexOAuthResponseTierIsNonAuthoritative(observed) {
 		tier := normalizeBillingServiceTier(requested)
@@ -114,16 +107,6 @@ func ResolveOpenAIServiceTierBilling(account *Account, requested, observed strin
 				Requested: tier, Observed: normalizeBillingServiceTier(observed),
 				Billing: tier, OAuthRelayFast: true,
 			}
-		}
-	}
-	if account != nil && account.IsOpenAIApiKey() &&
-		(normalizeBillingServiceTier(requested) == "priority" || normalizeBillingServiceTier(requested) == "fast") &&
-		normalizeBillingServiceTier(observed) == "default" {
-		return ServiceTierBillingResolution{
-			Requested:      normalizeBillingServiceTier(requested),
-			Observed:       normalizeBillingServiceTier(observed),
-			Billing:        normalizeBillingServiceTier(requested),
-			RequestBilling: true,
 		}
 	}
 	if account != nil && account.IgnoresOpenAIDefaultServiceTierDowngrade() && codexOAuthResponseTierIsNonAuthoritative(observed) {
@@ -176,7 +159,7 @@ func ApplyForwardServiceTierBillingResolution(result *ForwardResult) ServiceTier
 // logServiceTierBillingDowngrade retains the existing downgrade audit and logs
 // all explicitly enabled response-tier decisions, including missing markers.
 func logServiceTierBillingDowngrade(component string, account *Account, requestID string, resolution ServiceTierBillingResolution) {
-	if !resolution.Downgraded && !resolution.ResponseBilling && !resolution.RequestBilling && !resolution.OAuthRelayFast {
+	if !resolution.Downgraded && !resolution.ResponseBilling && !resolution.OAuthRelayFast {
 		return
 	}
 	attrs := []any{
@@ -188,11 +171,6 @@ func logServiceTierBillingDowngrade(component string, account *Account, requestI
 	}
 	if account != nil {
 		attrs = append(attrs, "platform", account.Platform, "account_id", account.ID)
-	}
-	if resolution.RequestBilling {
-		attrs = append(attrs, "tier_source", "outbound_request", "response_tier_non_authoritative", true)
-		slog.Info("billing.service_tier_resolved", attrs...)
-		return
 	}
 	if resolution.OAuthRelayFast {
 		attrs = append(attrs, "tier_source", "trusted_oauth_relay_request")

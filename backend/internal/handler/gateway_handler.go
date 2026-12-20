@@ -555,19 +555,23 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 			writerSizeBeforeForward := c.Writer.Size()
 			if account.Platform == service.PlatformAntigravity {
-				result, err = h.antigravityGatewayService.ForwardGemini(
-					requestCtx,
-					c,
-					account,
-					reqModel,
-					"generateContent",
-					reqStream,
-					body,
-					hasBoundSession,
-					service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
-				)
+				result, err = h.gatewayService.ForwardWithCacheReadUsage(requestCtx, c, account, reqModel, fs.ForceCacheBillingFor(account.ID), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+					return h.antigravityGatewayService.ForwardGemini(
+						projectedCtx,
+						c,
+						account,
+						reqModel,
+						"generateContent",
+						reqStream,
+						body,
+						hasBoundSession,
+						service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
+					)
+				})
 			} else {
-				result, err = h.geminiCompatService.Forward(requestCtx, c, account, body)
+				result, err = h.gatewayService.ForwardWithCacheReadUsage(requestCtx, c, account, reqModel, fs.ForceCacheBillingFor(account.ID), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+					return h.geminiCompatService.Forward(projectedCtx, c, account, body)
+				})
 			}
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
@@ -1227,14 +1231,18 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				c.Writer = probeResponse
 			}
 			if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
-				result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, hasBoundSession)
+				result, err = h.gatewayService.ForwardWithCacheReadUsage(requestCtx, c, account, reqModel, fs.ForceCacheBillingFor(account.ID), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+					return h.antigravityGatewayService.Forward(projectedCtx, c, account, attemptBody, hasBoundSession)
+				})
 			} else if canCrossFamilyDispatch && account.Platform == service.PlatformGemini {
 				// Gemini 账号经 Gemini 兼容链转换（与非池 gemini 分支同一实现）；generic
 				// Forward 只能发往 Anthropic 协议上游，会把 Google 凭据发错主机。
 				if h.geminiCompatService == nil {
 					err = errors.New("gemini compatibility service is not configured")
 				} else {
-					result, err = h.geminiCompatService.Forward(requestCtx, c, account, attemptBody)
+					result, err = h.gatewayService.ForwardWithCacheReadUsage(requestCtx, c, account, reqModel, fs.ForceCacheBillingFor(account.ID), func(projectedCtx context.Context) (*service.ForwardResult, error) {
+						return h.geminiCompatService.Forward(projectedCtx, c, account, attemptBody)
+					})
 				}
 			} else if canCrossFamilyDispatch && compositePoolAccountDelegatesToOpenAI(account) {
 				// 纯 OpenAI 族账号（无 Anthropic 协议能力）在池激活或跨组切入 composite 时委派 OpenAI 网关的
@@ -1293,18 +1301,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 				if result.UsageUnavailable || result.UsageIncomplete || (result.UpstreamHTTPStatus != 0 && (result.UpstreamHTTPStatus < 200 || result.UpstreamHTTPStatus >= 300)) {
 					service.InflightReservationFromContext(c.Request.Context()).HoldUntilExpiry()
-					status := result.UpstreamHTTPStatus
-					if status >= 400 && status < 500 && !result.UsageIncomplete {
-						service.CountGatewayEvent("usage_rejected")
-						reqLog.Info("gateway.upstream_usage_rejected", zap.Int64("account_id", account.ID), zap.Int("upstream_status", status))
-						return
-					}
-					if status >= 200 && status < 300 {
-						service.CountGatewayEvent("usage_accepted_missing")
-					} else {
-						service.CountGatewayEvent("usage_unknown")
-					}
-					reqLog.Error("gateway.upstream_usage_unsettled", zap.Int64("account_id", account.ID), zap.String("upstream_request_id", result.RequestID), zap.Int("upstream_status", result.UpstreamHTTPStatus), zap.Bool("usage_unavailable", result.UsageUnavailable), zap.Bool("usage_incomplete", result.UsageIncomplete), zap.Bool("upstream_accepted", result.UpstreamHTTPStatus >= 200 && result.UpstreamHTTPStatus < 300), zap.String("settlement_action", "verify_provider_receipt_no_automatic_charge"))
+					reqLog.Error("gateway.upstream_usage_unsettled", zap.Int64("account_id", account.ID), zap.String("upstream_request_id", result.RequestID), zap.Int("upstream_status", result.UpstreamHTTPStatus), zap.Any("observed_usage", result.PassthroughUsage), zap.Bool("usage_incomplete", result.UsageIncomplete))
 					return
 				}
 
@@ -2334,9 +2331,6 @@ func (h *GatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotT
 }
 
 func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, platform string, streamStarted bool) {
-	if service.WriteUpstreamReasonFailure(c, failoverErr, "messages", streamStarted) {
-		return
-	}
 	statusCode := failoverErr.StatusCode
 	responseBody := failoverErr.ResponseBody
 	if failoverErr.Reason == service.AnthropicPrechargeRejectedReason || failoverErr.Reason == service.AnthropicSensitiveForbiddenReason {
@@ -2426,7 +2420,6 @@ func (h *GatewayHandler) handleStreamingAwareError(c *gin.Context, status int, e
 }
 
 func (h *GatewayHandler) handleStreamingAwareErrorWithCode(c *gin.Context, status int, errType, code, message string, streamStarted bool) {
-	observePendingQueue(c, code)
 	if streamStarted {
 		// 响应状态码已固化为 200（ping/部分数据已 flush），错误只能就地以 SSE 帧回传。
 		// 标记本次流内错误，供 ops_error_logger 补记——否则该中间件按 status>=400 采集，

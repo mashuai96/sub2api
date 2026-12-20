@@ -175,9 +175,6 @@ func isOpenAIAccount(account *Account) bool {
 // handleOpenAIAccountUpstreamError expects canonicalModel to be the model used
 // for scheduling after applying account mapping exactly once.
 func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte, canonicalModel ...string) (shouldDisable bool) {
-	if failure := openAIClassifiedFailure(account, statusCode, headers, responseBody); failure != nil {
-		return false
-	}
 	if s != nil {
 		var disabledOn429 bool
 		ctx, disabledOn429 = s.rateLimitService.maybeDisableOpenAISchedulingOn429(ctx, account, statusCode, headers)
@@ -341,8 +338,7 @@ func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Cont
 		if len(canonicalModel) > 0 {
 			model = canonicalModel[0]
 		}
-		hint, _ := parseUpstreamRetryAfterDelay(headers, nil)
-		decision := s.getOpenAIAccountModelTransientState().recordFailure(account.ID, model, time.Now(), hint)
+		decision := s.recordOpenAIAccountModelTransientFailure(account, model, time.Now())
 		if decision.FailureStreak > 0 {
 			slog.Warn("openai_model_transient_state",
 				"account_id", account.ID,

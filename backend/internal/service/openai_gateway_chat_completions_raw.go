@@ -225,10 +225,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	if err != nil {
 		return nil, err
 	}
-	upstreamBody, err = normalizeChatCompletionLimit(account, upstreamModel, upstreamBody)
-	if err != nil {
-		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
-	}
 	upstreamBody, err = normalizeStrictChatDeveloperRoles(account, targetURL, upstreamBody)
 	if err != nil {
 		return nil, rejectGatewayRequest(c, writeChatCompletionsError, err.Error(), err)
@@ -258,7 +254,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	// 7. Handle error response with failover
 	if resp.StatusCode >= 400 {
@@ -601,9 +596,6 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		errors.Is(scanErr, context.DeadlineExceeded)
 
 	if semanticFailure && clientOutputStarted {
-		if failure := upstreamReasonFailure(0, resp.Header, []byte(strings.Join(pendingErrorData, "\n"))); failure != nil {
-			return resultWithUsage(), upstreamReasonTerminalError(failure)
-		}
 		MarkResponseCommitted(c)
 		return resultWithUsage(), errors.New("upstream response failed")
 	}

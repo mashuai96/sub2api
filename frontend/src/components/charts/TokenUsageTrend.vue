@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard-panel flex flex-col">
+  <div class="card p-4">
     <h3 class="mb-4 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
       <NewFeatureBadge
@@ -11,7 +11,7 @@
     <div v-if="loading" class="flex h-48 items-center justify-center">
       <LoadingSpinner />
     </div>
-    <div v-else-if="trendData.length > 0 && chartData" class="relative h-48 min-h-48 flex-1">
+    <div v-else-if="trendData.length > 0 && chartData" class="h-48">
       <Line :data="chartData" :options="lineOptions" />
     </div>
     <div

@@ -86,18 +86,6 @@ const (
 	FieldVideoPrice720p = "video_price_720p"
 	// FieldVideoPrice1080p holds the string denoting the video_price_1080p field in the database.
 	FieldVideoPrice1080p = "video_price_1080p"
-	// FieldVideoPricingMode holds the string denoting the video_pricing_mode field in the database.
-	FieldVideoPricingMode = "video_pricing_mode"
-	// FieldVideoPriceRules holds the string denoting the video_price_rules field in the database.
-	FieldVideoPriceRules = "video_price_rules"
-	// FieldVideoPerRequestPrice480p holds the string denoting the video_per_request_price_480p field in the database.
-	FieldVideoPerRequestPrice480p = "video_per_request_price_480p"
-	// FieldVideoPerRequestPrice720p holds the string denoting the video_per_request_price_720p field in the database.
-	FieldVideoPerRequestPrice720p = "video_per_request_price_720p"
-	// FieldVideoPerRequestPrice1080p holds the string denoting the video_per_request_price_1080p field in the database.
-	FieldVideoPerRequestPrice1080p = "video_per_request_price_1080p"
-	// FieldVideoMaxInflightPerUser holds the string denoting the video_max_inflight_per_user field in the database.
-	FieldVideoMaxInflightPerUser = "video_max_inflight_per_user"
 	// FieldVideoModelPrices holds the string denoting the video_model_prices field in the database.
 	FieldVideoModelPrices = "video_model_prices"
 	// FieldWebSearchPricePerCall holds the string denoting the web_search_price_per_call field in the database.
@@ -288,12 +276,6 @@ var Columns = []string{
 	FieldVideoPrice480p,
 	FieldVideoPrice720p,
 	FieldVideoPrice1080p,
-	FieldVideoPricingMode,
-	FieldVideoPriceRules,
-	FieldVideoPerRequestPrice480p,
-	FieldVideoPerRequestPrice720p,
-	FieldVideoPerRequestPrice1080p,
-	FieldVideoMaxInflightPerUser,
 	FieldVideoModelPrices,
 	FieldWebSearchPricePerCall,
 	FieldSearchPricePer1k,
@@ -423,14 +405,6 @@ var (
 	DefaultVideoRateIndependent bool
 	// DefaultVideoRateMultiplier holds the default value on creation for the "video_rate_multiplier" field.
 	DefaultVideoRateMultiplier float64
-	// DefaultVideoPricingMode holds the default value on creation for the "video_pricing_mode" field.
-	DefaultVideoPricingMode string
-	// DefaultVideoPriceRules holds the default value on creation for the "video_price_rules" field.
-	DefaultVideoPriceRules []map[string]interface{}
-	// DefaultVideoMaxInflightPerUser holds the default value on creation for the "video_max_inflight_per_user" field.
-	DefaultVideoMaxInflightPerUser int
-	// VideoMaxInflightPerUserValidator is a validator for the "video_max_inflight_per_user" field. It is called by the builders before save.
-	VideoMaxInflightPerUserValidator func(int) error
 	// SearchPricePer1kValidator is a validator for the "search_price_per_1k" field. It is called by the builders before save.
 	SearchPricePer1kValidator func(float64) error
 	// AudioRealtimePricePerMinValidator is a validator for the "audio_realtime_price_per_min" field. It is called by the builders before save.
@@ -683,31 +657,6 @@ func ByVideoPrice720p(opts ...sql.OrderTermOption) OrderOption {
 // ByVideoPrice1080p orders the results by the video_price_1080p field.
 func ByVideoPrice1080p(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldVideoPrice1080p, opts...).ToFunc()
-}
-
-// ByVideoPricingMode orders the results by the video_pricing_mode field.
-func ByVideoPricingMode(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPricingMode, opts...).ToFunc()
-}
-
-// ByVideoPerRequestPrice480p orders the results by the video_per_request_price_480p field.
-func ByVideoPerRequestPrice480p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPerRequestPrice480p, opts...).ToFunc()
-}
-
-// ByVideoPerRequestPrice720p orders the results by the video_per_request_price_720p field.
-func ByVideoPerRequestPrice720p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPerRequestPrice720p, opts...).ToFunc()
-}
-
-// ByVideoPerRequestPrice1080p orders the results by the video_per_request_price_1080p field.
-func ByVideoPerRequestPrice1080p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPerRequestPrice1080p, opts...).ToFunc()
-}
-
-// ByVideoMaxInflightPerUser orders the results by the video_max_inflight_per_user field.
-func ByVideoMaxInflightPerUser(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoMaxInflightPerUser, opts...).ToFunc()
 }
 
 // ByWebSearchPricePerCall orders the results by the web_search_price_per_call field.

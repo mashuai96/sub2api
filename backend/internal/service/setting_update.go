@@ -108,9 +108,6 @@ func (s *SettingService) refreshCachedSettingsAfterWrite(ctx context.Context, se
 }
 
 func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, settings *SystemSettings) (map[string]string, error) {
-	if settings.UsageViewDefault != "" && settings.UsageViewDefault != UsageViewLegacy && settings.UsageViewDefault != UsageViewLatest {
-		return nil, infraerrors.BadRequest("INVALID_USAGE_VIEW_DEFAULT", "usage_view_default must be legacy_2_19_4 or latest")
-	}
 	captureConfig := settings.requestCaptureConfig()
 	if err := captureConfig.Validate(); err != nil {
 		return nil, infraerrors.BadRequest("INVALID_REQUEST_CAPTURE_SETTINGS", err.Error())
@@ -763,10 +760,6 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyUsageShowCacheRate] = strconv.FormatBool(settings.UsageShowCacheRate)
 	updates[SettingKeyUsageShowCacheRateToUsers] = strconv.FormatBool(settings.UsageShowCacheRateToUsers)
 	updates[SettingKeyUsageShowUpstreamResponseModelToUsers] = strconv.FormatBool(settings.UsageShowUpstreamResponseModelToUsers)
-	// An unset service field preserves the default for older internal callers.
-	if settings.UsageViewDefault != "" {
-		updates[SettingKeyUsageViewDefault] = settings.UsageViewDefault
-	}
 	hiddenMenuItems, err := json.Marshal(normalizeSmartOpsHiddenMenuItems(settings.SmartOpsHiddenMenuItems))
 	if err != nil {
 		return nil, fmt.Errorf("marshal smart ops hidden menu items: %w", err)

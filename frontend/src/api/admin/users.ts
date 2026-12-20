@@ -4,7 +4,6 @@
  */
 
 import { apiClient } from '../client'
-import type { UsageViewPreference } from '../usageView'
 import { listPlatformIds } from '@/constants/platformCatalog'
 import type { AccountPlatform, AdminUser, UserDisplaySnapshot, UpdateUserRequest, PaginatedResponse, ApiKey } from '@/types'
 
@@ -121,11 +120,6 @@ export async function list(
 export async function getById(id: number, includeDeleted = false): Promise<AdminUser> {
   const url = includeDeleted ? `/admin/users/${id}?include_deleted=true` : `/admin/users/${id}`
   const { data } = await apiClient.get<AdminUser>(url)
-  return data
-}
-
-export async function getUsageView(id: number): Promise<UsageViewPreference> {
-  const { data } = await apiClient.get<UsageViewPreference>(`/admin/users/${id}/usage-view`)
   return data
 }
 
@@ -433,7 +427,6 @@ export const usersAPI = {
   getLiveUsage,
   list,
   getById,
-  getUsageView,
   create,
   update,
   delete: deleteUser,

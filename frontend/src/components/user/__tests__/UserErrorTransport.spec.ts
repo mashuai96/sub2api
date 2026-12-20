@@ -5,7 +5,6 @@ import { createPinia } from 'pinia'
 import en from '@/i18n/locales/en/dashboard'
 import zh from '@/i18n/locales/zh/dashboard'
 import UserErrorDetailModal from '../UserErrorDetailModal.vue'
-vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
 
 vi.mock('@/api/usage', () => ({ getMyErrorDetail: async () => ({
   id: 833, created_at: '2026-11-13T10:00:00Z', model: 'example-model', inbound_endpoint: '/v1/responses',

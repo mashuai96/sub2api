@@ -84,17 +84,10 @@ func sameAccountRetryDelayFor(failoverErr *service.UpstreamFailoverError, retryC
 }
 
 func sameAccountRetryAllowed(failoverErr *service.UpstreamFailoverError, retryCount, retryLimit int) bool {
-	if failoverErr == nil || failoverErr.RecoveryReplayDenied || !failoverErr.RetryableOnSameAccount {
+	if failoverErr == nil || !failoverErr.RetryableOnSameAccount {
 		return false
 	}
 	if !sameAccountRetryDeadlineAllows(failoverErr) {
-		return false
-	}
-	if failoverErr.Recovery != nil && retryLimit <= 0 {
-		return false
-	}
-	if failoverErr.Reason == "acx_request_memory_capacity" &&
-		!time.Now().Add(sameAccountRetryDelayFor(failoverErr, retryCount+1)).Before(failoverErr.SameAccountRetryDeadline) {
 		return false
 	}
 	// Error-specific caps (Grok capacity/stream-idle) remain hard limits even
@@ -295,7 +288,7 @@ func (s *FailoverState) HandleFailoverError(
 		return FailoverCanceled
 	}
 	s.LastFailoverErr = failoverErr
-	if failoverErr == nil || (!failoverErr.ShouldRetryNextAccount() && !sameAccountRetryAllowed(failoverErr, s.SameAccountRetryCount[accountID], retryLimit)) {
+	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
 		return FailoverExhausted
 	}
 

@@ -1,14 +1,14 @@
 package handler
 
 import (
-	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"go.uber.org/zap"
 )
 
 const automationBootstrapPrompt = "Review the project and report any important changes."
@@ -83,6 +83,22 @@ func TestNormalizeCodexAutomationBootstrapRejectsUnsafeShapes(t *testing.T) {
 		{
 			name: "valid call id",
 			body: codexAutomationBootstrapBody(t, validOutput, `,"call_id":"call-1"`),
+		},
+		{
+			name: "ambiguous call context",
+			body: []byte(`{"model":"gpt-5","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `},{"type":"function_call"}]}`),
+		},
+		{
+			name: "ambiguous built-in call context",
+			body: []byte(`{"model":"gpt-5","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `},{"type":"computer_call"}]}`),
+		},
+		{
+			name: "ambiguous tool search call without call id or id",
+			body: []byte(`{"model":"gpt-5","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `},{"type":"tool_search_call"}]}`),
+		},
+		{
+			name: "non-string previous response id",
+			body: []byte(`{"model":"gpt-5","previous_response_id":null,"input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, validOutput) + `}]}`),
 		},
 		{
 			name: "mismatched memory id",
@@ -181,18 +197,20 @@ Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;
 
 	for _, field := range []string{"automation_id", "current_time_iso", "instructions"} {
 		duplicate := strings.Replace(output, "</heartbeat>", "<"+field+">duplicate</"+field+"></heartbeat>", 1)
-		_, changed := normalizeCodexAutomationBootstrap(codexAutomationBootstrapBody(t, duplicate, ""))
-		require.False(t, changed, field)
+		require.False(t, validCodexAutomationHeartbeat(duplicate), field)
 	}
 	for _, invalid := range []string{
 		strings.Replace(output, "2026-09-09T00:33:34.775Z", "yesterday", 1),
+		strings.Replace(output, "2026-09-09T00:33:34.775Z", " 2026-09-09T00:33:34.775Z ", 1),
+		strings.Replace(output, "2026-09-09T00:33:34.775Z", "<v>2026-09-09T00:33:34.775Z</v>", 1),
 		strings.Replace(output, "<current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso>", "", 1),
 		strings.Replace(output, "Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;.", " ", 1),
 		strings.Replace(output, "<instructions>", `<instructions source="other">`, 1),
 		strings.Replace(output, "</instructions>", "", 1),
+		output + "<heartbeat><automation_id>dup</automation_id></heartbeat>",
+		`<heartbeat><automation_id>wiki</automation_id><current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso><instructions>a</heartbeat>OUTSIDE<heartbeat><fake>b</fake></instructions></heartbeat>`,
 	} {
-		_, changed := normalizeCodexAutomationBootstrap(codexAutomationBootstrapBody(t, invalid, ""))
-		require.False(t, changed)
+		require.False(t, validCodexAutomationHeartbeat(invalid), invalid)
 	}
 	for _, guarded := range [][]byte{
 		codexAutomationBootstrapBody(t, output, `,"call_id":"call-1"`),
@@ -217,13 +235,13 @@ func TestNormalizeCodexAutomationBootstrapHeartbeatLiteralClosingTagAndHistoryVa
 	require.True(t, changed)
 	require.Equal(t, promptWithClosingTag, gjson.GetBytes(got, "input.0.content.0.text").String())
 
-	// Bootstrap 与具有真实 item ID 的已完成托管工具历史可以共存；
-	// 不再借兼容历史之名接受缺失身份的 web_search_call。
+	// Bootstrap（Automation: ...）格式与历史上下文、托管工具（含无 id 的 web_search_call / x_search_call /
+	// 带 id 的 tool_search_call）共存时也能正常归一化。
 	bootstrapText := codexAutomationBootstrap("wiki", "never", automationBootstrapPrompt)
 	withHistory := []byte(`{"model":"gpt-6.1-sol","previous_response_id":"resp_1","input":[` +
 		`{"type":"function_call","call_id":"call_1","name":"exec","arguments":"{}"},` +
 		`{"type":"function_call_output","call_id":"call_1","output":"ok"},` +
-		`{"type":"web_search_call","id":"ws_1","status":"completed"},` +
+		`{"type":"web_search_call","status":"completed"},` +
 		`{"type":"x_search_call","id":"xs_1","status":"completed"},` +
 		`{"type":"tool_search_call","id":"ts_1","arguments":{"query":"repo"}},` +
 		`{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + mustJSON(t, bootstrapText) + `}` +
@@ -332,6 +350,9 @@ func TestNormalizeCodexAutomationBootstrapHeartbeatWithUnescapedInstructionsAndH
 	require.False(t, c.Writer.Written())
 }
 
+// The byte precheck must stay a necessary condition: an escaped type or tool
+// name is still a candidate, and a body without either is returned untouched
+// without the token scan and decode.
 func TestNormalizeCodexBootstrapPrecheck(t *testing.T) {
 	output := codexAutomationBootstrap("wiki-maintenance", "never", automationBootstrapPrompt)
 	escaped := []byte(strings.Replace(string(codexAutomationBootstrapBody(t, output, "")), `"automation_update"`, `"\u0061utomation_update"`, 1))

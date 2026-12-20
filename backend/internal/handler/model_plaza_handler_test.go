@@ -379,8 +379,7 @@ func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		require.Equal(t, origin, w.Header().Get("Access-Control-Allow-Origin"))
 		// 共享缓存需同时按来源与语言区分，否则 A 来源的响应可能被复用给 B。
-		require.Equal(t, []string{"Origin", "Accept-Language", "Authorization"}, w.Header().Values("Vary"))
-		require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+		require.Equal(t, []string{"Origin", "Accept-Language"}, w.Header().Values("Vary"))
 		require.Contains(t, w.Body.String(), `"usd_to_cny_rate":7.2`)
 		require.Contains(t, w.Body.String(), `"wallet_currency":"USD"`)
 	}

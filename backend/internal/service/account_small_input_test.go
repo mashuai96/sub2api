@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
-	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"github.com/stretchr/testify/require"
 )
 
@@ -172,18 +171,6 @@ func TestSmallInputSettingsChangeNeverInterruptsSentTurn(t *testing.T) {
 	require.ErrorIs(t, accountSmallInputRejection(ctx, &b), ErrAccountSmallInput, "a different account still applies its own policy")
 	RefreshAccountSmallInputTurn(ctx, "gpt-4.1", []byte(`{"input":"hello"}`))
 	require.ErrorIs(t, accountSmallInputRejection(ctx, a), ErrAccountSmallInput, "the next WS turn applies the new setting")
-}
-
-func TestSmallInputKeyPinDoesNotEscape(t *testing.T) {
-	svc, ctx, _, accounts := keyPinScheduler(t)
-	accounts[0].Extra = smallInputTestAccount().Extra
-	ctx = WithAccountSmallInputRequest(ctx, "gpt-4.1", []byte(`{"input":"hello"}`))
-	group := int64(1)
-	selection, _, err := svc.SelectAccountWithScheduler(ctx, &group, "", "", "gpt-4.1", nil, OpenAIUpstreamTransportAny, false)
-	require.Nil(t, selection)
-	var denial *extractionrisk.Denial
-	require.ErrorAs(t, err, &denial)
-	require.Equal(t, 503, denial.Status)
 }
 
 func TestSmallInputLatestAdmissionAndBoundedRetry(t *testing.T) {

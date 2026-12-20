@@ -159,7 +159,6 @@ const props = defineProps<{
   baseUrl: string
   platform?: CodexQuickConfigPlatform | null
   siteName?: string
-  model?: string
 }>()
 
 const emit = defineEmits<{ (event: 'close'): void }>()
@@ -192,7 +191,6 @@ const input = computed(() => ({
   baseUrl: props.baseUrl.trim() || window.location.origin,
   platform: props.platform,
   siteName: props.siteName,
-  model: props.model,
   modelCatalogUrl: isOpenAI.value && catalogMode.value === 'remote' ? modelCatalogUrl.value : undefined,
   modelCatalogContent: includeModelCatalog.value && catalogState.value === 'ready' ? catalogContent.value : undefined
 }))

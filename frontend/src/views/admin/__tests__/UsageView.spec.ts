@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, reactive, ref } from 'vue'
+import { defineComponent, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
@@ -11,14 +11,6 @@ import UsageCleanupDialog from '@/components/admin/usage/UsageCleanupDialog.vue'
 import { usagePerMinute } from '@/utils/usageRate'
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 41 } }) }))
-const usageViewState = reactive({ mode: 'legacy_2_19_4', ready: true, loading: false, load: vi.fn() })
-vi.mock('@/stores/usageView', () => ({ useUsageViewStore: () => usageViewState }))
-beforeEach(() => {
-  usageViewState.mode = 'legacy_2_19_4'
-  usageViewState.ready = true
-  usageViewState.loading = false
-  usageViewState.load.mockReset()
-})
 
 const { list, exportList, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, routeQuery, aoaToSheet, sheetAddAoa, saveAs, xlsxWrite, listCleanupTasks, createCleanupTask, showWarning } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
@@ -215,7 +207,6 @@ const GroupDistributionChartStub = {
 const mountRouteFilteredUsageView = (realDatePicker = false, realCleanupDialog = false) => mount(UsageView, {
   global: { stubs: {
     AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
-    UsageViewSettings: true,
     UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: !realCleanupDialog,
     BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
     ConfirmDialog: { props: ['show'], emits: ['confirm'], template: '<button v-if="show" data-test="cleanup-confirm" @click="$emit(\'confirm\')">confirm</button>' },
@@ -252,88 +243,6 @@ describe('admin UsageView route filters', () => {
     vi.useRealTimers()
   })
 
-  it('keeps latency and performance separate in both modes without self-service mode controls', async () => {
-    const wrapper = mountRouteFilteredUsageView()
-    await flushPromises()
-    const table = wrapper.getComponent({ name: 'UsageTable' })
-    for (const mode of ['legacy_2_19_4', 'latest', 'legacy_2_19_4']) {
-      usageViewState.mode = mode
-      await flushPromises()
-      expect(table.props('viewMode')).toBe(mode)
-      const columns = table.props('columns').map((column: { key: string }) => column.key)
-      expect(columns).toContain('latency')
-      expect(columns.slice(columns.indexOf('latency'), columns.indexOf('latency') + 3)).toEqual([
-        'latency', 'performance', 'created_at',
-      ])
-      expect(wrapper.findComponent({ name: 'UsageViewSettings' }).exists()).toBe(false)
-    }
-    wrapper.unmount()
-  })
-
-  it('reloads the administrator-assigned mode when returning to the page', async () => {
-    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'latest' })
-    const firstVisit = mountRouteFilteredUsageView()
-    await flushPromises()
-    expect(usageViewState.load).toHaveBeenCalledTimes(1)
-    expect(firstVisit.getComponent({ name: 'UsageTable' }).props('viewMode')).toBe('latest')
-    firstVisit.unmount()
-
-    usageViewState.load.mockImplementationOnce(async () => { usageViewState.mode = 'legacy_2_19_4' })
-    const revisit = mountRouteFilteredUsageView()
-    await flushPromises()
-    expect(usageViewState.load).toHaveBeenCalledTimes(2)
-    expect(revisit.getComponent({ name: 'UsageTable' }).props('viewMode')).toBe('legacy_2_19_4')
-    revisit.unmount()
-  })
-
-  it.each([false, true])('uses an in-flight mode load without duplicating it when ready is %s', async (ready) => {
-    usageViewState.ready = ready
-    usageViewState.loading = true
-    const wrapper = mountRouteFilteredUsageView()
-    await flushPromises()
-    expect(usageViewState.load).not.toHaveBeenCalled()
-    expect(wrapper.getComponent({ name: 'UsageTable' }).props('loading')).toBe(!ready)
-    usageViewState.mode = 'latest'
-    usageViewState.ready = true
-    usageViewState.loading = false
-    await flushPromises()
-    expect(wrapper.getComponent({ name: 'UsageTable' }).props('viewMode')).toBe('latest')
-    expect(wrapper.getComponent({ name: 'UsageTable' }).props('loading')).toBe(false)
-    expect(usageViewState.load).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('mounts the latency panel only after selecting its tab and passes supported filters', async () => {
-    const wrapper = mountRouteFilteredUsageView()
-    await flushPromises()
-    expect(wrapper.find('[data-test="latency-tab"]').exists()).toBe(false)
-
-    const vm = wrapper.vm as any
-    vm.filters.model = 'gpt-5.6-sol'
-    vm.filters.user_id = 42
-    vm.filters.api_key_id = 8
-    vm.filters.account_id = 7
-    vm.filters.group_id = 3
-    await wrapper.vm.$nextTick()
-
-    const latencyTab = wrapper.findAll('[data-testid="usage-detail-tab"]').find(tab => tab.text() === 'latencyObservability.title')!
-    await latencyTab.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-test="latency-tab"]').exists()).toBe(true)
-    expect(wrapper.findComponent(LatencyObservabilityPanelStub).props()).toMatchObject({
-      startDate: expect.any(String),
-      endDate: expect.any(String),
-      model: 'gpt-5.6-sol',
-      userId: 42,
-      apiKeyId: 8,
-      accountId: 7,
-      groupId: 3,
-      flat: true,
-      hideTitle: true,
-    })
-    wrapper.unmount()
-  })
 
   it('gives the RPM/TPM card the range its stats were loaded for, not a newer pending range', async () => {
     const wrapper = mountRouteFilteredUsageView()
@@ -741,8 +650,7 @@ describe('admin UsageView request ID column visibility', () => {
     const usageTable = wrapper.findComponent(UsageTableStub)
     const usageColumnKeys = usageTable.props('columns').map((column: { key: string }) => column.key)
     const latencyColumnIndex = usageColumnKeys.indexOf('latency')
-    expect(usageColumnKeys[latencyColumnIndex + 1]).toBe('performance')
-    expect(usageColumnKeys[latencyColumnIndex + 2]).toBe('created_at')
+    expect(usageColumnKeys[latencyColumnIndex + 1]).toBe('created_at')
     expect(usageColumnKeys).not.toEqual(expect.arrayContaining([
       'content_reasoning_first_ms', 'content_visible_text_first_ms', 'content_response_byte_first_ms',
     ]))
@@ -1057,13 +965,10 @@ describe('admin UsageView ranking tab', () => {
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
 
     const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
-    expect(tabs).toHaveLength(5)
+    expect(tabs).toHaveLength(3)
     expect(wrapper.find('[data-test="connection-tab"]').exists()).toBe(false)
-    await tabs[2].trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-test="connection-tab"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
-    await tabs[3].trigger('click')
+    await tabs[2].trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(true)
 
@@ -1440,7 +1345,6 @@ describe('admin UsageView rolling 24 hour requests', () => {
     expect(list.mock.lastCall?.[0]).toMatchObject({ ...range, page: 2 })
     await (wrapper.vm as any).exportToExcel()
     expect(exportList.mock.lastCall?.[0]).toMatchObject(range)
-    expect((wrapper.vm as any).connectionFilters).toMatchObject({ start_time: range.start_date, end_time: range.end_date })
     ;(wrapper.vm as any).switchTab('errors')
     await flushPromises()
     expect(listErrorLogs.mock.lastCall?.[0]).toMatchObject({ start_time: range.start_date, end_time: range.end_date })

@@ -1,8 +1,4 @@
-import workspace from './workspace'
 import cacheBilling from './cacheBilling'
-import catalogueChanges from './catalogueChanges'
-import channelHelp from './channelHelp'
-import usageView from './usageView'
 import publicTransit from './publicTransit'
 import subsiteAdmin from './subsiteAdmin'
 import companySites from './companySites'
@@ -56,25 +52,18 @@ import batchImage from './batchImage'
 import overview from './admin/overview'
 import resources from './admin/resources'
 import channels from './admin/channels'
+const admin = { ...overview, ...resources, ...channels }
 import misc from './misc'
+
 import requestTiming from './requestTiming'
 import latencyObservability from './latencyObservability'
+
 import autoConfig from './autoConfig'
+
 import errorInsights from './errorInsights'
-import upstreamContract from './upstreamContract'
-const admin = { ...overview, ...resources, ...channels }
-
-
-
 
 export default {
-  upstreamContract,
-  workspace,
   cacheBilling,
-  ...catalogueChanges,
-  ...channelHelp,
-  ...usageView,
-
  subsiteAdmin,companySites,
  teams,
   loadBalancer,

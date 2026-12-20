@@ -43,19 +43,17 @@ func capacityShedHTTPOverloadResponse(retryAfterMs string) *http.Response {
 	}
 }
 
-func TestOpenAIGatewayHandlerResponses_HTTPOverloadBoundsSameAccountRetryDelay(t *testing.T) {
+func TestOpenAIGatewayHandlerResponses_LongOverloadRetryAfterSwitchesImmediately(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	// A pre-stream HTTP rejection retains the existing failover policy. A
-	// response.created followed by an SSE error does not prove non-execution.
-	upstream := newAstraProCapturedUpstream(capacityShedHTTPOverloadResponse("315000"), astra200())
+	upstream := newAstraProCapturedUpstream(capacityShedSSEOverloadResponse("315"), astra200())
 	handler := newOpenAIResponsesFailoverTestHandler(t, upstream)
 	c, rec := newAstraProFailoverContext(t, astraProRequestBody)
 
 	handler.Responses(c)
 
 	_, accountIDs, _ := upstream.snapshot()
-	require.Equal(t, []int64{1, 1}, accountIDs)
+	require.Equal(t, []int64{1, 2}, accountIDs)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "completed", gjson.GetBytes(rec.Body.Bytes(), "status").String())
 }
@@ -74,7 +72,7 @@ func TestOpenAIGatewayHandlerResponses_ShortOverloadRetryAfterRetriesSameAccount
 	require.Equal(t, http.StatusOK, rec.Code)
 }
 
-func TestOpenAIGatewayHandlerResponses_SSEOverloadDoesNotReplayUnknownExecution(t *testing.T) {
+func TestOpenAIGatewayHandlerResponses_AllAccountsLongOverloadFailsFast503(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := newAstraProCapturedUpstream(
@@ -87,7 +85,7 @@ func TestOpenAIGatewayHandlerResponses_SSEOverloadDoesNotReplayUnknownExecution(
 	handler.Responses(c)
 
 	_, accountIDs, _ := upstream.snapshot()
-	require.Equal(t, []int64{1}, accountIDs)
+	require.Equal(t, []int64{1, 2}, accountIDs)
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	require.Contains(t, gjson.GetBytes(rec.Body.Bytes(), "error.message").String(), "servers are currently overloaded")
 }

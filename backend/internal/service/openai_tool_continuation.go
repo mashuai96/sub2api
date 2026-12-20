@@ -267,9 +267,8 @@ func ValidateFunctionCallOutputContextBytes(body []byte) FunctionCallOutputValid
 		switch {
 		case isCodexToolCallOutputItemType(itemType) && !isStandaloneResponseInput(item):
 			result.HasFunctionCallOutput = true
-			identity := item.Get("call_id")
-			callID := strings.TrimSpace(identity.String())
-			if identity.Type != gjson.String || callID == "" {
+			callID := strings.TrimSpace(item.Get("call_id").String())
+			if callID == "" {
 				result.HasFunctionCallOutputMissingCallID = true
 				return true
 			}
@@ -278,7 +277,7 @@ func ValidateFunctionCallOutputContextBytes(body []byte) FunctionCallOutputValid
 			}
 			callIDs[callID] = struct{}{}
 		case isCodexToolCallContextItemType(itemType):
-			if identity := item.Get("call_id"); identity.Type == gjson.String && strings.TrimSpace(identity.String()) != "" {
+			if strings.TrimSpace(item.Get("call_id").String()) != "" {
 				result.HasToolCallContext = true
 			}
 		case itemType == "item_reference":
@@ -291,8 +290,7 @@ func ValidateFunctionCallOutputContextBytes(body []byte) FunctionCallOutputValid
 			}
 			referenceIDs[idValue] = struct{}{}
 		}
-		// A valid earlier pair does not validate a later malformed output.
-		return true
+		return !result.HasFunctionCallOutput || !result.HasToolCallContext
 	})
 	if !result.HasFunctionCallOutput || result.HasToolCallContext || len(callIDs) == 0 || len(referenceIDs) == 0 {
 		return result

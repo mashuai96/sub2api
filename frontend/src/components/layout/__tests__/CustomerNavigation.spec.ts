@@ -27,30 +27,20 @@ beforeEach(() => {
   fixture.admin = reactive({ customMenuItems: [], smartOpsHiddenMenuItems: [], fetch: vi.fn() })
 })
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = ''; vi.restoreAllMocks() })
-async function setup(hubs = false, workspace = false, video = false, appGrants = false) {
+async function setup(hubs = false, video = false, appGrants = false) {
   const paths = ['/dashboard', '/keys', '/usage', '/purchase', '/orders', '/redeem', '/subscriptions', '/profile', '/monitor', '/support-tickets', '/support-tickets/:id', '/security-records', ...(hubs ? ['/connect', '/billing'] : [])]
   if (video) paths.push('/video-tasks')
   if (appGrants) paths.push('/settings/app-grants')
   const router = createRouter({ history: createMemoryHistory(), routes: [...paths.map(path => ({ path, component: { template: '<div />' } })), { path: '/:pathMatch(.*)*', component: { template: '<div />' } }] })
   await router.push('/dashboard')
   await router.isReady()
-  wrapper = mount(AppSidebar, { props: { workspace }, attachTo: document.body, global: { plugins: [createPinia(), router, createI18n({ legacy: false, locale: 'zh', messages: { zh } })], stubs: { CustomerSidebarSummary: true, VersionBadge: true, AnnouncementBell: { template: '<button>公告</button>' } } } })
+  wrapper = mount(AppSidebar, { attachTo: document.body, global: { plugins: [createPinia(), router, createI18n({ legacy: false, locale: 'zh', messages: { zh } })], stubs: { VersionBadge: true, AnnouncementBell: { template: '<button>公告</button>' } } } })
   await flushPromises()
   return router
 }
 const paths = () => wrapper!.findAll('nav a').map(link => link.attributes('href'))
 
 describe('customer navigation rendered behavior', () => {
-  it('retains the published Riyue workspace and every original account entry', async () => {
-    fixture.app.cachedPublicSettings.doc_url = 'https://example.com/docs'
-    await setup(true, true)
-    expect(wrapper!.find('.prototype-sidebar').exists()).toBe(true)
-    for (const path of ['/dashboard', '/connect', '/keys', '/usage', '/playground', '/image-mcp', '/orders', '/profile', '/support-tickets']) {
-      expect(paths()).toContain(path)
-    }
-    expect(wrapper!.get('a[href="https://example.com/docs"]').attributes('rel')).toBe('noopener noreferrer')
-
-  })
   it('keeps billing, purchase and usage in navigation without a duplicate account card', async () => {
     fixture.app.cachedPublicSettings.teams_enabled = true
     const router = await setup(true)
@@ -67,7 +57,7 @@ describe('customer navigation rendered behavior', () => {
     }
   })
   it('exposes video history in the user tools section and mobile search only', async () => {
-    await setup(false, false, true)
+    await setup(false, true)
     expect(paths()).toContain('/video-tasks')
     expect(wrapper!.get('a[href="/video-tasks"]').text()).toContain('视频任务')
     fixture.auth.isAdmin = true
@@ -91,7 +81,7 @@ describe('customer navigation rendered behavior', () => {
     expect(wrapper!.get('[data-customer-section="support"]').text()).toContain('99+')
   })
   it('shows authorized apps in tools when its route exists without the connect hub', async () => {
-    await setup(false, false, false, true)
+    await setup(false, false, true)
     expect(wrapper!.get('[data-customer-section="connect"] a[href="/settings/app-grants"]').text()).toContain('已授权应用')
     expect(paths()).not.toContain('/connect')
     Object.assign(fixture.auth, { isAdmin: true, isSimpleMode: true })

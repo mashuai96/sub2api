@@ -11,32 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestVideoSchedulerMetadataRetiresLegacyAdmissionWithoutSecrets(t *testing.T) {
-	for _, oauth := range []bool{false, true} {
-		a := service.Account{ID: 1, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
-			Status: service.StatusActive, Schedulable: true, Credentials: map[string]any{"api_key": "synthetic", "base_url": "https://fixture.invalid", "video_protocol": "json"}}
-		if oauth {
-			a.Platform, a.Type = service.PlatformGrok, service.AccountTypeOAuth
-			a.Credentials = map[string]any{"access_token": "synthetic-oauth-secret", "base_url": "https://fixture.invalid", "video_protocol": "grok"}
-			a.Extra = map[string]any{service.GrokMediaEligibleExtraKey: true}
-		}
-		metadata := buildSchedulerMetadataAccount(a)
-		b, err := json.Marshal(metadata)
-		require.NoError(t, err)
-		var cached service.Account
-		require.NoError(t, json.Unmarshal(b, &cached))
-		require.NotNil(t, cached.VideoGenerationReady)
-		require.False(t, *cached.VideoGenerationReady)
-		require.False(t, cached.SupportsOpenAIEndpointCapability(service.OpenAIEndpointCapabilityVideoGeneration))
-		require.NotContains(t, cached.Credentials, "access_token")
-		require.NotContains(t, cached.Credentials, "video_protocol_config")
-		a.Credentials = map[string]any{}
-		metadata = buildSchedulerMetadataAccount(a)
-		require.NotNil(t, metadata.VideoGenerationReady)
-		require.False(t, *metadata.VideoGenerationReady)
-	}
-}
-
 func TestFilterSchedulerCredentialsKeepsSubscriptionPlanType(t *testing.T) {
 	filtered := filterSchedulerCredentials(map[string]any{
 		"plan_type":     "plus",

@@ -77,7 +77,7 @@ beforeEach(() => {
   publicSettings.usage_show_upstream_response_model_to_users = false
 })
 
-describe('Riyue dashboard accounting and access contracts', () => {
+describe('SIGNAL dashboard accounting and access contracts', () => {
   it('offers yesterday’s rank inline only when a personal snapshot exists', async () => {
     const wrapper = mount(Actions)
     const selector = 'button[aria-controls="dashboard-yesterday-rank"]'
@@ -93,21 +93,21 @@ describe('Riyue dashboard accounting and access contracts', () => {
 
   it('keeps balance rounding, actual/standard costs and both cache sums', () => {
     const wrapper = mount(Stats, { props: { stats, balance: 1234.567, isSimple: false } })
-    expect(wrapper.find('[data-testid=metric-balance]').text()).toContain('$1,234.57')
-    const cost = wrapper.find('[data-testid=metric-cost]').text()
+    expect(wrapper.find('.signal-metric--balance').text()).toContain('$1,234.57')
+    const cost = wrapper.find('.signal-metric--cost').text()
     for (const value of ['$1.2345', '$2.3456', '$5.0000', '$10.0000']) expect(cost).toContain(value)
-    const readings = wrapper.findAll('.dashboard-metrics:nth-child(2) > div')
+    const readings = wrapper.findAll('.signal-reading')
     expect(readings[0].text()).toContain('dashboard.cache: 50')
     expect(readings[1].text()).toContain('dashboard.cache: 330')
-    expect(readings[2].text()).toMatch(/7\s*RPM/)
-    expect(readings[2].text()).toMatch(/1.5K\s*TPM/)
+    expect(readings[2].text()).toContain('7 RPM')
+    expect(readings[2].text()).toContain('1.5K TPM')
     expect(readings[3].text()).toContain('1.23s')
     wrapper.unmount()
   })
 
   it('keeps quota-only platforms, disabled zero, null omission and other reconciliation', () => {
     const wrapper = mount(Stats, { props: { stats, balance: 1, isSimple: false, platformQuotas: [quota({})] } })
-    const platforms = wrapper.findAll('[data-testid=platform-card]')
+    const platforms = wrapper.findAll('.signal-platform')
     expect(platforms).toHaveLength(3)
     expect(platforms[1].text()).toContain('Gemini')
     expect(platforms[1].text()).toContain('dashboard.platformQuota.disabled')
@@ -117,7 +117,7 @@ describe('Riyue dashboard accounting and access contracts', () => {
     expect(platforms[1].text()).toContain('dashboard.platformQuota.resetsAt')
     expect(platforms[2].text()).toContain('$2.0000')
     expect(platforms[2].text()).toContain('$0.2345')
-    expect(platforms[2].find('.border-t').exists()).toBe(false)
+    expect(platforms[2].find('.signal-quota').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -125,7 +125,7 @@ describe('Riyue dashboard accounting and access contracts', () => {
     const wrapper = mount(Stats, { props: { stats, balance: 1, isSimple: false,
       platformQuotas: [quota({ daily_limit_usd: 100, daily_usage_usd: 74,
         weekly_limit_usd: 100, weekly_usage_usd: 95, monthly_usage_usd: 120 })] } })
-    const platform = wrapper.findAll('[data-testid=platform-card]')[1]
+    const platform = wrapper.findAll('.signal-platform')[1]
     expect(platform.find('.bg-green-500').attributes('style')).toContain('74%')
     expect(platform.findAll('.bg-red-500').map(bar => bar.attributes('style'))).toEqual(['width: 95%;', 'width: 100%;'])
     expect(platform.text()).toContain('$120.00 / $100.00')
@@ -134,20 +134,20 @@ describe('Riyue dashboard accounting and access contracts', () => {
 
   it('hides balance and platform data in simple mode but preserves the other metrics', () => {
     const wrapper = mount(Stats, { props: { stats, balance: 1, isSimple: true, platformQuotas: [quota({})] } })
-    expect(wrapper.find('[data-testid=metric-balance]').exists()).toBe(false)
-    expect(wrapper.find('.dashboard-panel').exists()).toBe(false)
-    expect(wrapper.findAll('.dashboard-metrics:first-child > div')).toHaveLength(3)
-    expect(wrapper.findAll('.dashboard-metrics:nth-child(2) > div')).toHaveLength(4)
+    expect(wrapper.find('.signal-metric--balance').exists()).toBe(false)
+    expect(wrapper.find('.signal-platforms').exists()).toBe(false)
+    expect(wrapper.findAll('.signal-metric')).toHaveLength(3)
+    expect(wrapper.findAll('.signal-reading')).toHaveLength(4)
     wrapper.unmount()
   })
 
   it('preserves request timestamp, input plus output tokens and both four-place costs', () => {
     const wrapper = mount(Recent, { props: { data: [log()], loading: false }, global: { stubs: { RouterLink: true } } })
     expect(wrapper.find('time').attributes('datetime')).toBe(log().created_at)
-    expect(wrapper.find('.min-w-0.break-words').text()).toContain('gpt-test')
-    expect(wrapper.find('.text-right .text-xs').text()).toContain('46')
-    expect(wrapper.find('[title="dashboard.actual"]').text()).toBe('$0.1235')
-    expect(wrapper.find('[title="dashboard.standard"]').text()).toContain('$0.2346')
+    expect(wrapper.find('.signal-request-model').text()).toContain('gpt-test')
+    expect(wrapper.find('.signal-request-tokens').text()).toContain('46')
+    expect(wrapper.find('.signal-actual').text()).toBe('$0.1235')
+    expect(wrapper.find('.signal-standard').text()).toBe('$0.2346')
     expect(wrapper.findComponent({ name: 'RouterLink' }).attributes('to')).toBe('/usage')
     wrapper.unmount()
   })
@@ -189,7 +189,7 @@ describe('Riyue dashboard accounting and access contracts', () => {
     await flushPromises()
     expect(doughnut.props('options').animation.duration).toBe(0)
     expect(trend.props('animationDuration')).toBe(0)
-    await wrapper.find('.dashboard-toolbar button').trigger('click')
+    await wrapper.find('.signal-refresh').trigger('click')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
     wrapper.unmount()
   })
@@ -221,7 +221,7 @@ describe('Riyue dashboard accounting and access contracts', () => {
     expect(wrapper.text()).toContain('2026-12-01 – 2026-12-06')
     expect(wrapper.text()).toContain('provider-revision')
     await wrapper.setProps({ data: [{ ...entry, upstream_response_model: entry.model }] })
-    expect(wrapper.find('.min-w-0.break-words > p.text-xs').exists()).toBe(false)
+    expect(wrapper.find('.signal-response-model').exists()).toBe(false)
     wrapper.unmount()
   })
 })

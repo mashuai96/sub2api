@@ -415,7 +415,6 @@ type SystemSettings struct {
 	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
 	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
 	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
-	UsageViewDefault                      string `json:"usage_view_default"`
 	RequestCaptureEnabled                 bool   `json:"request_capture_enabled"`
 	RequestCaptureQuotaMiB                int64  `json:"request_capture_quota_mib"`
 	RequestCaptureRetentionDays           int    `json:"request_capture_retention_days"`

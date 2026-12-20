@@ -131,8 +131,6 @@ func runtimeProxyErrorAttribution(account *Account, err error) (*int64, string) 
 // Keep plugin routing inside each attempt, including a preselected healthy
 // egress. No request is sent to both a plugin and the native transport.
 func (s *OpenAIGatewayService) doOpenAIProxyAttempt(req *http.Request, account *Account, target runtimeProxyEgress) (resp *http.Response, err error) {
-	prepareDone := requesttiming.Observe(req.Context(), "upstream_egress_prepare")
-	defer prepareDone()
 	if req != nil {
 		req = req.WithContext(s.withRequestTimezoneEgress(req.Context(), account))
 	}
@@ -166,7 +164,6 @@ func (s *OpenAIGatewayService) doOpenAIProxyAttempt(req *http.Request, account *
 		return nil, err
 	}
 	if s.pluginManager != nil && !account.OpenAIRequestProxyEnabled() && account.AuthConnectionID == "" && !s.codexTicketRequestBound(req, account) {
-		prepareDone()
 		resp, handled, err := s.pluginManager.RoundTripOpenAIOAuth(req.Context(), req, target.url, account)
 		if handled {
 			if options, ok := pelicanTestOptionsFromContext(req.Context()); ok && options.nativeOAuthTransport != nil && !IsAstraSourceAcquisition(req.Context()) {
@@ -178,7 +175,6 @@ func (s *OpenAIGatewayService) doOpenAIProxyAttempt(req *http.Request, account *
 	if err := applyCodexRequestCompression(req, account); err != nil {
 		return nil, err
 	}
-	prepareDone()
 	resp, err = s.httpUpstream.Do(req, target.url, account.ID, account.Concurrency)
 	if options, ok := pelicanTestOptionsFromContext(req.Context()); ok && options.nativeOAuthTransport != nil && !IsAstraSourceAcquisition(req.Context()) {
 		// Fail-open ticket admission may still send natively. Check the final

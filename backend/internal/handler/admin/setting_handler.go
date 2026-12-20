@@ -460,7 +460,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		UsageShowCacheRate:                    settings.UsageShowCacheRate,
 		UsageShowCacheRateToUsers:             settings.UsageShowCacheRateToUsers,
 		UsageShowUpstreamResponseModelToUsers: settings.UsageShowUpstreamResponseModelToUsers,
-		UsageViewDefault:                      settings.UsageViewDefault,
 		SmartOpsHiddenMenuItems:               settings.SmartOpsHiddenMenuItems,
 		RequestCaptureEnabled:                 settings.RequestCaptureEnabled,
 		RequestCaptureQuotaMiB:                settings.RequestCaptureQuotaMiB,

@@ -24,10 +24,9 @@ import (
 )
 
 const (
-	preContentHandlerAdmissionRejected = `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"quota_exceeded","message":"Quota exhausted before execution"}}}` + "\n\n"
-	preContentHandlerCreated           = `data: {"type":"response.created","response":{"id":"resp_pc","object":"response","model":"gpt-5.4","status":"in_progress","output":[]}}` + "\n\n"
-	preContentHandlerFailed            = `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"An error occurred while processing your request."}}}` + "\n\n"
-	preContentHandlerSuccess           = preContentHandlerCreated +
+	preContentHandlerCreated = `data: {"type":"response.created","response":{"id":"resp_pc","object":"response","model":"gpt-5.4","status":"in_progress","output":[]}}` + "\n\n"
+	preContentHandlerFailed  = `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"An error occurred while processing your request."}}}` + "\n\n"
+	preContentHandlerSuccess = preContentHandlerCreated +
 		`data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[]}}` + "\n\n" +
 		`data: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"answer from second account"}` + "\n\n" +
 		`data: {"type":"response.completed","response":{"id":"resp_pc","object":"response","model":"gpt-5.4","status":"completed","output":[],"usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}}` + "\n\n"
@@ -105,7 +104,7 @@ func servePreContentFailoverMessages(t *testing.T, accountCount int) (*httptest.
 		accounts: preContentAccounts(accountCount),
 		respond: func(call int) (*http.Response, error) {
 			if call == 1 {
-				return preContentStallThenFail(preContentHandlerAdmissionRejected), nil
+				return preContentStallThenFail(preContentHandlerFailed), nil
 			}
 			return preContentSSEResponse(io.NopCloser(strings.NewReader(preContentHandlerSuccess))), nil
 		},
@@ -201,7 +200,7 @@ func TestOpenAIMessagesFailoverThenSecondAccountReadErrorEndsWithSSEError(t *tes
 		accounts: preContentAccounts(2),
 		respond: func(call int) (*http.Response, error) {
 			if call == 1 {
-				return preContentStallThenFail(preContentHandlerAdmissionRejected), nil
+				return preContentStallThenFail(preContentHandlerFailed), nil
 			}
 			return preContentSSEResponse(io.NopCloser(unexpectedEOFReader{})), nil
 		},
@@ -219,7 +218,7 @@ func TestOpenAIMessagesFailoverThenSecondAccountCredentialErrorEndsWithSSEError(
 	rec, upstream := serveMessagesScenario(t, preContentFailoverScenario{
 		accounts: accounts,
 		respond: func(call int) (*http.Response, error) {
-			return preContentStallThenFail(preContentHandlerAdmissionRejected), nil
+			return preContentStallThenFail(preContentHandlerFailed), nil
 		},
 	})
 

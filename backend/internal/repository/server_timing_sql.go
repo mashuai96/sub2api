@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/servertiming"
 )
 
@@ -23,7 +22,6 @@ func newServerTimingConnector(base driver.Connector) driver.Connector {
 func (c *serverTimingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	startedAt := time.Now()
 	conn, err := c.base.Connect(ctx)
-	requesttiming.RecordWireIO(ctx, "sql_connect", time.Since(startedAt), err != nil, 0)
 	servertiming.RecordInterval(ctx, servertiming.MetricDatabase, startedAt, time.Now())
 	if err != nil {
 		return nil, err
@@ -59,7 +57,6 @@ func (c *serverTimingConn) PrepareContext(ctx context.Context, query string) (dr
 		stmt, err = c.Conn.Prepare(query)
 	}
 	servertiming.Record(ctx, servertiming.MetricDatabase, startedAt, time.Now(), 1)
-	requesttiming.RecordWireIO(ctx, "sql_prepare", time.Since(startedAt), err != nil, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -73,9 +70,6 @@ func (c *serverTimingConn) ExecContext(ctx context.Context, query string, args [
 	}
 	startedAt := time.Now()
 	result, err := execer.ExecContext(ctx, query, args)
-	if !errors.Is(err, driver.ErrSkip) {
-		requesttiming.RecordWireIO(ctx, "sql_exec", time.Since(startedAt), err != nil, 1)
-	}
 	servertiming.Record(ctx, servertiming.MetricDatabase, startedAt, time.Now(), 1)
 	return result, err
 }
@@ -87,9 +81,6 @@ func (c *serverTimingConn) QueryContext(ctx context.Context, query string, args 
 	}
 	startedAt := time.Now()
 	rows, err := queryer.QueryContext(ctx, query, args)
-	if !errors.Is(err, driver.ErrSkip) {
-		requesttiming.RecordWireIO(ctx, "sql_query", time.Since(startedAt), err != nil, 1)
-	}
 	servertiming.Record(ctx, servertiming.MetricDatabase, startedAt, time.Now(), 1)
 	if err != nil || rows == nil {
 		return rows, err
@@ -120,7 +111,6 @@ func (c *serverTimingConn) BeginTx(ctx context.Context, opts driver.TxOptions) (
 	if err != nil || tx == nil {
 		return tx, err
 	}
-	requesttiming.RecordWireIO(ctx, "sql_begin", time.Since(startedAt), err != nil, 1)
 	return &serverTimingTx{Tx: tx, ctx: ctx}, nil
 }
 
@@ -180,7 +170,6 @@ func (s *serverTimingStmt) ExecContext(ctx context.Context, args []driver.NamedV
 		}
 	}
 	servertiming.Record(ctx, servertiming.MetricDatabase, startedAt, time.Now(), 1)
-	requesttiming.RecordWireIO(ctx, "sql_stmt_exec", time.Since(startedAt), err != nil, 1)
 	return result, err
 }
 
@@ -202,7 +191,6 @@ func (s *serverTimingStmt) QueryContext(ctx context.Context, args []driver.Named
 		}
 	}
 	servertiming.Record(ctx, servertiming.MetricDatabase, startedAt, time.Now(), 1)
-	requesttiming.RecordWireIO(ctx, "sql_stmt_query", time.Since(startedAt), err != nil, 1)
 	if err != nil || rows == nil {
 		return rows, err
 	}
@@ -311,7 +299,6 @@ type serverTimingTx struct {
 func (t *serverTimingTx) Commit() error {
 	startedAt := time.Now()
 	err := t.Tx.Commit()
-	requesttiming.RecordWireIO(t.ctx, "sql_commit", time.Since(startedAt), err != nil, 1)
 	servertiming.RecordInterval(t.ctx, servertiming.MetricDatabase, startedAt, time.Now())
 	return err
 }
@@ -319,7 +306,6 @@ func (t *serverTimingTx) Commit() error {
 func (t *serverTimingTx) Rollback() error {
 	startedAt := time.Now()
 	err := t.Tx.Rollback()
-	requesttiming.RecordWireIO(t.ctx, "sql_rollback", time.Since(startedAt), err != nil, 1)
 	servertiming.RecordInterval(t.ctx, servertiming.MetricDatabase, startedAt, time.Now())
 	return err
 }

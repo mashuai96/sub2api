@@ -30,7 +30,7 @@ export interface SiteThemeSettings {
 }
 
 export const DEFAULT_SITE_THEME: Readonly<SiteThemeSettings> = Object.freeze({
-  theme_primary: 'riyue',
+  theme_primary: 'teal',
   theme_neutral: 'slate',
   theme_radius: 0.375,
   theme_font: 'system',

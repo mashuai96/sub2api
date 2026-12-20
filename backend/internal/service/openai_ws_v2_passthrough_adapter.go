@@ -800,11 +800,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		firstClientMessage = liteFirstMessage
 	}
 	originalFirstClientMessage := firstClientMessage
-	if normalized, err := NormalizeOpenAIWSBootstrapContext(firstClientMessage); err != nil {
-		return err
-	} else {
-		firstClientMessage = normalized
-	}
 	agentRecovery := openAIWSAgentRecoveryFromContext(ctx)
 	pendingAgentSource := originalFirstClientMessage
 	if prepared, err := agentRecovery.prepareReadable(account, firstClientMessage); err != nil {
@@ -1279,11 +1274,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			}
 			responsesLite := isResponseCreate && isOpenAIResponsesLiteWebSocketPayload(payload)
 			if isResponseCreate {
-				if normalized, err := NormalizeOpenAIWSBootstrapContext(payload); err != nil {
-					return payload, nil, err
-				} else {
-					payload = normalized
-				}
 				protected := s.preserveOpenAIAgentHistory(payload)
 				if err := deepSeekWSCatalogError(payload, sessionDeepSeekTools, protected, false); err != nil {
 					return payload, nil, err
@@ -1354,9 +1344,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				requestModelForThisFrame = usageMeta.requestModelForFrame(payload)
 				if requestModelForThisFrame == "" {
 					requestModelForThisFrame = capturedSessionModel
-				}
-				if mayContainExplicitImageGenerationIntent(payload) && account.IsOpenAI() && !account.IsModelSupported("gpt-image-2") {
-					payload, _ = s.ProjectOptionalImageTool(ctx, getAPIKeyFromContext(c), requestModelForThisFrame, payload)
 				}
 				if hooks != nil {
 					if err := hooks.beforeRequest(turnNo, payload, clientPayload, requestModelForThisFrame); err != nil {

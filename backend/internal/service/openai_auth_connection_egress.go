@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 )
 
 // Call immediately before EVERY managed network attempt, after proxy/slot waits.
@@ -17,22 +16,10 @@ func (s *OpenAIGatewayService) fenceAuthConnectionEgress(ctx context.Context, re
 	if s.excelOAuthReauth == nil {
 		return errors.New("authorization connection fence unavailable")
 	}
-	if reader, ok := s.excelOAuthReauth.repo.(interface {
-		ReadAuthConnectionFence(context.Context, int64, string) (bool, *OpenAIAuthConnection, error)
-	}); ok {
-		managed, current, err := reader.ReadAuthConnectionFence(ctx, a.ID, a.AuthConnectionID)
-		if err != nil {
-			return err
-		}
-		if !managed || current == nil || current.AccountID != a.ID || current.ID != a.AuthConnectionID ||
-			current.Revision != a.AuthConnectionRevision || current.Status != "active" ||
-			(current.RefreshState != "" && current.RefreshState != "idle") || len(current.Capabilities) == 0 ||
-			current.CooldownUntil != nil && time.Now().Before(*current.CooldownUntil) {
-			return connectionChanged()
-		}
-	} else if err := s.excelOAuthReauth.validateAuthConnectionPolicy(ctx, a); err != nil {
+	if err := s.excelOAuthReauth.validateAuthConnectionPolicy(ctx, a); err != nil {
 		return err
-	} else if err := s.excelOAuthReauth.ValidateAuthConnectionSend(ctx, a); err != nil {
+	}
+	if err := s.excelOAuthReauth.ValidateAuthConnectionSend(ctx, a); err != nil {
 		return err
 	}
 	if req != nil {

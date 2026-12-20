@@ -229,10 +229,6 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	}
 
 	// 检测 thinking block 签名错误（400）并重试一次（过滤 thinking blocks）
-	if failure := upstreamReasonFailure(resp.StatusCode, resp.Header, respBody); failure != nil {
-		WriteUpstreamReasonFailure(c, failure, "messages", false)
-		return upstreamReasonTerminalError(failure)
-	}
 	if resp.StatusCode == 400 && s.shouldRectifySignatureError(ctx, account, respBody, reqModel) {
 		logger.LegacyPrintf("service.gateway", "Account %d: detected thinking block signature error on count_tokens, retrying with filtered thinking blocks", account.ID)
 
@@ -267,10 +263,6 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 	}
 
 	// 处理错误响应
-	if failure := upstreamReasonFailure(resp.StatusCode, resp.Header, respBody); failure != nil {
-		WriteUpstreamReasonFailure(c, failure, "messages", false)
-		return upstreamReasonTerminalError(failure)
-	}
 	if resp.StatusCode >= 400 {
 		// 标记账号状态（429/529等）；传入实际发往上游的模型，临时不可调度规则才能按模型隔离
 		s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, reqModel)
@@ -375,10 +367,6 @@ func (s *GatewayService) forwardCountTokensAnthropicAPIKeyPassthrough(ctx contex
 		return err
 	}
 
-	if failure := upstreamReasonFailure(resp.StatusCode, resp.Header, respBody); failure != nil {
-		WriteUpstreamReasonFailure(c, failure, "messages", false)
-		return upstreamReasonTerminalError(failure)
-	}
 	if resp.StatusCode >= 400 {
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, upstreamModel)

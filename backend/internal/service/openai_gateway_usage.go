@@ -238,18 +238,18 @@ func groupBillsOpenAIFastAtStandard(apiKey *APIKey, account *Account, serviceTie
 //
 // RecordUsage records usage and deducts balance
 func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRecordUsageInput) error {
-	if input != nil && input.Result != nil && IsUpstreamProbeGuard(input.Result.UpstreamHeaders) {
-		return nil
-	}
 	if input == nil {
 		return errors.New("openai usage input is nil")
 	}
 	if input.Result == nil {
 		return errors.New("openai usage result is nil")
 	}
-	resultCopy := *input.Result
-	resultCopy.TurnUsages = append([]OpenAIUsage(nil), input.Result.TurnUsages...)
-	result := &resultCopy
+	result := input.Result
+	if cacheReadResultNeedsCopy(input.Account, input.User, result.cacheReadProjection) {
+		resultCopy := *result
+		resultCopy.TurnUsages = append([]OpenAIUsage(nil), result.TurnUsages...)
+		result = &resultCopy
+	}
 	originalUsage := result.Usage
 	if result.RegionalMetered {
 		return nil
@@ -270,7 +270,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	user := input.User
 	account := input.Account
-	customerAccount := extractionCustomerBillingAccount(ctx, account)
+	customerAccount := account
 	cachePolicyEnabled := CacheReadPolicyFromExtra(customerAccount.Extra).AppliesToUser(user.ID)
 	if result.cacheReadProjection != nil {
 		cachePolicyEnabled = result.cacheReadProjection.policy.Enabled
@@ -294,7 +294,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if err != nil {
 		return err
 	}
-	billingAccount = extractionCustomerBillingAccount(ctx, billingAccount)
 	if !isGrokVideoUsageResult(result, nil) {
 		ApplyOpenAIImageBillingResolution(result)
 	}
@@ -802,8 +801,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	if !s.DurableUsageBillingEnabled() {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
-	} else {
-		recordDurableUsageTiming(ctx, s.usageLogRepo, usageLog)
 	}
 
 	return nil

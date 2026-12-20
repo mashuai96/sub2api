@@ -75,8 +75,7 @@ func bindUpstreamAuditGate(c *gin.Context, state *upstreamAuditState) {
 func checkSelectedUpstreamAudit(c *gin.Context, ctx context.Context, account *service.Account) *securityaudit.Decision {
 	if value, ok := c.Get(upstreamAuditStateKey); ok {
 		if state, ok := value.(*upstreamAuditState); ok {
-			decision := state.check(ctx, account)
-			return decision
+			return state.check(ctx, account)
 		}
 	}
 	return nil

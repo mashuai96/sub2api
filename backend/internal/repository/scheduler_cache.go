@@ -1695,9 +1695,7 @@ func (c *schedulerCache) mgetChunked(ctx context.Context, keys []string) ([]any,
 }
 
 func buildSchedulerMetadataAccount(account service.Account) service.Account {
-	videoReady := false // Legacy async-video admission is retired; retain the projection for old readers.
 	metadata := service.Account{
-		VideoGenerationReady:    &videoReady,
 		ID:                      account.ID,
 		Name:                    account.Name,
 		Platform:                account.Platform,
@@ -1864,6 +1862,7 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		service.OpenAIResponseTierBillingEnabledKey,
 		service.OpenAIOAuthRelayFastBillingKey,
 		// Settlement may use this projection before full-account hydration.
+		service.CacheReadExemptUserIDsKey, service.SmallInputGuardEnabledKey, service.SmallInputGuardThresholdKey,
 		service.CacheReadPolicyEnabledKey, "cache_read_mode", "cache_read_ratio_percent", "cache_read_ratio_jitter_percent",
 		"cache_read_multiplier_min", "cache_read_multiplier_max", "cache_read_subtract_min_percent", "cache_read_subtract_max_percent",
 		// Priority scoring runs on candidate metadata before full hydration.
@@ -1939,7 +1938,6 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		"openai_excel_bps_mihomo",
 		"openai_excel_bps_models",
 		"openai_passthrough_model_filter",
-		"openai_encrypted_content_409_compat",
 		service.CodexVideoReadBridgeExtraKey, service.CodexVideoReadBridgeLegacyExtraKey, service.CodexVideoReadAudioExtraKey,
 		service.AccountExtraOpenAIImageSizeTiers,
 		// ollama_cloud 空 mapping 的出站白名单必须进投影：候选过滤的

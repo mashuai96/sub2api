@@ -15,8 +15,7 @@ import (
 )
 
 // A generic terminal failure can arrive without a preliminary audio error.
-// A generic failure does not prove that execution never started. Preserve the
-// published replay guard even for a fresh request without visible output.
+// Only a fresh request without prior output or usage may change accounts.
 func TestResponsesAstraBufferedGenericNoReplay(t *testing.T) {
 	const generic = "data: " + `{"type":"response.failed","response":{"status":"failed","error":{"code":"upstream_error","message":"Upstream request failed"}}}` + "\n\n"
 	const bare = "data: " + `{"type":"error","error":{"message":"Audio input is not supported by this model.","type":"invalid_request_error","param":"input","code":"invalid_value"}}` + "\n\n"
@@ -30,7 +29,7 @@ func TestResponsesAstraBufferedGenericNoReplay(t *testing.T) {
 				name, input, event string
 				wantCalls          int
 			}{
-				{"control_fresh_generic", astraMediaUser, generic, 1},
+				{"control_fresh_generic", astraMediaUser, generic, 2},
 				{"function_receipt", astraMediaTool, generic, 1},
 				{"codex_lite_receipt", astraCodexToolInput, generic, 1},
 				{"prior_usage", astraMediaUser, charged + generic, 1},

@@ -35,21 +35,8 @@ local ttl = math.max(tonumber(ARGV[2]), redis.call('PTTL', KEYS[1]))
 if old == ARGV[1] then return 1 end
 if not old then
  while redis.call('ZCARD', KEYS[2]) >= 128 do
-  -- Keep up to 32 old discovery calls while ordinary calls churn. These
-  -- proofs are needed by both transports. Never refresh a lifetime or
-  -- displace a younger in-flight reservation or conflict to make room.
-  local oldest = redis.call('ZRANGE', KEYS[2], 0, 32)
-  local victim = oldest[1]
-  for i, key in ipairs(oldest) do
-   local head = redis.call('GETRANGE', key, 0, 31)
-   if string.find(head, '{"catalog_call":true,', 1, true) ~= 1 then
-    if i == 1 or string.find(head, '{"version":1,"call":', 1, true) == 1 or head == '' then
-     victim = key
-     break
-    end
-   end
-  end
-  redis.call('DEL', victim); redis.call('ZREM', KEYS[2], victim)
+  local oldest = redis.call('ZRANGE', KEYS[2], 0, 0)
+  redis.call('DEL', oldest[1]); redis.call('ZREM', KEYS[2], oldest[1])
  end
 end
 local value = ARGV[1]

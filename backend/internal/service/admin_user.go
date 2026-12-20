@@ -260,17 +260,6 @@ func (s *adminServiceImpl) assignDefaultSubscriptions(ctx context.Context, userI
 }
 
 func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *UpdateUserInput) (*User, error) {
-	var usageViewRepo UserUsageViewRepository
-	if input.UsageView != nil {
-		if *input.UsageView != UsageViewDefault && *input.UsageView != UsageViewLegacy && *input.UsageView != UsageViewLatest {
-			return nil, infraerrors.BadRequest("INVALID_USAGE_VIEW", "usage view must be default, legacy_2_19_4 or latest")
-		}
-		var ok bool
-		usageViewRepo, ok = s.userRepo.(UserUsageViewRepository)
-		if !ok || s.entClient == nil {
-			return nil, ErrServiceUnavailable
-		}
-	}
 	// 校验用户专属分组倍率：必须 > 0（nil 合法，表示清除专属倍率）
 	if input.GroupRates != nil {
 		for groupID, rate := range input.GroupRates {
@@ -281,25 +270,18 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	}
 
 	originalCtx := ctx
-	ctx, updateTx, err := s.beginObserverSetup(ctx, id, input)
+	ctx, setupTx, err := s.beginObserverSetup(ctx, id, input)
 	if err != nil {
 		return nil, err
 	}
-	if updateTx == nil && usageViewRepo != nil {
-		updateTx, err = s.entClient.Tx(ctx)
-		if err != nil {
-			return nil, err
-		}
-		ctx = dbent.NewTxContext(ctx, updateTx)
-	}
-	if updateTx != nil {
-		defer func() { _ = updateTx.Rollback() }()
+	if setupTx != nil {
+		defer func() { _ = setupTx.Rollback() }()
 	}
 	user, err := s.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if input.ObserverSetup.enabled() && user.Role == RoleObserver {
+	if setupTx != nil && user.Role == RoleObserver {
 		return nil, infraerrors.Conflict("OBSERVER_SETUP_ALREADY_APPLIED", "Observer setup can only run when changing a non-observer user to observer")
 	}
 
@@ -393,7 +375,7 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.RestrictPublicGroups = true
 	}
 	var dedicatedGroupID int64
-	if input.ObserverSetup.enabled() {
+	if setupTx != nil {
 		dedicatedGroupID, err = s.applyObserverSetup(ctx, user, &fields, input.ObserverSetup)
 		if err != nil {
 			return nil, err
@@ -403,13 +385,8 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	if err := s.userRepo.Update(ctx, user, fields); err != nil {
 		return nil, err
 	}
-	if usageViewRepo != nil {
-		if err := usageViewRepo.SetUsageView(ctx, user.ID, *input.UsageView); err != nil {
-			return nil, err
-		}
-	}
 	concurrencyDiff := user.Concurrency - oldConcurrency
-	if input.ObserverSetup.enabled() {
+	if setupTx != nil {
 		if input.ObserverSetup.GrantResources {
 			change, err := s.userRepo.AdjustBalance(ctx, user.ID, observerSetupBalanceGrant)
 			if err != nil {
@@ -425,14 +402,10 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 				return nil, err
 			}
 		}
-	}
-	if updateTx != nil {
-		if err := updateTx.Commit(); err != nil {
+		if err := setupTx.Commit(); err != nil {
 			return nil, err
 		}
 		ctx = originalCtx
-	}
-	if input.ObserverSetup.enabled() {
 		logger.LegacyPrintf("service.admin", "audit: observer setup actor_admin_id=%d target_user_id=%d dedicated_group_id=%d revoke_public_groups=%t grant_resources=%t",
 			input.ActorAdminID, user.ID, dedicatedGroupID, input.ObserverSetup.RevokePublicGroups, input.ObserverSetup.GrantResources)
 		if input.ObserverSetup.GrantResources && s.billingCacheService != nil {
@@ -465,7 +438,7 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		}
 	}
 
-	if concurrencyDiff != 0 && !input.ObserverSetup.enabled() {
+	if concurrencyDiff != 0 && setupTx == nil {
 		code, err := GenerateRedeemCode()
 		if err != nil {
 			logger.LegacyPrintf("service.admin", "failed to generate adjustment redeem code: %v", err)

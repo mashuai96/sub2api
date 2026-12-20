@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -91,7 +90,6 @@ type UpdateUserRequest struct {
 	Password             string                        `json:"password" binding:"omitempty,min=6"`
 	Username             *string                       `json:"username"`
 	Notes                *string                       `json:"notes"`
-	UsageView            json.RawMessage               `json:"usage_view"`
 	Role                 string                        `json:"role" binding:"omitempty,oneof=admin user observer"`
 	Balance              *float64                      `json:"balance"`
 	Concurrency          *int                          `json:"concurrency"`
@@ -361,15 +359,6 @@ func (h *UserHandler) Update(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	var usageView *string
-	if req.UsageView != nil {
-		var mode string
-		if err := json.Unmarshal(req.UsageView, &mode); err != nil || (mode != service.UsageViewDefault && mode != service.UsageViewLegacy && mode != service.UsageViewLatest) {
-			response.BadRequest(c, "usage_view must be default, legacy_2_19_4 or latest")
-			return
-		}
-		usageView = &mode
-	}
 
 	// 防锁死保护：管理员不能把自己降级为普通用户(单管理员场景下会失去后台访问权)。
 	// 与既有"不能禁用/删除 admin"保护一致。降级其他管理员仍然允许。
@@ -399,7 +388,6 @@ func (h *UserHandler) Update(c *gin.Context) {
 		Password:             req.Password,
 		Username:             req.Username,
 		Notes:                req.Notes,
-		UsageView:            usageView,
 		Role:                 req.Role,
 		Balance:              req.Balance,
 		Concurrency:          req.Concurrency,

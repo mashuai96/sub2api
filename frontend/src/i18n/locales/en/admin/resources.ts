@@ -582,8 +582,6 @@ export default {
       billingModePerRequest: 'Per Request',
       billingModeImage: 'Image',
       billingModeVideo: 'Video',
-      billingModeVideoPerSecond: 'Video (per second)',
-      billingModeVideoPerRequest: 'Video (per request)',
       allBillingModes: 'All Billing Modes',
 	  upstreamModelAudit: 'Upstream model audit',
 	  allUpstreamModelAudit: 'All response model states',

@@ -43,7 +43,6 @@ type OpsRuntimeSettingsRefreshHealth struct {
 
 // OpsService provides ingestion and query APIs for the Ops monitoring module.
 type OpsService struct {
-	gatewayHealth      gatewayHealthCache
 	aiOpsMu            sync.Mutex
 	aiOpsCancel        context.CancelFunc
 	aiOpsDone          chan struct{}

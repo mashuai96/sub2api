@@ -11,7 +11,7 @@ export type PaletteShade = (typeof PALETTE_SHADES)[number]
 export type PaletteScale = readonly [string, string, string, string, string, string, string, string, string, string, string]
 
 export const CHROMATIC_PALETTE_NAMES = [
-  'riyue', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan',
+  'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan',
   'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose', 'sakura'
 ] as const
 export type ChromaticPaletteName = (typeof CHROMATIC_PALETTE_NAMES)[number]
@@ -22,8 +22,6 @@ export type NeutralPaletteName = (typeof NEUTRAL_PALETTE_NAMES)[number]
 export type PaletteName = ChromaticPaletteName | NeutralPaletteName
 
 export const PALETTES: Readonly<Record<PaletteName, PaletteScale>> = {
-  // Retain the published Riyue blue as the default theme.
-  riyue: ["oklch(97.44084946% 0.0133978145 240.95009665)", "oklch(94.29145544% 0.0296236550 243.41494779)", "oklch(89.52206957% 0.0583850982 237.49521257)", "oklch(82.71845452% 0.1006722497 235.68020614)", "oklch(73.51537231% 0.1394131661 239.10881849)", "oklch(63.07458371% 0.1575283233 246.45355857)", "oklch(55.10064177% 0.1491777515 248.97311703)", "oklch(47.46792383% 0.1243090461 248.63714988)", "oklch(41.42096494% 0.1021764681 248.87229018)", "oklch(35.94608386% 0.0801338744 249.65204072)", "oklch(26.69409089% 0.0610407919 249.93283113)"],
   red: ['oklch(97.1% 0.013 17.38)', 'oklch(93.6% 0.032 17.717)', 'oklch(88.5% 0.062 18.334)', 'oklch(80.8% 0.114 19.571)', 'oklch(70.4% 0.191 22.216)', 'oklch(63.7% 0.237 25.331)', 'oklch(57.7% 0.245 27.325)', 'oklch(50.5% 0.213 27.518)', 'oklch(44.4% 0.177 26.899)', 'oklch(39.6% 0.141 25.723)', 'oklch(25.8% 0.092 26.042)'],
   orange: ['oklch(98% 0.016 73.684)', 'oklch(95.4% 0.038 75.164)', 'oklch(90.1% 0.076 70.697)', 'oklch(83.7% 0.128 66.29)', 'oklch(75% 0.183 55.934)', 'oklch(70.5% 0.213 47.604)', 'oklch(64.6% 0.222 41.116)', 'oklch(55.3% 0.195 38.402)', 'oklch(47% 0.157 37.304)', 'oklch(40.8% 0.123 38.172)', 'oklch(26.6% 0.079 36.259)'],
   amber: ['oklch(98.7% 0.022 95.277)', 'oklch(96.2% 0.059 95.617)', 'oklch(92.4% 0.12 95.746)', 'oklch(87.9% 0.169 91.605)', 'oklch(82.8% 0.189 84.429)', 'oklch(76.9% 0.188 70.08)', 'oklch(66.6% 0.179 58.318)', 'oklch(55.5% 0.163 48.998)', 'oklch(47.3% 0.137 46.201)', 'oklch(41.4% 0.112 45.904)', 'oklch(27.9% 0.077 45.635)'],

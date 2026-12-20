@@ -4,104 +4,89 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-
-	"github.com/tidwall/gjson"
 )
 
 // Content records typed protocol observations without retaining generated text.
 // The legacy first_semantic/first_visible meanings remain unchanged.
 func Content(ctx context.Context, data []byte, eventTypes ...string) {
-	if From(ctx) == nil {
+	if len(data) == 0 || From(ctx) == nil {
 		return
 	}
 	t, _ := ctx.Value(attemptKey{}).(*Trace)
-	kind := gjson.GetBytes(data, "type")
-	if kind.Exists() && kind.Type != gjson.String && kind.Type != gjson.Null {
+	if t == nil {
 		return
 	}
-	eventType := kind.String()
-	if eventType == "" && len(eventTypes) > 0 {
-		eventType = strings.TrimSpace(eventTypes[0])
-	}
-	ObserveFrame(ctx, data, eventType)
-	if t != nil && t.firstReasoningRecorded.Load() && t.firstVisibleTextRecorded.Load() && t.firstToolContentRecorded.Load() {
+	reasoningDone := t.firstReasoningRecorded.Load()
+	visibleDone := t.firstVisibleTextRecorded.Load()
+	if reasoningDone && visibleDone {
 		return
 	}
-	// Most frames (notably large terminal history copies) cannot establish a
-	// typed first content time. Do not decode/copy their text just for telemetry.
-	switch eventType {
-	case "response.output_item.added", "response.output_item.done", "response.output_text.delta", "response.output_text.done",
-		"response.reasoning_text.delta", "response.reasoning_summary_text.delta", "response.reasoning_text.done", "response.reasoning_summary_text.done",
-		"response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
-		"response.function_call_arguments.delta", "response.function_call_arguments.done", "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done":
-	default:
+	hintType := ""
+	if len(eventTypes) > 0 {
+		hintType = strings.TrimSpace(eventTypes[0])
+	}
+	if hintType != "" {
+		switch hintType {
+		case "response.output_text.delta", "response.output_text.done":
+			if visibleDone {
+				return
+			}
+		case "response.reasoning_text.delta", "response.reasoning_summary_text.delta",
+			"response.reasoning_text.done", "response.reasoning_summary_text.done",
+			"response.reasoning_summary_part.added", "response.reasoning_summary_part.done":
+			if reasoningDone {
+				return
+			}
+		case "response.output_item.added", "response.output_item.done":
+			// May contribute to either reasoning or visible text.
+		default:
+			return
+		}
+	}
+	var event struct {
+		Type  string `json:"type"`
+		Delta string `json:"delta"`
+		Text  string `json:"text"`
+		Item  struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"item"`
+	}
+	if json.Unmarshal(data, &event) != nil {
 		return
 	}
-	if !json.Valid(data) {
-		return
+	if event.Type == "" {
+		event.Type = hintType
 	}
-	event := gjson.ParseBytes(data)
-	if !event.IsObject() {
-		return
-	}
-	nonempty := func(path string) bool { value := event.Get(path); return value.Type == gjson.String && value.Str != "" }
 	reasoning := false
-	switch eventType {
+	switch event.Type {
 	case "response.output_item.added", "response.output_item.done":
-		reasoning = event.Get("item.type").String() == "reasoning"
+		reasoning = event.Item.Type == "reasoning"
 	case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
-		reasoning = nonempty("delta")
+		reasoning = event.Delta != ""
 	case "response.reasoning_text.done", "response.reasoning_summary_text.done":
-		reasoning = nonempty("text")
+		reasoning = event.Text != ""
 	case "response.reasoning_summary_part.added", "response.reasoning_summary_part.done":
 		reasoning = true
 	}
-	visibleText := (eventType == "response.output_text.delta" && nonempty("delta")) || (eventType == "response.output_text.done" && nonempty("text"))
-	toolContent := false
-	switch eventType {
-	case "response.function_call_arguments.delta", "response.custom_tool_call_input.delta":
-		toolContent = nonempty("delta")
-	case "response.function_call_arguments.done":
-		toolContent = nonempty("arguments")
-	case "response.custom_tool_call_input.done":
-		toolContent = nonempty("input")
-	}
-	if eventType == "response.output_item.added" || eventType == "response.output_item.done" {
-		switch event.Get("item.type").String() {
-		case "message":
-			parts := event.Get("item.content")
-			if parts.IsArray() {
-				parts.ForEach(func(_, part gjson.Result) bool {
-					text := part.Get("text")
-					if part.Get("type").String() == "output_text" && text.Type == gjson.String && text.Str != "" {
-						visibleText = true
-					}
-					return !visibleText
-				})
+	visibleText := (event.Type == "response.output_text.delta" && event.Delta != "") || (event.Type == "response.output_text.done" && event.Text != "")
+	if (event.Type == "response.output_item.added" || event.Type == "response.output_item.done") && event.Item.Type == "message" {
+		for _, part := range event.Item.Content {
+			if part.Type == "output_text" && part.Text != "" {
+				visibleText = true
 			}
-		case "function_call":
-			toolContent = nonempty("item.arguments")
-		case "custom_tool_call":
-			toolContent = nonempty("item.input")
 		}
 	}
-	if reasoning {
+	if reasoning && !reasoningDone {
 		Stage(ctx, "first_reasoning")
-		if t != nil {
-			t.firstReasoningRecorded.Store(true)
-		}
+		t.firstReasoningRecorded.Store(true)
 	}
-	if visibleText {
+	if visibleText && !visibleDone {
 		Stage(ctx, "first_visible_text")
-		if t != nil {
-			t.firstVisibleTextRecorded.Store(true)
-		}
-	}
-	if toolContent {
-		Stage(ctx, "first_tool_content")
-		if t != nil {
-			t.firstToolContentRecorded.Store(true)
-		}
+		t.firstVisibleTextRecorded.Store(true)
 	}
 }
 
@@ -117,7 +102,6 @@ type ContentObservation struct {
 	SemanticFirstMS              *float64       `json:"semantic_first_ms"`
 	ReasoningFirstMS             *float64       `json:"reasoning_first_ms"`
 	VisibleTextFirstMS           *float64       `json:"visible_text_first_ms"`
-	ToolContentFirstMS           *float64       `json:"tool_content_first_ms"`
 	ResponseByteFirstMS          *float64       `json:"response_byte_first_ms"`
 	Status                       string         `json:"status"`
 	Source                       string         `json:"source"`
@@ -177,13 +161,12 @@ func DeriveContentObservation(s Snapshot) ContentObservation {
 	}
 	out.ReasoningFirstMS = read("first_reasoning")
 	out.VisibleTextFirstMS = read("first_visible_text")
-	out.ToolContentFirstMS = read("first_tool_content")
 	out.SSEEventFirstMS = read("first_sse_event_flush")
 	out.SemanticFirstMS = read("first_semantic")
 	if !plugin && !websocket {
 		out.ResponseByteFirstMS = read("first_byte")
 	}
-	if out.ReasoningFirstMS != nil || out.VisibleTextFirstMS != nil || out.ToolContentFirstMS != nil || out.ResponseByteFirstMS != nil || out.SSEEventFirstMS != nil || out.SemanticFirstMS != nil {
+	if out.ReasoningFirstMS != nil || out.VisibleTextFirstMS != nil || out.ResponseByteFirstMS != nil || out.SSEEventFirstMS != nil || out.SemanticFirstMS != nil {
 		out.Status = "observed"
 	}
 	return out

@@ -703,12 +703,8 @@ func TestSmartProtocolActualContentNetwork(t *testing.T) {
 				f.terminal(c)
 				result := f.result()
 				require.NotNil(t, result.FirstUpstreamEventMs)
-				if failure == "no_content" {
-					require.NotNil(t, result.FirstTokenMs, "default usage timing observes thinking without inventing actual content")
-				} else {
-					require.NotNil(t, result.FirstTokenMs)
-					require.LessOrEqual(t, *result.FirstUpstreamEventMs, *result.FirstTokenMs, "v2.30.2 default usage timing includes response.created")
-				}
+				require.NotNil(t, result.FirstTokenMs, "response.created starts TTFT even without content")
+				require.LessOrEqual(t, *result.FirstUpstreamEventMs, *result.FirstTokenMs)
 				if failure != "content_prefix" {
 					require.Nil(t, result.FirstActualContentMs, "typed reasoning without a body is not actual content")
 					require.Empty(t, result.FirstActualContentKind)

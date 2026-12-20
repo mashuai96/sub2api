@@ -20,7 +20,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/serverless"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -1450,29 +1449,13 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 	entry.IsCountTokens = isCountTokensRequest(c)
 	entry.CreatedAt = time.Now()
 	entry.ErrorMessage = "Recovered upstream error"
-	notice := c.GetString(service.HistoryNoticeOutcomeKey)
-	if state, failed := requesttiming.DeliveryState(c.Request.Context()); notice == "clarification_required" {
-		entry.ErrorPhase, entry.ErrorSource, entry.ErrorOwner = "response", "gateway", "platform"
-		entry.ErrorType = "clarification_required"
-		entry.ErrorMessage = "Local clarification flushed to next hop: " + c.GetString("acx_clarification_required")
-	} else if failed || notice == "clarification_write_failed" {
-		if notice == "clarification_write_failed" {
-			state = notice
-		}
-		entry.ErrorMessage = "Delivery failed after HTTP headers: " + state
-		entry.ErrorPhase = "response"
-		entry.ErrorSource = "gateway"
-		entry.ErrorOwner = "platform"
-		entry.ErrorType = "delivery_error"
-	} else if state == "upstream_terminal_delivery_unknown" || (state == "unknown" && c.GetBool(opsStreamKey) && requesttiming.From(c.Request.Context()) != nil) {
-		entry.ErrorMessage = "Upstream attempt ended; terminal delivery unconfirmed"
-	} else if lastStage == string(service.GatewayFailureStageAccountAuth) {
+	if lastStage == string(service.GatewayFailureStageAccountAuth) {
 		entry.ErrorPhase = string(service.GatewayFailureStageAccountAuth)
 		entry.ErrorMessage = "Recovered account authentication failure"
 	} else if lastStatus > 0 {
 		entry.ErrorMessage += " " + strconv.Itoa(lastStatus)
 	}
-	if notice == "" && entry.UpstreamErrorMessage != nil && strings.TrimSpace(*entry.UpstreamErrorMessage) != "" {
+	if entry.UpstreamErrorMessage != nil && strings.TrimSpace(*entry.UpstreamErrorMessage) != "" {
 		entry.ErrorMessage += ": " + strings.TrimSpace(*entry.UpstreamErrorMessage)
 	}
 	entry.ErrorMessage = truncateString(entry.ErrorMessage, 2048)
@@ -2738,14 +2721,12 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 
 	// Check if count_tokens errors should be ignored
 	if settings.IgnoreCountTokensErrors && isTokenCountRequestPath(requestPath) {
-		service.CountGatewayEvent("ignored_count_tokens")
 		return true
 	}
 
 	// Check if context canceled errors should be ignored (client disconnects)
 	if settings.IgnoreContextCanceled {
 		if strings.Contains(msgLower, opsErrContextCanceled) || strings.Contains(bodyLower, opsErrContextCanceled) {
-			service.CountGatewayEvent("ignored_cancelled")
 			return true
 		}
 	}
@@ -2753,7 +2734,6 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 	// Check if "no available accounts" errors should be ignored
 	if settings.IgnoreNoAvailableAccounts {
 		if strings.Contains(msgLower, opsErrNoAvailableAccounts) || strings.Contains(bodyLower, opsErrNoAvailableAccounts) {
-			service.CountGatewayEvent("ignored_no_account")
 			return true
 		}
 	}
@@ -2761,7 +2741,6 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 	// Check if invalid/missing API key errors should be ignored (user misconfiguration)
 	if settings.IgnoreInvalidApiKeyErrors {
 		if strings.Contains(bodyLower, opsErrInvalidAPIKey) || strings.Contains(bodyLower, opsErrAPIKeyRequired) {
-			service.CountGatewayEvent("ignored_auth")
 			return true
 		}
 	}
@@ -2772,7 +2751,6 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 			strings.Contains(bodyLower, opsErrInsufficientBalance) || strings.Contains(bodyLower, opsErrInsufficientAccountBalance) ||
 			strings.Contains(bodyLower, opsErrInsufficientQuota) ||
 			strings.Contains(msgLower, opsErrInsufficientBalance) || strings.Contains(msgLower, opsErrInsufficientAccountBalance) {
-			service.CountGatewayEvent("ignored_balance")
 			return true
 		}
 	}
@@ -2792,11 +2770,7 @@ func shouldSkipOpsClientClosed(c *gin.Context, ops *service.OpsService, status i
 	if !ops.OpsAdvancedSettingsSnapshot().IgnoreContextCanceled {
 		return false
 	}
-	if !hasOpsUpstreamErrorContext(c) {
-		service.CountGatewayEvent("ignored_cancelled")
-		return true
-	}
-	return false
+	return !hasOpsUpstreamErrorContext(c)
 }
 
 // shouldSkipOpsErrorLogForCyber：cyber_policy 命中的请求由 recordCyberPolicyIfMarked

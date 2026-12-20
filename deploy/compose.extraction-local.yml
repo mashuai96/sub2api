@@ -1,3 +1,0 @@
-services:
-  app:
-    image: riyue/sub2api:2.21.1-ms.38

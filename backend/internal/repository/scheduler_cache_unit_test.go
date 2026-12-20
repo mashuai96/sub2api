@@ -1217,21 +1217,6 @@ func schedulerCacheBenchmarkAccounts(size int) []service.Account {
 	return accounts
 }
 
-func TestOpenAI409SchedulerMetadataRoundTrip(t *testing.T) {
-	const key = "openai_encrypted_content_409_compat"
-	for _, enabled := range []bool{true, false} {
-		meta := buildSchedulerMetadataAccount(service.Account{
-			ID: 17, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
-			Extra: map[string]any{key: enabled},
-		})
-		payload, err := json.Marshal(meta)
-		require.NoError(t, err)
-		var restored service.Account
-		require.NoError(t, json.Unmarshal(payload, &restored))
-		require.Equal(t, enabled, restored.Extra[key])
-	}
-}
-
 // 调度投影必须保留 OpenAI 透传开关。
 //
 // 候选过滤走 ListSchedulableAccounts，读的是 buildSchedulerMetadataAccount 产出的精简投影；

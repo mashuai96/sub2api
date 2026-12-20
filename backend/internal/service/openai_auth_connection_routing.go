@@ -78,14 +78,12 @@ func connectionCapabilityForRequest(c *gin.Context) string {
 	}
 }
 
-func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin.Context, account, selected *Account, model string, policy ...*bool) (*Account, error) {
+func (s *OpenAIGatewayService) prepareAuthConnection(ctx context.Context, c *gin.Context, account, selected *Account, model string) (*Account, error) {
 	if c != nil {
 		c.Set("openai_auth_connection_id", "")
 	}
 	managed := account.HasManagedOpenAIConnections()
-	if len(policy) > 0 && policy[0] != nil {
-		managed = *policy[0]
-	} else if account != nil && account.Platform == PlatformOpenAI && s.excelOAuthReauth != nil {
+	if account != nil && account.Platform == PlatformOpenAI && s.excelOAuthReauth != nil {
 		if repo, ok := s.excelOAuthReauth.repo.(OpenAIAuthConnectionRepository); ok {
 			current, err := repo.AuthConnectionsManaged(ctx, account.ID)
 			if err != nil {

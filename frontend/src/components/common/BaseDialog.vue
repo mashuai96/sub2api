@@ -4,7 +4,7 @@
       <div
         v-if="show"
         class="modal-overlay"
-        :class="{ 'drawer-overlay': placement === 'right', 'management-dialog': managementAppearance, 'customer-dialog': customerAppearance }"
+        :class="{ 'drawer-overlay': placement === 'right' }"
         :style="zIndexStyle"
         :aria-labelledby="dialogId"
         :aria-describedby="description ? dialogId + '-description' : undefined"
@@ -62,13 +62,9 @@ const topDialogId = () => {
 </script>
 
 <script setup lang="ts">
-import { computed, watch, onMounted, onUnmounted, ref, nextTick, inject } from 'vue'
+import { computed, watch, onMounted, onUnmounted, ref, nextTick } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
-import { customerAppearanceKey, managementAppearanceKey } from '@/composables/consoleAppearance'
 import '@/styles/customer-mobile.css'
-
-const managementAppearance = inject(managementAppearanceKey, computed(() => false))
-const customerAppearance = inject(customerAppearanceKey, computed(() => false))
 
 // 生成唯一ID以避免多个对话框时ID冲突
 const dialogId = `modal-title-${++dialogIdCounter}`

@@ -64,7 +64,6 @@ const {
   deleteProvider,
   fetchPublicSettings,
   adminSettingsFetch,
-  loadUsageView,
   showError,
   showSuccess,
 } = vi.hoisted(() => ({
@@ -111,7 +110,6 @@ const {
   deleteProvider: vi.fn(),
   fetchPublicSettings: vi.fn(),
   adminSettingsFetch: vi.fn(),
-  loadUsageView: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
 }));
@@ -176,10 +174,6 @@ vi.mock("@/stores/adminSettings", () => ({
   useAdminSettingsStore: () => ({
     fetch: adminSettingsFetch,
   }),
-}));
-
-vi.mock("@/stores/usageView", () => ({
-  useUsageViewStore: () => ({ load: loadUsageView }),
 }));
 
 vi.mock("@/composables/useClipboard", () => ({
@@ -874,7 +868,6 @@ describe("admin SettingsView payment visible method controls", () => {
     deleteProvider.mockReset();
     fetchPublicSettings.mockReset();
     adminSettingsFetch.mockReset();
-    loadUsageView.mockReset().mockResolvedValue(undefined);
     showError.mockReset();
     showSuccess.mockReset();
     localeRef.value = "zh-CN";
@@ -943,168 +936,6 @@ describe("admin SettingsView payment visible method controls", () => {
     });
     fetchPublicSettings.mockResolvedValue(undefined);
     adminSettingsFetch.mockResolvedValue(undefined);
-  });
-
-  describe("global usage view default", () => {
-    it.each(["legacy_2_19_4", "latest"])("loads %s as the global default in General settings", async (mode) => {
-      getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: mode });
-      const wrapper = mountView();
-      await flushPromises();
-
-      const control = wrapper.get('[data-testid="usage-view-default"]');
-      expect(control.isVisible()).toBe(true);
-      expect(control.get('legend').text()).toBe('usageView.defaultTitle');
-      expect(control.findAll('input[type="radio"]').map(input => input.attributes('value'))).toEqual(['legacy_2_19_4', 'latest']);
-      expect((control.get(`input[value="${mode}"]`).element as HTMLInputElement).checked).toBe(true);
-      expect(control.text()).toContain('usageView.legacy');
-      expect(control.text()).toContain('usageView.latest');
-      expect(updateSettings).not.toHaveBeenCalled();
-      expect(loadUsageView).not.toHaveBeenCalled();
-      await openUsersTab(wrapper);
-      expect(wrapper.get('#settings-tab-users').attributes('aria-selected')).toBe('true');
-      expect(control.element.closest('[style*="display: none"]')).not.toBeNull();
-      await wrapper.get('#settings-tab-general').trigger('click');
-      expect(control.element.closest('[style*="display: none"]')).toBeNull();
-    });
-
-    it.each([undefined, null, 'unsupported'])("uses classic when the backend default is %s", async (mode) => {
-      getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: mode });
-      const wrapper = mountView();
-      await flushPromises();
-
-      expect((wrapper.get('[data-testid="usage-view-default"] input[value="legacy_2_19_4"]').element as HTMLInputElement).checked).toBe(true);
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-      expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ usage_view_default: 'legacy_2_19_4' }));
-      expect(loadUsageView).not.toHaveBeenCalled();
-    });
-
-    it("saves the selected global default only with the normal form and reloads the most recent value", async () => {
-      let storedMode = 'legacy_2_19_4';
-      getSettings.mockImplementation(async () => ({ ...baseSettingsResponse, usage_view_default: storedMode }));
-      updateSettings.mockImplementation(async payload => {
-        storedMode = payload.usage_view_default;
-        return { ...baseSettingsResponse, ...payload };
-      });
-
-      for (const mode of ['latest', 'legacy_2_19_4']) {
-        const wrapper = mountView();
-        await flushPromises();
-        const control = wrapper.get('[data-testid="usage-view-default"]');
-        expect((control.get(`input[value="${storedMode}"]`).element as HTMLInputElement).checked).toBe(true);
-        const saves = updateSettings.mock.calls.length;
-        const refreshes = loadUsageView.mock.calls.length;
-        await control.get(`input[value="${mode}"]`).setValue(true);
-        expect(updateSettings).toHaveBeenCalledTimes(saves);
-        expect(loadUsageView).toHaveBeenCalledTimes(refreshes);
-        expect(storedMode).not.toBe(mode);
-        await wrapper.get('form').trigger('submit');
-        await flushPromises();
-        expect(updateSettings).toHaveBeenCalledTimes(saves + 1);
-        expect(loadUsageView).toHaveBeenCalledTimes(refreshes + 1);
-        expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ usage_view_default: mode, site_name: baseSettingsResponse.site_name }));
-        expect(updateSettings.mock.calls[saves][0]).not.toHaveProperty('usage_view');
-        expect(updateSettings.mock.calls[saves][0]).not.toHaveProperty('user_id');
-        expect(storedMode).toBe(mode);
-        wrapper.unmount();
-      }
-      const reopened = mountView();
-      await flushPromises();
-      expect((reopened.get('[data-testid="usage-view-default"] input[value="legacy_2_19_4"]').element as HTMLInputElement).checked).toBe(true);
-    });
-
-    it.each(['legacy_2_19_4', undefined])("uses the server readback %s after saving the global default", async (mode) => {
-      const wrapper = mountView();
-      await flushPromises();
-      await wrapper.get('[data-testid="usage-view-default"] input[value="latest"]').setValue(true);
-      updateSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: mode });
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-
-      expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ usage_view_default: 'latest' }));
-      expect((wrapper.get('[data-testid="usage-view-default"] input[value="legacy_2_19_4"]').element as HTMLInputElement).checked).toBe(true);
-      expect(loadUsageView).not.toHaveBeenCalled();
-    });
-
-    it.each(['legacy_2_19_4', 'latest'])("does not refresh the usage view when the saved default stays %s", async (mode) => {
-      getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: mode });
-      const wrapper = mountView();
-      await flushPromises();
-      const control = wrapper.get('[data-testid="usage-view-default"]');
-      const otherMode = mode === 'latest' ? 'legacy_2_19_4' : 'latest';
-      await control.get(`input[value="${otherMode}"]`).setValue(true);
-      await control.get(`input[value="${mode}"]`).setValue(true);
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-
-      expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ usage_view_default: mode }));
-      expect(loadUsageView).not.toHaveBeenCalled();
-      expect(showSuccess).toHaveBeenCalledWith('admin.settings.settingsSaved');
-    });
-
-    it("refreshes a changed server default even when the draft was unchanged", async () => {
-      getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: 'latest' });
-      updateSettings.mockResolvedValueOnce({ ...baseSettingsResponse, usage_view_default: 'legacy_2_19_4' });
-      const wrapper = mountView();
-      await flushPromises();
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-
-      expect(loadUsageView).toHaveBeenCalledTimes(1);
-      expect((wrapper.get('[data-testid="usage-view-default"] input[value="legacy_2_19_4"]').element as HTMLInputElement).checked).toBe(true);
-    });
-
-    it("waits for a successful save before refreshing and does not refresh again on an unchanged save", async () => {
-      const wrapper = mountView();
-      await flushPromises();
-      const control = wrapper.get('[data-testid="usage-view-default"]');
-      await control.get('input[value="latest"]').setValue(true);
-      let finishSave!: (settings: typeof baseSettingsResponse & { usage_view_default: string }) => void;
-      updateSettings.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
-      let finishRefresh!: () => void;
-      loadUsageView.mockImplementationOnce(() => new Promise<void>(resolve => { finishRefresh = resolve; }));
-
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-      expect(control.attributes('disabled')).toBeDefined();
-      expect(loadUsageView).not.toHaveBeenCalled();
-      finishSave({ ...baseSettingsResponse, usage_view_default: 'latest' });
-      await flushPromises();
-      expect(loadUsageView).toHaveBeenCalledTimes(1);
-      expect(control.attributes('disabled')).toBeDefined();
-      expect(showSuccess).not.toHaveBeenCalled();
-      finishRefresh();
-      await flushPromises();
-      expect(control.attributes('disabled')).toBeUndefined();
-      expect(showSuccess).toHaveBeenCalledWith('admin.settings.settingsSaved');
-
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-      expect(updateSettings).toHaveBeenCalledTimes(2);
-      expect(loadUsageView).toHaveBeenCalledTimes(1);
-    });
-
-    it("retains the draft after a failed global settings save and allows retry", async () => {
-      const wrapper = mountView();
-      await flushPromises();
-      const control = wrapper.get('[data-testid="usage-view-default"]');
-      await control.get('input[value="latest"]').setValue(true);
-      updateSettings.mockRejectedValueOnce(new Error('synthetic settings failure'));
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-
-      expect(showSuccess).not.toHaveBeenCalled();
-      expect(showError).toHaveBeenCalledWith('error');
-      expect(loadUsageView).not.toHaveBeenCalled();
-      expect((control.get('input[value="latest"]').element as HTMLInputElement).checked).toBe(true);
-      expect(control.attributes('disabled')).toBeUndefined();
-      await wrapper.get('form').trigger('submit');
-      await flushPromises();
-      expect(updateSettings).toHaveBeenCalledTimes(2);
-      expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ usage_view_default: 'latest' }));
-      expect(loadUsageView).toHaveBeenCalledTimes(1);
-      expect(showSuccess).toHaveBeenCalledWith('admin.settings.settingsSaved');
-    });
   });
 
   it("offers DeepSeek alongside existing search providers and saves its settings", async () => {

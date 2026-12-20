@@ -168,12 +168,6 @@ func (s *GatewayService) ForwardAsResponses(
 			return nil, fmt.Errorf("build upstream request: %w", err)
 		}
 		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
-		if err == nil {
-			if failure := peekUpstreamReasonFailure(resp); failure != nil {
-				_ = resp.Body.Close()
-				return nil, failure
-			}
-		}
 		s.rateLimitService.observeQualityResponse(upstreamReq.Context(), account, resp, err)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
@@ -194,7 +188,6 @@ func (s *GatewayService) ForwardAsResponses(
 		break
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	// Bill the final Anthropic effort after conversion and account normalization.
 	// For example, OpenAI xhigh is forwarded as output_config.effort=max.
@@ -561,7 +554,6 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 			}
 			if event.Delta != nil && event.Delta.StopReason != "" && finalResp != nil {
 				finalResp.StopReason = apicompat.AnthropicStopReasonPtr(event.Delta.StopReason)
-				finalResp.StopDetails = event.Delta.StopDetails
 			}
 		}
 
@@ -587,10 +579,6 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 	}
 
 	if failure := streamStatus.failure(); failure != nil {
-		if rejection := upstreamReasonFailure(0, resp.Header, []byte(extractCompatFailurePayload(failure.err))); rejection != nil {
-			WriteUpstreamReasonFailure(c, rejection, "responses", false)
-			return &ForwardResult{Usage: usage, UpstreamHeaders: resp.Header, Model: originalModel, UpstreamModel: mappedModel}, upstreamReasonTerminalError(rejection)
-		}
 		var sseErr *sseStreamErrorEventError
 		if errors.As(failure.err, &sseErr) && !usage.hasObservedTokens() && !isAnthropicCompatSafetyRejection([]byte(sseErr.RawData)) {
 			return nil, failure.err
@@ -795,10 +783,6 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 
 	finalizeStream := func() (*ForwardResult, error) {
 		if failure := stream.failure(); failure != nil {
-			if rejection := upstreamReasonFailure(0, resp.Header, []byte(extractCompatFailurePayload(failure.err))); rejection != nil {
-				WriteUpstreamReasonFailure(c, rejection, "responses", true)
-				return resultWithUsage(), upstreamReasonTerminalError(rejection)
-			}
 			return finishAnthropicCompatStreamFailure(c, writerSizeBeforeStream, failure, resultWithUsage(), func() {
 				writeAnthropicCompatResponsesStreamFailure(c, state, clientToolRestorer, failure)
 			})

@@ -30,9 +30,6 @@ func RegisterAdminRoutes(
 	}
 
 	admin := v1.Group("/admin")
-	if h.ModelPlaza != nil {
-		admin.Use(h.ModelPlaza.WatchCatalogue)
-	}
 	admin.Use(gin.HandlerFunc(adminAuth))
 	// 面板全局按用户限流（默认管理员豁免，可在系统设置中关闭豁免）
 	admin.Use(panelRateLimiter.Global())
@@ -375,8 +372,6 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Dashboard (vNext - raw path for MVP)
 		ops.GET("/dashboard/snapshot-v2", h.Admin.Ops.GetDashboardSnapshotV2)
 		ops.GET("/dashboard/overview", h.Admin.Ops.GetDashboardOverview)
-		ops.GET("/dashboard/gateway-health", h.Admin.Ops.GetGatewayHealth)
-		ops.GET("/dashboard/latency-report", h.Admin.Ops.LatencyReport)
 		ops.GET("/dashboard/network-series", h.Admin.Ops.NetworkSeries)
 		ops.GET("/dashboard/throughput-trend", h.Admin.Ops.GetDashboardThroughputTrend)
 		ops.GET("/dashboard/latency-histogram", h.Admin.Ops.GetDashboardLatencyHistogram)
@@ -411,7 +406,6 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		users.GET("", h.Admin.User.List)
 		users.GET("/live-usage", h.Admin.User.GetLiveUsage)
 		users.GET("/:id", h.Admin.User.GetByID)
-		users.GET("/:id/usage-view", h.Admin.User.GetUsageView)
 		users.POST("/:id/auth-identities", h.Admin.User.BindAuthIdentity)
 		users.POST("", h.Admin.User.Create)
 		users.PUT("/:id", h.Admin.User.Update)
@@ -473,10 +467,6 @@ func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
-	admin.GET("/channel-manager/accounts", h.Admin.Account.ChannelManagerAccounts)
-	admin.POST("/channel-manager/commands", h.Admin.Account.ChannelManagerCommand)
-	admin.GET("/channel-manager/commands/:operation", h.Admin.Account.ChannelManagerReceipt)
-	admin.POST("/channel-manager/accounts", h.Admin.Account.ChannelManagerCreate)
 	accounts := admin.Group("/accounts")
 	{
 		accounts.GET("/openai-request-timezones", h.Admin.Account.GetOpenAIRequestTimezones)
@@ -783,9 +773,6 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		adminSettings.POST("/ip-risk/unban", h.Admin.Setting.UnbanIPRisk)
 		adminSettings.POST("/ip-risk/check", h.Admin.Setting.CheckIPRisk)
 		adminSettings.GET("/astra-routing", h.Admin.Setting.GetAstraRouting)
-		adminSettings.GET("/upstream-response-policy", h.Admin.Setting.GetUpstreamContract)
-		adminSettings.PUT("/upstream-response-policy", h.Admin.Setting.SaveUpstreamContract)
-		adminSettings.GET("/upstream-response-policy/events", h.Admin.Setting.UpstreamContractEvents)
 		adminSettings.PUT("/astra-routing", h.Admin.Setting.UpdateAstraRouting)
 		adminSettings.GET("", h.Admin.Setting.GetSettings)
 		adminSettings.PUT("", h.Admin.Setting.UpdateSettings)
@@ -947,10 +934,6 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		usage.GET("", h.Admin.Usage.List)
 		usage.GET("/stats", h.Admin.Usage.Stats)
-		usage.GET("/latency-report", h.Admin.Usage.LatencyReport)
-		usage.GET("/connections", h.Admin.Usage.Connections)
-		usage.POST("/connections/edge", h.Admin.Usage.ImportEdgeConnections)
-		usage.GET("/:id/timing", h.Admin.Usage.Timing)
 		usage.GET("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
 		usage.POST("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
 		usage.GET("/discount-status", h.Admin.Usage.DiscountStatus)

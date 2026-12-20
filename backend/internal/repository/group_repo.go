@@ -121,12 +121,6 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetNillableVideoPrice480p(groupIn.VideoPrice480P).
 		SetNillableVideoPrice720p(groupIn.VideoPrice720P).
 		SetNillableVideoPrice1080p(groupIn.VideoPrice1080P).
-		SetVideoPricingMode(string(service.NormalizeVideoPricingMode(groupIn.VideoPricingMode))).
-		SetVideoPriceRules(encodeVideoPriceRules(groupIn.VideoPriceRules)).
-		SetVideoMaxInflightPerUser(groupIn.VideoMaxInflightPerUser).
-		SetNillableVideoPerRequestPrice480p(groupIn.VideoPerRequestPrice480P).
-		SetNillableVideoPerRequestPrice720p(groupIn.VideoPerRequestPrice720P).
-		SetNillableVideoPerRequestPrice1080p(groupIn.VideoPerRequestPrice1080P).
 		SetVideoModelPrices(service.NormalizeVideoModelPrices(groupIn.VideoModelPrices)).
 		SetNillableWebSearchPricePerCall(groupIn.WebSearchPricePerCall).
 		SetNillableSearchPricePer1k(groupIn.SearchPricePer1k).
@@ -371,12 +365,6 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetNillableVideoPrice1080p(groupIn.VideoPrice1080P).
 		SetVideoModelPrices(service.NormalizeVideoModelPrices(groupIn.VideoModelPrices)).
 		SetLongContextPricingEnabled(groupIn.LongContextPricingEnabled).
-		SetVideoPricingMode(string(service.NormalizeVideoPricingMode(groupIn.VideoPricingMode))).
-		SetVideoPriceRules(encodeVideoPriceRules(groupIn.VideoPriceRules)).
-		SetVideoMaxInflightPerUser(groupIn.VideoMaxInflightPerUser).
-		SetNillableVideoPerRequestPrice480p(groupIn.VideoPerRequestPrice480P).
-		SetNillableVideoPerRequestPrice720p(groupIn.VideoPerRequestPrice720P).
-		SetNillableVideoPerRequestPrice1080p(groupIn.VideoPerRequestPrice1080P).
 		SetModelPricing(modelPricing).
 		SetDefaultValidityDays(groupIn.DefaultValidityDays).
 		SetClaudeCodeOnly(groupIn.ClaudeCodeOnly).
@@ -456,15 +444,6 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		builder = builder.SetVideoPrice1080p(*groupIn.VideoPrice1080P)
 	} else {
 		builder = builder.ClearVideoPrice1080p()
-	}
-	if groupIn.VideoPerRequestPrice480P == nil {
-		builder = builder.ClearVideoPerRequestPrice480p()
-	}
-	if groupIn.VideoPerRequestPrice720P == nil {
-		builder = builder.ClearVideoPerRequestPrice720p()
-	}
-	if groupIn.VideoPerRequestPrice1080P == nil {
-		builder = builder.ClearVideoPerRequestPrice1080p()
 	}
 	if groupIn.WebSearchPricePerCall != nil {
 		builder = builder.SetWebSearchPricePerCall(*groupIn.WebSearchPricePerCall)

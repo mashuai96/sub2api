@@ -370,46 +370,6 @@ function mountModal(account = buildAccount(), renderGroupSelector = false) {
 }
 
 describe('EditAccountModal', () => {
-  it('does not restore source video or cache settings after switching platforms', async () => {
-    const account = buildAccount()
-    account.credentials = { ...account.credentials, video_protocol: 'openai_video' }
-    account.extra = { openai_small_input_guard_enabled: true, openai_small_input_guard_threshold: 750, source_only: 'must-not-leak' }
-    updateAccountMock.mockReset().mockResolvedValue(account)
-    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
-    const wrapper = mountModal(account)
-    await flushPromises()
-    await wrapper.get('[data-testid="edit-account-platform"]').setValue('anthropic')
-    await flushPromises()
-    await wrapper.get('#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-    const payload = updateAccountMock.mock.calls[0]?.[1]
-    expect(payload?.platform).toBe('anthropic')
-    expect(payload?.credentials?.video_protocol).toBeUndefined()
-    expect(payload?.extra?.source_only).toBeUndefined()
-    expect(payload?.extra?.openai_small_input_guard_enabled).toBeUndefined()
-    wrapper.unmount()
-  })
-  it('round-trips the small-input switch and threshold without clearing unrelated extra', async () => {
-    const account = buildAccount()
-    account.extra = { unrelated: 'keep' }
-    updateAccountMock.mockReset().mockResolvedValue(account)
-    const wrapper = mountModal(account)
-    await flushPromises()
-    expect(wrapper.get('[data-testid="small-input-enabled"]').attributes('aria-checked')).toBe('false')
-    await wrapper.get('[data-testid="small-input-enabled"]').trigger('click')
-    await wrapper.get('[data-testid="small-input-threshold"]').setValue(750)
-    await wrapper.get('#edit-account-form').trigger('submit.prevent'); await flushPromises()
-    const extra = updateAccountMock.mock.calls[0]?.[1]?.extra
-    expect(extra).toMatchObject({ unrelated: 'keep', openai_small_input_guard_enabled: true, openai_small_input_guard_threshold: 750 })
-    wrapper.unmount()
-    const restored = mountModal({ ...account, extra })
-    await flushPromises()
-    expect(restored.get<HTMLInputElement>('[data-testid="small-input-threshold"]').element.value).toBe('750')
-    await restored.get('[data-testid="small-input-enabled"]').trigger('click')
-    await restored.get('#edit-account-form').trigger('submit.prevent'); await flushPromises()
-    expect(updateAccountMock.mock.calls[1]?.[1]?.extra).toMatchObject({ unrelated: 'keep', openai_small_input_guard_enabled: false, openai_small_input_guard_threshold: 750 })
-    restored.unmount()
-  })
   it('announces gateway model settings independently and shares persistent dismissal', async () => {
     localStorage.removeItem('sub2api:new-feature-notices:v1:41')
     const pinia = createPinia()
@@ -463,6 +423,7 @@ describe('EditAccountModal', () => {
       model_mapping: account.credentials.model_mapping
     } })
   })
+
   it('keeps the target platform announcement independent, shared and persistent', async () => {
     const noticeId = NEW_FEATURE_NOTICES.accountEditPlatform
     localStorage.removeItem('sub2api:new-feature-notices:v1:41')
@@ -1522,39 +1483,6 @@ describe('EditAccountModal', () => {
     wrapper.unmount()
   })
 
-  it.each(['apikey', 'oauth', 'setup-token'])('saves 409 compatibility independently on %s accounts', async (type) => {
-    const account = buildAccount()
-    account.type = type
-    account.extra = { openai_passthrough: true, unrelated_flag: 'keep' }
-    updateAccountMock.mockReset().mockResolvedValue(account)
-    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
-    const selector = '[data-testid="edit-openai-409-compat"]'
-    for (const enabled of [true, false]) {
-      const wrapper = mountModal(account)
-      const control = wrapper.get(selector)
-      expect(control.attributes('aria-checked')).toBe(String(!enabled))
-      await control.trigger('click')
-      expect(control.attributes('aria-checked')).toBe(String(enabled))
-      await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-      await flushPromises()
-      expect(updateAccountMock).toHaveBeenCalledTimes(1)
-      const saved = updateAccountMock.mock.calls[0][1].extra
-      expect(saved.unrelated_flag).toBe('keep')
-      expect(saved.openai_passthrough).toBe(true)
-      if (enabled) expect(saved.openai_encrypted_content_409_compat).toBe(true)
-      else expect(saved).not.toHaveProperty('openai_encrypted_content_409_compat')
-      account.extra = saved
-      updateAccountMock.mockClear()
-      wrapper.unmount()
-    }
-  })
-
-  it('hides OpenAI 409 compatibility for other platforms', () => {
-    const wrapper = mountModal({ ...buildAccount(), platform: 'anthropic' })
-    expect(wrapper.find('[data-testid="edit-openai-409-compat"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it.each(['apikey', 'oauth'])('can opt a passthrough %s account into model filtering without changing groups', async (type) => {
     const account = buildAccount()
     account.type = type
@@ -1847,6 +1775,55 @@ describe('EditAccountModal', () => {
         { pattern: 'qwen*', protocol: 'anthropic' }
       ]
     })
+  })
+
+  it('edits the Ollama Cloud monthly credit in credits mode', async () => {
+    const account = buildAccount()
+    account.platform = 'ollama_cloud'
+    account.credentials = {
+      api_key: 'sk-ollama',
+      account_mode: 'ollama_credits',
+      api_protocol: 'chat_completions',
+      base_url: 'https://ollama.com/v1',
+      monthly_credit_usd: 60
+    }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    const wrapper = mountModal(account)
+    const input = wrapper.get('[data-testid="edit-ollama-monthly-credit-usd"]')
+    expect((input.element as HTMLInputElement).value).toBe('60')
+    await input.setValue('300')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).toMatchObject({
+      account_mode: 'ollama_credits',
+      monthly_credit_usd: 300
+    })
+  })
+
+  it('drops the Ollama Cloud monthly credit in legacy mode', async () => {
+    const account = buildAccount()
+    account.platform = 'ollama_cloud'
+    account.credentials = {
+      api_key: 'sk-ollama',
+      account_mode: 'ollama_legacy',
+      api_protocol: 'chat_completions',
+      base_url: 'https://ollama.com/v1',
+      monthly_credit_usd: 60
+    }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    const wrapper = mountModal(account)
+    expect(wrapper.find('[data-testid="edit-ollama-monthly-credit-usd"]').exists()).toBe(false)
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    const credentials = updateAccountMock.mock.calls[0]?.[1]?.credentials
+    expect(credentials).toMatchObject({ account_mode: 'ollama_legacy' })
+    expect('monthly_credit_usd' in credentials).toBe(false)
   })
 
   it('treats a legacy OpenCode account without account_mode as GO', async () => {
@@ -2334,6 +2311,53 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_responses_flatten_namespaces).toBe(
       true
     )
+  })
+
+  it('loads the Codex request compression toggle and writes false when it is cleared', async () => {
+    const account = buildAccount()
+    account.type = 'oauth'
+    account.extra = { codex_request_compression: true }
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="edit-codex-request-compression-toggle"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+
+    await toggle.trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.codex_request_compression).toBe(false)
+  })
+
+  it('submits the Codex request compression toggle when switched on', async () => {
+    const account = buildAccount()
+    account.type = 'oauth'
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="edit-codex-request-compression-toggle"]')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+
+    await toggle.trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.codex_request_compression).toBe(true)
+  })
+
+  it('omits the Codex request compression toggle for OpenAI API key accounts', async () => {
+    const account = buildAccount()
+    account.type = 'apikey'
+    const wrapper = mountModal(account)
+
+    expect(wrapper.find('[data-testid="edit-codex-request-compression-toggle"]').exists()).toBe(false)
   })
 
   it('writes the upstream request id header into extra only when it changes', async () => {

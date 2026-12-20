@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +35,7 @@ func TestUsageRecordsReadMiddleware(t *testing.T) {
 		r.ServeHTTP(w, req)
 		require.Equal(t, 204, w.Code)
 		for _, name := range []string{"X-Next-Cursor", "X-Has-More", "Retry-After", "X-Sub2api-Usage-Id", "X-Request-Id"} {
-			require.Contains(t, strings.ToLower(w.Header().Get("Access-Control-Expose-Headers")), strings.ToLower(name))
+			require.Contains(t, w.Header().Get("Access-Control-Expose-Headers"), name)
 		}
 		require.Contains(t, w.Header().Get("Access-Control-Allow-Headers"), "X-Goog-API-Key")
 	}

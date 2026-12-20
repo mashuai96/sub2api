@@ -57,27 +57,26 @@ func (c PerformanceConfig) Validate() error {
 
 type AccountPerformance struct {
 	// Display-only cache state. Safety evaluation always reads live SQL evidence.
-	StatisticsStatus    string                  `json:"statistics_status,omitempty"`
-	StatisticsUpdatedAt *time.Time              `json:"statistics_updated_at,omitempty"`
-	UpstreamError       upstreamstats.Evidence  `json:"upstream_error"`
-	RequestOutcomes     *AccountRequestOutcomes `json:"request_outcomes,omitempty"`
-	AccountID           int64                   `json:"account_id"`
-	AvgTPS              *float64                `json:"avg_tps"`
-	DegradationPercent  *float64                `json:"degradation_percent"`
-	AvgTTFTMs           *float64                `json:"avg_ttft_ms"`
-	AvgCachePercent     *float64                `json:"avg_cache_percent"`
-	CacheSamples        int                     `json:"cache_samples"`
-	TPSSamples          int                     `json:"tps_samples"`
-	TTFTSamples         int                     `json:"ttft_samples"`
-	QualitySamples      int                     `json:"quality_samples"`
-	Config              PerformanceConfig       `json:"config"`
-	Revision            int64                   `json:"revision"`
-	Paused              bool                    `json:"paused"`
-	PauseGeneration     int64                   `json:"pause_generation"`
-	PausedAt            *time.Time              `json:"paused_at"`
-	Reason              string                  `json:"reason"`
-	WindowStart         time.Time               `json:"window_start"`
-	WindowEnd           time.Time               `json:"window_end"`
+	StatisticsStatus    string                 `json:"statistics_status,omitempty"`
+	StatisticsUpdatedAt *time.Time             `json:"statistics_updated_at,omitempty"`
+	UpstreamError       upstreamstats.Evidence `json:"upstream_error"`
+	AccountID           int64                  `json:"account_id"`
+	AvgTPS              *float64               `json:"avg_tps"`
+	DegradationPercent  *float64               `json:"degradation_percent"`
+	AvgTTFTMs           *float64               `json:"avg_ttft_ms"`
+	AvgCachePercent     *float64               `json:"avg_cache_percent"`
+	CacheSamples        int                    `json:"cache_samples"`
+	TPSSamples          int                    `json:"tps_samples"`
+	TTFTSamples         int                    `json:"ttft_samples"`
+	QualitySamples      int                    `json:"quality_samples"`
+	Config              PerformanceConfig      `json:"config"`
+	Revision            int64                  `json:"revision"`
+	Paused              bool                   `json:"paused"`
+	PauseGeneration     int64                  `json:"pause_generation"`
+	PausedAt            *time.Time             `json:"paused_at"`
+	Reason              string                 `json:"reason"`
+	WindowStart         time.Time              `json:"window_start"`
+	WindowEnd           time.Time              `json:"window_end"`
 }
 
 // Snapshot callers own the returned evidence; do not expose cache pointers.
@@ -100,11 +99,6 @@ func cloneAccountPerformance(in *AccountPerformance) *AccountPerformance {
 		out.StatisticsUpdatedAt = &at
 	}
 	out.UpstreamError.Percent = clone(in.UpstreamError.Percent)
-	if in.RequestOutcomes != nil {
-		outcomes := *in.RequestOutcomes
-		outcomes.Percent = clone(in.RequestOutcomes.Percent)
-		out.RequestOutcomes = &outcomes
-	}
 	for _, bounds := range []*PerformanceBounds{&out.Config.TPS, &out.Config.TTFT, &out.Config.Degradation, &out.Config.UpstreamError} {
 		bounds.Min, bounds.Max = clone(bounds.Min), clone(bounds.Max)
 	}

@@ -108,8 +108,6 @@ const (
 	FieldImageSizeBreakdown = "image_size_breakdown"
 	// FieldVideoCount holds the string denoting the video_count field in the database.
 	FieldVideoCount = "video_count"
-	// FieldVideoQuality holds the string denoting the video_quality field in the database.
-	FieldVideoQuality = "video_quality"
 	// FieldVideoResolution holds the string denoting the video_resolution field in the database.
 	FieldVideoResolution = "video_resolution"
 	// FieldVideoDurationSeconds holds the string denoting the video_duration_seconds field in the database.
@@ -120,8 +118,6 @@ const (
 	FieldCustomerCostDetails = "customer_cost_details"
 	// FieldQueueTiming holds the string denoting the queue_timing field in the database.
 	FieldQueueTiming = "queue_timing"
-	// FieldCacheReadBilling holds the string denoting the cache_read_billing field in the database.
-	FieldCacheReadBilling = "cache_read_billing"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// EdgeUser holds the string denoting the user edge name in mutations.
@@ -223,13 +219,11 @@ var Columns = []string{
 	FieldImageSizeSource,
 	FieldImageSizeBreakdown,
 	FieldVideoCount,
-	FieldVideoQuality,
 	FieldVideoResolution,
 	FieldVideoDurationSeconds,
 	FieldCacheTTLOverridden,
 	FieldCustomerCostDetails,
 	FieldQueueTiming,
-	FieldCacheReadBilling,
 	FieldCreatedAt,
 }
 
@@ -558,11 +552,6 @@ func ByImageSizeSource(opts ...sql.OrderTermOption) OrderOption {
 // ByVideoCount orders the results by the video_count field.
 func ByVideoCount(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldVideoCount, opts...).ToFunc()
-}
-
-// ByVideoQuality orders the results by the video_quality field.
-func ByVideoQuality(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoQuality, opts...).ToFunc()
 }
 
 // ByVideoResolution orders the results by the video_resolution field.

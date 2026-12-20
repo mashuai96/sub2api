@@ -24,7 +24,6 @@ type RuntimeConfig struct {
 	RegionalAuthFile        string                   `mapstructure:"regional_auth_file"`
 	RegionalSchedulerFile   string                   `mapstructure:"regional_scheduler_file"`
 	Role                    string                   `mapstructure:"role"`
-	DisableBackgroundJobs   bool                     `mapstructure:"disable_background_jobs"`
 	ServerlessID            string                   `mapstructure:"serverless_id"`
 	ServerlessEndpoint      string                   `mapstructure:"serverless_endpoint"`
 	ServerlessRegion        string                   `mapstructure:"serverless_region"`
@@ -34,7 +33,7 @@ type RuntimeConfig struct {
 }
 
 func (c *Config) RunsBackgroundJobs() bool {
-	return c == nil || (c.Runtime.Role != RuntimeRoleGateway && !c.Runtime.DisableBackgroundJobs)
+	return c == nil || c.Runtime.Role != RuntimeRoleGateway
 }
 
 func (c *Config) validateRuntime() error {

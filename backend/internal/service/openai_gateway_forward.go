@@ -110,9 +110,6 @@ func openAIClientModelFromContext(ctx context.Context, fallback string) string {
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, resultErr error) {
-	if c != nil && account != nil && account.Platform == PlatformOpenAI && account.Extra[openAI409CompatExtra] == true {
-		c.Set("openai_409_client_prompt_cache_key", strings.TrimSpace(gjson.GetBytes(body, "prompt_cache_key").Str))
-	}
 	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
 	s.configureCacheReadProjection(usageProjection, ctx, c, account, body)
 	defer func() {
@@ -159,11 +156,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return nil, rejectGatewayRequest(c, writeResponsesError, err.Error(), err)
 	}
 	ctx = s.withOAuth429Routing(ctx, gjson.GetBytes(body, "model").String(), IsOpenAIResponsesCompactPath(c))
-	if err := s.checkExtractionAccount(ctx, c, account); err != nil {
-		return nil, err
-	}
-	finishPreparation := requesttiming.Observe(ctx, "forward_admission")
-	defer func() { finishPreparation() }()
 	preparedCtx, preparedBody, prepareErr := s.prepareOpenAIAgentOAuthReplayForTransport(ctx, account, body, GetOpenAIClientTransport(c) != OpenAIClientTransportWS)
 	if prepareErr != nil {
 		return nil, prepareErr
@@ -176,8 +168,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			s.attributeRegionalConnectionResult(ctx, c, account, result)
 		}
 	}()
-	admissionModel := gjson.GetBytes(body, "model").String()
-	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, admissionModel)
+	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, gjson.GetBytes(body, "model").String())
 	if admissionErr != nil {
 		return nil, admissionErr
 	}
@@ -187,9 +178,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		endpoint += "/compact"
 	}
 	ctx = WithObservationRequestEffort(ctx, body)
-	ctx, errorScope := withPriorityAttemptScope(ctx, admissionModel, endpoint)
+	ctx, errorScope := withPriorityAttemptScope(ctx, gjson.GetBytes(body, "model").String(), endpoint)
 	defer func() { errorScope.finish(result) }()
-	ctx = s.withOpenAIHTTPBudget(ctx, c, body)
+	ctx = s.withOpenAIHTTPBudget(ctx, c)
 	var finishMeter func(*OpenAIForwardResult, error) error
 	var meterErr error
 	ctx, finishMeter, meterErr = s.beginRegionalMeter(ctx, c, account, body)
@@ -201,11 +192,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 	defer func() { resultErr = regionalMeterFinishForward(ctx, result, resultErr, finishMeter) }()
 	ctx = s.withRequestTimezoneEgress(ctx, account)
-	timezoneDone := requesttiming.Observe(ctx, "forward_timezone")
 	if r := openAIAgentRecoveryFromContext(ctx); r == nil || !r.omittedHistory {
 		body = s.normalizeRequestTimezone(ctx, account, body, "http")
 	}
-	timezoneDone()
 	if astraSchedulingAppliesToRequest(s.cfg.AstraRouting(ctx), account, gjson.GetBytes(body, "model").String(), getOpenAIGroupIDFromContext(c)) {
 		if err := s.checkAstraSchedulingRoute(ctx, account); err != nil {
 			return nil, err
@@ -321,8 +310,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return nil, err
 	}
 	startTime := requesttiming.Now(ctx)
-	finishPreparation()
-	finishPreparation = requesttiming.Observe(ctx, "forward_normalize")
 	// Record the pre-forward wait for the usage log without changing the
 	// forward-scope Duration/FirstTokenMs used by scheduling and ops.
 	defer func() {
@@ -364,11 +351,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return nil, err
 	}
 	if account.IsSIWCEnabled() {
-		finishPreparation()
 		return s.forwardSIWC(ctx, c, account, body, startTime)
 	}
 	if !account.IsExcelOAuth() && account.IsPrismBrowserEnabledForModel(modelForBPS) && s.prismBrowserGloballyEnabled(ctx) {
-		finishPreparation()
 		if account.OpenAIRequestProxyEnabled() {
 			return nil, writeOpenAIRequestProxyError(c, "openai_proxy_route_unsupported", "Request proxy routing is unavailable for Prism")
 		}
@@ -379,7 +364,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return nil, errors.New("bps probe path is unavailable")
 	}
 	if account.IsExcelBPSEnabledForModel(modelForBPS) && s.excelBPSGloballyEnabled(ctx) {
-		finishPreparation()
 		return s.forwardExcelBPS(withOpenAITransportMode(ctx, "bps"), c, account, body, startTime)
 	}
 	proxyCtx, releaseProxy, proxyErr := s.beginOpenAIRequestProxy(ctx, c, account)
@@ -405,7 +389,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		body, _ = apicompat.ApplyCodexLegacyContext(ctx, body)
 		view := newOpenAIRequestView(body)
 		SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
-		finishPreparation()
 		return s.forwardOpenAIPassthrough(ctx, c, account, body, body, view.Model, false,
 			extractOpenAIReasoningEffortFromBody(body, view.Model), view.Stream, startTime)
 	}
@@ -533,7 +516,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	originalModel := openAIClientModelFromContext(ctx, reqModel)
 
 	if account.Platform == PlatformGrok {
-		finishPreparation()
 		return s.forwardGrokResponses(ctx, c, account, body, originalModel, reqStream, startTime)
 	}
 
@@ -551,7 +533,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			body = normalized
 			originalBody = normalized
 		}
-		if normalized, changed, normalizeErr := normalizeOpenAIAPIKeyStoreFalseReasoningReplayProtected(body, isOpenAIResponsesCompactPath(c), s.preserveOpenAIAgentHistoryContext(ctx, body)); normalizeErr != nil {
+		if normalized, changed, normalizeErr := normalizeOpenAIAPIKeyStoreFalseReasoningReplayProtected(body, isOpenAIResponsesCompactPath(c), s.preserveOpenAIAgentHistory(body)); normalizeErr != nil {
 			return nil, normalizeErr
 		} else if changed {
 			body = normalized
@@ -566,7 +548,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 
 	if (isOpenAINativeCompactionV2(c) && shouldForwardDeepSeekResponsesCompactViaChatCompletions(account, body)) ||
 		shouldForwardDeepSeekResponsesLiteViaChatCompletions(account, body) {
-		finishPreparation()
 		return s.forwardResponsesViaRawChatCompletions(ctx, c, account, body, startTime)
 	}
 	// 上游协议统一由 resolveUpstreamProtocol 判定（按模型分流时带上游模型目录）。OpenAI API Key 账号只会落到
@@ -594,17 +575,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				return nil, fmt.Errorf("restore legacy Responses token limit: %w", err)
 			}
 		}
-		finishPreparation()
 		return s.forwardResponsesViaNativeAnthropic(ctx, c, account, body, reqModel)
 	case APIProtocolChatCompletions:
-		finishPreparation()
 		return s.forwardResponsesViaRawChatCompletions(ctx, c, account, body, startTime)
 	}
 	SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
 	if account.IsOpenAI() && (account.IsOpenAIApiKey() || account.IsOpenAIOAuthLike()) {
-		replayDone := requesttiming.Observe(ctx, "forward_reasoning_replay")
-		normalizedReasoningBody, reasoningChanged, reasoningErr := normalizeOpenAIResponsesReasoningContentReplayProtected(body, s.preserveOpenAIAgentHistoryContext(ctx, body))
-		replayDone()
+		normalizedReasoningBody, reasoningChanged, reasoningErr := normalizeOpenAIResponsesReasoningContentReplayProtected(body, s.preserveOpenAIAgentHistory(body))
 		if reasoningErr != nil {
 			return nil, fmt.Errorf("normalize OpenAI Responses reasoning content replay: %w", reasoningErr)
 		}
@@ -685,7 +662,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		reasoningEffort := extractOpenAIReasoningEffortFromView(requestView, mappedModel)
 		// 国产模型默认 effort 补充：也要用 mappedModel 判定是否是 passback-required 上游。
 		reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, mappedModel)
-		finishPreparation()
 		return s.forwardOpenAIPassthrough(
 			ctx,
 			c,
@@ -700,16 +676,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		)
 	}
 
-	finishPreparation()
-	finishPreparation = requesttiming.Observe(ctx, "forward_native_policy")
 	bodyModified := false
 	clientPromptCacheKey := promptCacheKey
 	var reqBody map[string]any
 	ensureReqBody := func() (map[string]any, error) {
 		if requestView.HasPatches() {
-			patchDone := requesttiming.Observe(ctx, "forward_json_patch")
 			patchedBody, patchErr := requestView.ApplyPatches()
-			patchDone()
 			if patchErr != nil {
 				return nil, patchErr
 			}
@@ -721,9 +693,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if reqBody != nil {
 			return reqBody, nil
 		}
-		decodeDone := requesttiming.Observe(ctx, "forward_json_decode")
 		decoded, decodeErr := requestView.Decode(c)
-		decodeDone()
 		if decodeErr != nil {
 			return nil, rejectGatewayRequest(c, writeResponsesError, "Failed to parse request body", decodeErr)
 		}
@@ -1161,8 +1131,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 	}
 
-	finishPreparation()
-	finishPreparation = requesttiming.Observe(ctx, "forward_serialize")
 	if bodyModified {
 		if requestView.HasPatches() {
 			if patchedBody, patchErr := requestView.ApplyPatches(); patchErr == nil {
@@ -1195,8 +1163,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		requestView = newOpenAIRequestView(body)
 		reqBody = nil
 	}
-	finishPreparation()
-	finishPreparation = requesttiming.Observe(ctx, "forward_lineage_auth")
 	// Run after orphan-output filtering and all request-map rebuilds so a
 	// compaction trigger cannot remain ahead of surviving history items.
 	if normalizedBody, changed, normalizeErr := normalizeCompactionTriggerInputOrderValidated(body, bodyValidated); normalizeErr != nil {
@@ -1274,7 +1240,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return nil, err
 	}
 	SetOpsUpstreamModel(c, upstreamModel)
-	finishPreparation()
 
 	// Native WS keeps its retry policy. HTTP SSE acceleration may fall back
 	// only after a local pre-send rejection or an eligible handshake failure.
@@ -1595,7 +1560,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 
 	httpInvalidEncryptedContentRetryTried := false
-	compat409 := newOpenAI409Compat(ctx, c, account, body)
 	nativeHTTPAttempts := 0
 	compactModelFallbackRetried := false
 	agentTaskRecoveryTried := false
@@ -1606,9 +1570,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	rejectedFieldRetryState := openAIResponsesRejectedFieldRetryStateForRequest(c, body)
 	// HTTP 400 and pre-output SSE rejection share one same-account retry.
 	recoverInvalidEncryptedContentHTTP := func(resp *http.Response, rejection []byte) (bool, error) {
-		if acxRecoveryV1DeniesReplay(rejection) {
-			return false, nil
-		}
 		if s.openAILegacyCompatibility() || isControlledExperiment(ctx) || openAIAgentRecoveryPreservesHistory(ctx) || httpInvalidEncryptedContentRetryTried || ctx.Err() != nil ||
 			(c != nil && c.Request != nil && c.Request.Context().Err() != nil) || openAIStreamClientOutputStarted(c, false) {
 			return false, nil
@@ -1628,9 +1589,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		requestView = newOpenAIRequestView(body)
 		reqBody = nil
 		httpInvalidEncryptedContentRetryTried = true
-		if c != nil {
-			c.Set(openAIHTTPEncryptedRetryUsed, true)
-		}
 		rejectedFieldRetryState.remember(body)
 		if resp.Body != nil {
 			_ = resp.Body.Close()
@@ -1647,23 +1605,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		return true, nil
 	}
 	for {
-		finishPreparation = requesttiming.Observe(ctx, "forward_http_attempt_prepare")
-		admissionDone := requesttiming.Observe(ctx, "http_account_recheck")
 		latest, admissionErr := s.admitOpenAITurn(ctx, c, account, extractOpenAICodexTicketModel(body), body)
-		admissionDone()
 		if admissionErr != nil {
 			return nil, admissionErr
 		}
 		account = latest
-		if !s.trustedACXAccount(account) && compat409 != nil && !compat409.retried && account.ID == compat409.accountID && account.Extra[openAI409CompatExtra] == true {
-			if filtered := compat409.filter(s, ctx, body); len(filtered) != len(body) || !bytes.Equal(filtered, body) {
-				body, requestView, reqBody = filtered, newOpenAIRequestView(filtered), nil
-				rejectedFieldRetryState.remember(body)
-			}
-		}
-		tokenDone := requesttiming.Observe(ctx, "http_credential_prepare")
 		token, _, err = s.GetAccessToken(ctx, account)
-		tokenDone()
 		if err != nil {
 			return nil, err
 		}
@@ -1694,16 +1641,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 
 		// Send request
-		ticketDone := requesttiming.Observe(ctx, "http_ticket_prepare")
-		ticketErr := s.applyOpenAICodexTicket(ctx, account, extractOpenAICodexTicketModel(body), upstreamReq.Header)
-		ticketDone()
-		if ticketErr != nil {
+		if err := s.applyOpenAICodexTicket(ctx, account, extractOpenAICodexTicketModel(body), upstreamReq.Header); err != nil {
 			if headerGuard != nil {
 				headerGuard.close()
 			}
-			return nil, ticketErr
+			return nil, err
 		}
-		upstreamReq, conflict := withACXConflictAttempt(upstreamReq)
 		completeAgentRecovery, recoveryErr := s.prepareOpenAIAgentRecoveryAttempt(ctx, account, upstreamReq)
 		if recoveryErr != nil {
 			if headerGuard != nil {
@@ -1712,7 +1655,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return nil, recoveryErr
 		}
 		defer completeAgentRecovery(false) // revoke pending exposure on every early return
-		finishPreparation()
 		upstreamStart := time.Now()
 		// Snapshot the client-visible byte count before the attempt so the reset
 		// retry below can prove this attempt wrote nothing (keepalive comments are
@@ -1724,12 +1666,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			nativeHTTPAttempts++
 			return s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		}()
-		if conflict.stop != nil {
-			if headerGuard != nil {
-				headerGuard.close()
-			}
-			return nil, conflict.stop
-		}
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		var phaseTimeout *openAIHTTPPhaseTimeout
 		if errors.As(err, &phaseTimeout) {
@@ -1799,7 +1735,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamCode := extractUpstreamErrorCode(respBody)
-			if !acxRecoveryV1DeniesReplay(respBody) && !isControlledExperiment(ctx) && !openAIAgentRecoveryPreservesHistory(ctx) && !agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
+			if !isControlledExperiment(ctx) && !openAIAgentRecoveryPreservesHistory(ctx) && !agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
 				agentTaskRecoveryTried = true
 				expectedTaskID := account.GetCredential("task_id")
 				if err := s.recoverAgentIdentityTask(ctx, account, expectedTaskID); err != nil {
@@ -1809,39 +1745,14 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			respBody = s.redactAgentIdentitySensitiveBody(ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
-			if !httpInvalidEncryptedContentRetryTried && nativeHTTPAttempts == 1 {
-				if next, retry := compat409.recover(s, ctx, c, account, resp, respBody, body, errorBodyComplete); retry {
-					httpInvalidEncryptedContentRetryTried = true
-					body, requestView, reqBody = next, newOpenAIRequestView(next), nil
-					rejectedFieldRetryState.remember(body)
-					completeAgentRecovery(false)
-					continue
-				}
-			}
-			if failure := s.acxFinalFailure(c, account, resp, respBody, errorBodyComplete); failure != nil {
-				s.acxCaps.noteConflict(conflict.key, resp, failure)
-				return nil, failure
-			}
-			if failure := openAIClassifiedFailure(account, resp.StatusCode, resp.Header, respBody); classifiedFailureStopsCompatibility(failure, errorBodyComplete) {
-				// An incomplete rejection never grants replay permission.
-				restrictIncompleteErrorReplay(failure, errorBodyComplete)
-				recordACXRiskUnavailable(c, account, resp.Header, failure)
-				return nil, failure
-			}
-			if !acxRecoveryV1DeniesReplay(respBody) && resp.StatusCode == http.StatusBadRequest && isOpenAIInvalidEncryptedContentError(upstreamCode, extractUpstreamErrorMessage(respBody)) {
+			if resp.StatusCode == http.StatusBadRequest && isOpenAIInvalidEncryptedContentError(upstreamCode, extractUpstreamErrorMessage(respBody)) {
 				markInvalidEncryptedContentLineage("http", body, respBody)
 				if retry, retryErr := recoverInvalidEncryptedContentHTTP(resp, respBody); retryErr != nil {
 					return nil, retryErr
 				} else if retry {
 					continue
 				}
-				if compat409 != nil && compat409.retried {
-					return s.handleErrorResponse(ctx, resp, c, account, body, resolveOpenAIErrorSchedulingModel(billingModel, upstreamModel))
-				}
-				if next, clean, changed := s.prepareOpenAI400HistoryRecovery(ctx, c, account, body, nativeHTTPAttempts); changed && !acxRecoveryV1DeniesReplay(respBody) {
-					if c != nil {
-						c.Set(openAIHTTPEncryptedRetryUsed, true)
-					}
+				if next, clean, changed := s.prepareOpenAI400HistoryRecovery(ctx, c, account, body, nativeHTTPAttempts); changed {
 					ctx, body = next, clean
 					c.Request = c.Request.WithContext(next)
 					requestView, reqBody = newOpenAIRequestView(body), nil
@@ -1941,7 +1852,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return s.handleErrorResponse(ctx, resp, c, account, body, resolveOpenAIErrorSchedulingModel(billingModel, upstreamModel))
 		}
 		defer func() { _ = resp.Body.Close() }()
-		defer beginUpstreamProbeObservation(c, resp)()
 
 		if mapping, ok := openAIResponsesClientToolMapping(c); ok && isEventStreamResponse(resp.Header) {
 			maxLineSize := defaultMaxLineSize
@@ -1978,7 +1888,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 
 			var agentRecoveryErr *OpenAIAgentRecoveryError
-			if streamResult != nil && (errors.As(err, &agentRecoveryErr) || IsOpenAIClassifiedTerminalError(err)) {
+			if streamResult != nil && errors.As(err, &agentRecoveryErr) {
 				downstreamDeliveryErr = err
 				streamResult.agentCompleted = false
 				err = nil
@@ -2015,7 +1925,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				// the same account; the reset is a transport incident, not an account
 				// failure, so no failover/health bookkeeping is involved.
 				var resetFailoverErr *UpstreamFailoverError
-				if !connectionResetRetryUsed && !openAIAgentRecoveryPreservesHistory(ctx) && errors.As(err, &resetFailoverErr) && !resetFailoverErr.RecoveryReplayDenied && openAIUpstreamResetRetryAllowed(
+				if !connectionResetRetryUsed && !openAIAgentRecoveryPreservesHistory(ctx) && errors.As(err, &resetFailoverErr) && openAIUpstreamResetRetryAllowed(
 					c, upstreamReq, ctx, attemptOutputSizeBefore, resetFailoverErr.ConnectionResetBeforeOutput,
 				) {
 					connectionResetRetryUsed = true
@@ -2432,7 +2342,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 	if err != nil {
 		return nil, err
 	}
-	bindOpenAIReplayBody(req, body)
 	req = req.WithContext(WithHTTPUpstreamProfile(req.Context(), HTTPUpstreamProfileOpenAI))
 
 	// Build authentication for this request. Agent Identity signs a fresh

@@ -39,12 +39,6 @@
         @exit-fullscreen="exitFullscreen"
       />
 
-      <RouterLink v-if="opsEnabled && hasLoadedOnce && !isFullscreen" to="/admin/ops/gateway-health"
-        class="card group flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-teal-500 px-5 py-4 hover:bg-teal-50/50 dark:hover:bg-teal-900/10">
-        <span class="text-base font-semibold">{{ t('admin.ops.gatewayHealth.title') }}</span>
-        <span class="text-sm text-gray-500 dark:text-dark-300">{{ t('admin.ops.gatewayHealth.open') }} →</span>
-      </RouterLink>
-
       <!-- Row: Concurrency + Throughput -->
       <div v-if="opsEnabled && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <div class="lg:col-span-1 min-h-[360px]">
@@ -90,7 +84,6 @@
         />
       </div>
 
-      <LatencyObservabilityPanel v-if="opsEnabled && hasLoadedOnce" ops collapsible :platform="platform" :start-date="overview?.start_time" :end-date="overview?.end_time" :group-id="groupId ?? undefined" :refresh-token="dashboardRefreshToken" />
 
       <OpsNetworkChart v-if="opsEnabled && hasLoadedOnce" :refresh-token="dashboardRefreshToken" />
 
@@ -156,7 +149,6 @@ import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import LatencyObservabilityPanel from '@/components/admin/usage/LatencyObservabilityPanel.vue'
 import OpsNetworkChart from './components/OpsNetworkChart.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import {

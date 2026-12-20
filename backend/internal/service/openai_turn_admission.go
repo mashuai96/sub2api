@@ -10,9 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,23 +19,6 @@ import (
 // It must never fall back to the scheduler's eventually consistent cache.
 type OpenAITurnAdmissionReader interface {
 	GetOpenAITurnAdmission(context.Context, int64) (*Account, *Account, error)
-}
-
-type OpenAITurnAdmissionSnapshot struct {
-	Account                 *Account
-	Parent                  *Account
-	IndependentControlsRead bool
-	AuthConnectionsManaged  *bool
-}
-
-type OpenAITurnAdmissionSnapshotReader interface {
-	GetOpenAITurnAdmissionSnapshot(context.Context, int64) (*OpenAITurnAdmissionSnapshot, error)
-}
-
-// This output lives only during one admission call. It is never serialized,
-// placed in scheduler caches or reused for another attempt/WS turn.
-type openAITurnAuthority struct {
-	managed *bool
 }
 
 // OpenAITurnAdmissionError is a local, PRE-SEND rejection, not an upstream
@@ -270,7 +251,6 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 	selected *Account,
 	groupID int64,
 	enforceGroup bool,
-	authority ...*openAITurnAuthority,
 ) (*Account, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -294,7 +274,6 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 	latest := selected
 	var parent *Account
 	authoritativeRead := false
-	independentControlsRead := false
 	if s.schedulerSnapshot != nil && s.schedulerSnapshot.localSnapshotReader != nil {
 		// A regional reader is authoritative for every pre-send recheck. Its TTL
 		// and persistence fence must never be bypassed by the process admission
@@ -336,23 +315,8 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 			if reader != nil && !authoritativeRead {
 				authoritativeRead = true
 				readCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-				readCtx = requesttiming.WithIOPhase(readCtx, "admission")
 				var err error
-				if projected, ok := s.accountRepo.(OpenAITurnAdmissionSnapshotReader); ok {
-					var snapshot *OpenAITurnAdmissionSnapshot
-					snapshot, err = projected.GetOpenAITurnAdmissionSnapshot(readCtx, selected.ID)
-					if err == nil && snapshot != nil {
-						latest, parent = snapshot.Account, snapshot.Parent
-						independentControlsRead = snapshot.IndependentControlsRead
-						if len(authority) > 0 && authority[0] != nil {
-							authority[0].managed = snapshot.AuthConnectionsManaged
-						}
-					} else if err == nil {
-						err = errors.New("empty admission snapshot")
-					}
-				} else {
-					latest, parent, err = reader.GetOpenAITurnAdmission(readCtx, selected.ID)
-				}
+				latest, parent, err = reader.GetOpenAITurnAdmission(readCtx, selected.ID)
 				cancel()
 				if err != nil || latest == nil || latest.ID != selected.ID {
 					return nil, denyOpenAITurn("latest_state_unavailable")
@@ -373,7 +337,7 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 	// Independent AI pauses must be checked at the final send boundary as well
 	// as slot acquisition. The normal account admission cache cannot grant
 	// permission after an AI control transaction paused the selected account.
-	if !independentControlsRead && s != nil && s.accountRepo != nil && (s.schedulerSnapshot == nil || s.schedulerSnapshot.localSnapshotReader == nil) {
+	if s != nil && s.accountRepo != nil && (s.schedulerSnapshot == nil || s.schedulerSnapshot.localSnapshotReader == nil) {
 		if guard, ok := s.accountRepo.(interface {
 			AIOpsRuntime(context.Context, []int64) (map[int64]AIOpsRuntime, error)
 		}); ok {
@@ -427,7 +391,7 @@ func (s *OpenAIGatewayService) latestOpenAITurnAccountForGroup(
 		return nil, denyOpenAITurn("group_membership_changed")
 	}
 	enforceGroup = enforceGroup && (s == nil || !simpleModeAccountScope(ctx, s.cfg))
-	if enforceGroup && !extractionPinAllowsGroup(ctx, latest, &groupID) {
+	if enforceGroup {
 		if (groupID != 0 && !slices.Contains(latest.GroupIDs, groupID)) ||
 			(groupID == 0 && len(latest.GroupIDs) != 0) {
 			return nil, denyOpenAITurn("group_membership_changed")
@@ -453,8 +417,7 @@ func (s *OpenAIGatewayService) admitOpenAITurn(ctx context.Context, c *gin.Conte
 		ctx = WithOpenAIImageGenerationRequest(ctx, outboundModel, payload[0])
 	}
 	groupID, enforceGroup := openAITurnAdmissionGroupFromContext(c)
-	var authority openAITurnAuthority
-	latest, err := s.admitOpenAITurnWithGroup(ctx, selected, outboundModel, groupID, enforceGroup, &authority)
+	latest, err := s.admitOpenAITurnWithGroup(ctx, selected, outboundModel, groupID, enforceGroup)
 	if err != nil {
 		return nil, err
 	}
@@ -463,16 +426,7 @@ func (s *OpenAIGatewayService) admitOpenAITurn(ctx context.Context, c *gin.Conte
 			return nil, denyOpenAITurn("media_file_unavailable")
 		}
 	}
-	if c != nil && c.Request != nil && c.Request.Method == "POST" && GetOpenAIClientTransport(c) != OpenAIClientTransportWS && latest.Platform == PlatformOpenAI && latest.Type == AccountTypeAPIKey && !latest.IsPoolMode() {
-		canonical := canonicalOpenAIAccountSchedulingModel(latest, outboundModel)
-		if !s.getOpenAIAccountModelTransientState().admitProbe(latest.ID, canonical, c.Request.Context().Done(), time.Now()) {
-			if c.Writer != nil && !c.Writer.Written() && c.Writer.Header().Get("Retry-After") == "" {
-				c.Header("Retry-After", "1")
-			}
-			return nil, denyOpenAITurn("model_runtime_blocked")
-		}
-	}
-	return s.prepareAuthConnection(ctx, c, latest, selected, outboundModel, authority.managed)
+	return s.prepareAuthConnection(ctx, c, latest, selected, outboundModel)
 }
 
 // admitOpenAITurnForGroup is used by connection-pool callbacks, which run
@@ -501,18 +455,8 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	outboundModel string,
 	groupID int64,
 	enforceGroup bool,
-	authority ...*openAITurnAuthority,
 ) (*Account, error) {
-	if permit := extractionrisk.FromContext(ctx); permit != nil {
-		if err := permit.Check(ctx); err != nil {
-			extractionrisk.ReportDenial(ctx, err)
-			return nil, err
-		}
-		if permit.TargetGroupID > 0 {
-			groupID, enforceGroup = permit.TargetGroupID, true
-		}
-	}
-	latest, err := s.latestOpenAITurnAccountForGroup(ctx, selected, groupID, enforceGroup, authority...)
+	latest, err := s.latestOpenAITurnAccountForGroup(ctx, selected, groupID, enforceGroup)
 	if err != nil {
 		return nil, err
 	}
@@ -547,7 +491,7 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	if reason := openAIImageRequestRejection(ctx, latest, outboundModel); reason != "" {
 		return nil, denyOpenAITurn(reason)
 	}
-	if !s.getOpenAIAccountModelTransientState().blockedUntilFor(latest.ID, openAIAccountModelTransientModel(outboundModel), time.Now(), false).IsZero() {
+	if s.getOpenAIAccountModelTransientState().isBlocked(latest.ID, openAIAccountModelTransientModel(outboundModel), time.Now()) {
 		return nil, denyOpenAITurn("model_runtime_blocked")
 	}
 	if latest.IsOpenAI() && (latest.isRateLimitActiveForKey(outboundModel) ||

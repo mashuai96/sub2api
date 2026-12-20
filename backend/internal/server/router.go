@@ -63,17 +63,11 @@ func SetupRouter(
 		r.Use(middleware2.SubsiteTenant(handlers.Subsite.Service()))
 	}
 	// 应用中间件
-	r.Use(middleware2.StripExternalACXHeaders())
 	r.Use(middleware2.RequestLogger())
 	// 将客户端 IP + UA 注入 request context，供 token 签发/会话绑定/审计日志统一读取。
 	// 解析模式按请求快照：兼容开关开启时信任原始转发头，关闭时使用 server.trusted_proxies。
 	r.Use(middleware2.SessionBindingContext(cfg))
 	r.Use(middleware2.Logger())
-	var connectionRecorder middleware2.ConnectionTraceRecorder
-	if handlers.Admin != nil && handlers.Admin.Usage != nil {
-		connectionRecorder = handlers.Admin.Usage
-	}
-	r.Use(middleware2.RequestTiming(connectionRecorder))
 	r.Use(middleware2.CORS(cfg.CORS))
 	r.Use(middleware2.SecurityHeaders(cfg.Security.CSP, func() []string {
 		if next, now := nextFrameRefresh.Load(), time.Now().Unix(); now >= next && nextFrameRefresh.CompareAndSwap(next, now+30) {
@@ -92,7 +86,7 @@ func SetupRouter(
 	}
 
 	// Serve embedded frontend with settings injection if available
-	if cfg.Runtime.Role != config.RuntimeRoleGateway && web.HasEmbeddedFrontend() {
+	if cfg.RunsBackgroundJobs() && web.HasEmbeddedFrontend() {
 		frontendServer, err := web.NewFrontendServer(settingService) //nolint:staticcheck // SA4023: the !embed stub always errors; embed builds can return nil
 		if err != nil {                                              //nolint:staticcheck // SA4023: see above
 			log.Printf("Warning: Failed to create frontend server with settings injection: %v, using legacy mode", err)

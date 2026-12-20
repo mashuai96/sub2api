@@ -254,7 +254,6 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletionsWithModel(
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg, errorBodyComplete := s.readOpenAIUpstreamErrorWithCompleteness(resp)

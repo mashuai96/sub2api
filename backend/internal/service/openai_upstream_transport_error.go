@@ -109,23 +109,14 @@ func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Co
 	if errors.As(err, &fileErr) {
 		return writeDeepseekReferenceError(c, fileErr.error)
 	}
-	// Preserve the precise peer-reset diagnosis through the uncertainty wrapper.
-	// Both branches stop replay, but the reset remains a transport failure.
-	if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, "", err); handled {
-		return resetErr
-	}
-	var uncertain *openAIHTTPExecutionUnknown
-	if errors.As(err, &uncertain) {
-		f := &UpstreamFailoverError{StatusCode: http.StatusBadGateway, ClientStatusCode: http.StatusBadGateway,
-			ClientErrorCode: "upstream_execution_unknown", ClientMessage: uncertain.Error(), Reason: "upstream_classified_response",
-			Scope: GatewayFailureScopeRequest, NextAccountAction: NextAccountStop, RequestScopedTransient: true,
-			SuppressAccountHealth: true, RecoveryReplayDenied: true}
-		recordACXRiskUnavailable(c, account, nil, f)
-		return f
-	}
 	var phaseTimeout *openAIHTTPPhaseTimeout
 	if errors.As(err, &phaseTimeout) {
 		return handleOpenAIHTTPPhaseError(c, account, err)
+	}
+	// A peer reset can arrive after the POST was consumed but before headers.
+	// Absence of response headers is not evidence that replay is safe.
+	if resetErr, handled := handleOpenAIHTTP2PeerReset(c, account, "", err); handled {
+		return resetErr
 	}
 	if routeErr, ok := s.astraRouteFailover(ctx, account, err).(*UpstreamFailoverError); ok {
 		return routeErr

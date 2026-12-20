@@ -264,13 +264,8 @@ func assertAnthropicCacheCreationResultCosts(t *testing.T, result *ForwardResult
 	assertAnthropicCacheCreationOverrideCosts(t, result, wantCacheCost, &Account{ID: 701, Platform: PlatformAnthropic}, nil, false)
 }
 
-func assertAnthropicCacheCreationOverrideCosts(t *testing.T, result *ForwardResult, wantCacheCost float64, account *Account, settings *SettingService, wantOverridden bool, expectedTTL ...int) {
+func assertAnthropicCacheCreationOverrideCosts(t *testing.T, result *ForwardResult, wantCacheCost float64, account *Account, settings *SettingService, wantOverridden bool) {
 	t.Helper()
-	before := *result
-	want5m, want1h := result.Usage.CacheCreation5mTokens, result.Usage.CacheCreation1hTokens
-	if len(expectedTTL) == 2 {
-		want5m, want1h = expectedTTL[0], expectedTTL[1]
-	}
 	for _, customStats := range []bool{false, true} {
 		usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 		billingRepo := &openAIRecordUsageBillingRepoStub{}
@@ -307,9 +302,8 @@ func assertAnthropicCacheCreationOverrideCosts(t *testing.T, result *ForwardResu
 		require.NotNil(t, usageRepo.lastLog)
 		require.Equal(t, wantOverridden, usageRepo.lastLog.CacheTTLOverridden)
 		require.Equal(t, result.Usage.CacheCreationInputTokens, usageRepo.lastLog.CacheCreationTokens)
-		require.Equal(t, want5m, usageRepo.lastLog.CacheCreation5mTokens)
-		require.Equal(t, want1h, usageRepo.lastLog.CacheCreation1hTokens)
-		require.Equal(t, before, *result, "billing snapshots must not mutate raw upstream measurements")
+		require.Equal(t, result.Usage.CacheCreation5mTokens, usageRepo.lastLog.CacheCreation5mTokens)
+		require.Equal(t, result.Usage.CacheCreation1hTokens, usageRepo.lastLog.CacheCreation1hTokens)
 		require.InDelta(t, wantCacheCost, usageRepo.lastLog.CacheCreationCost, 1e-12)
 		wantTotalCost := float64(result.Usage.InputTokens)*0.001 + float64(result.Usage.OutputTokens)*0.002 + wantCacheCost
 		require.Equal(t, result.Usage.InputTokens, usageRepo.lastLog.InputTokens)

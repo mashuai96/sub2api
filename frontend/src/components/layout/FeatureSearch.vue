@@ -12,7 +12,7 @@
     >
       <Icon name="search" size="md" class="shrink-0" aria-hidden="true" />
       <template v-if="!collapsed">
-        <span class="flex-1 text-left">{{ buttonLabel || t('common.featureSearch.title') }}</span>
+        <span class="flex-1 text-left">{{ t('common.featureSearch.title') }}</span>
         <kbd class="whitespace-nowrap rounded border border-gray-200 px-1 text-xs dark:border-dark-600">{{ shortcut }}</kbd>
       </template>
     </button>
@@ -82,7 +82,7 @@ import { withSettingsSearch } from '@/utils/settingsSearch'
 import { focusSettingsLocation } from '@/composables/useSettingsNavigation'
 import { useAppStore } from '@/stores/app'
 
-const props = defineProps<{ items: SearchNavItem[]; collapsed?: boolean; buttonLabel?: string }>()
+const props = defineProps<{ items: SearchNavItem[]; collapsed?: boolean }>()
 const emit = defineEmits<{ navigate: [path: string] }>()
 const { t, locale } = useI18n()
 const router = useRouter()

@@ -18,7 +18,7 @@ func TestWSSemanticFirstTokenForwarders(t *testing.T) {
 		want        bool
 	}{
 		{"terminal_only", `{"type":"response.completed","response":{"id":"resp_synthetic","usage":{"output_tokens":1}}}`, false},
-		{"created", `{"type":"response.created"}`, false},
+		{"created", `{"type":"response.created"}`, true},
 		{"typed_reasoning_done", `{"type":"response.output_item.done","item":{"type":"reasoning"}}`, true},
 		{"reasoning_content_part", `{"type":"response.content_part.added","part":{"type":"reasoning_text"}}`, true},
 		{"summary_content_part", `{"type":"response.content_part.done","part":{"type":"summary_text"}}`, true},
@@ -62,8 +62,11 @@ func TestWSSemanticFirstTokenForwarders(t *testing.T) {
 				}
 				require.NoError(t, err)
 				require.NotNil(t, result)
-				require.NotNil(t, result.FirstTokenMs, "v2.19.4 usage timing includes terminal delivery")
-				require.Equal(t, tc.want, openAIStreamDataStartsSemanticTTFT(tc.event, ""), "semantic classification remains independent of legacy usage timing")
+				if tc.want {
+					require.NotNil(t, result.FirstTokenMs, "semantic event must establish first token")
+				} else {
+					require.Nil(t, result.FirstTokenMs, "metadata or empty payload must leave first token unknown")
+				}
 			})
 		}
 	}

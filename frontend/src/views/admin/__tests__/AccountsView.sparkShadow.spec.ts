@@ -345,8 +345,6 @@ describe('admin AccountsView — 账号行展示', () => {
     expect(tooltip.classes()).toEqual(expect.arrayContaining(['inline-flex', 'items-center', 'align-middle', '-ml-1']))
     expect(wrapper.text()).toContain('oauth-account')
     expect(wrapper.text()).toContain('invalid-url')
-    expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
-    expect(wrapper.find('a[href^="https://oauth.example.com"]').exists()).toBe(false)
 
     wrapper.unmount()
   })

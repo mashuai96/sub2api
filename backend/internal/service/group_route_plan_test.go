@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"sync"
 	"sync/atomic"
@@ -306,24 +305,4 @@ func requireQualityRouter(t *testing.T, svc *APIKeyService) qualityRouterStub {
 	router, ok := svc.groupRouter.(qualityRouterStub)
 	require.True(t, ok)
 	return router
-}
-
-func TestGroupQualityRouteUnsupportedVersusCapacity(t *testing.T) {
-	for _, quality := range []bool{true, false} {
-		for _, tc := range []struct {
-			second string
-			status int
-			code   string
-		}{{"model_unsupported", 404, "model_not_found"}, {"rpm_limited", 503, "NO_AVAILABLE_API_KEY_GROUP"}, {"no_schedulable_account", 503, "NO_AVAILABLE_API_KEY_GROUP"}, {"load_unknown", 503, "NO_AVAILABLE_API_KEY_GROUP"}} {
-			svc, key, _, _ := routeFixture()
-			svc.groupPolicy = qualityPolicyStub(quality)
-			svc.groupRouter = multiGroupRouterStub{1: {Reason: "model_unsupported"}, 2: {Reason: tc.second}}
-			ctx, _ := WithGroupRouteRequest(context.Background(), "scope", "responses")
-			selected, err := svc.SelectRequestGroup(ctx, key, []string{"fixture-model"}, "token", nil, nil, true)
-			require.Nil(t, selected)
-			require.Error(t, err)
-			require.Equal(t, tc.status, infraerrors.Code(err))
-			require.Equal(t, tc.code, infraerrors.Reason(err))
-		}
-	}
 }

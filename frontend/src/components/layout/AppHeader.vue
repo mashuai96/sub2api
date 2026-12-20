@@ -1,5 +1,5 @@
 <template>
-  <header class="app-header glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50" :class="{'workspace-topbar':workspace}">
+  <header class="glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
     <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="flex min-w-0 items-center gap-2 sm:gap-4">
@@ -11,9 +11,7 @@
           <Icon name="menu" size="md" />
         </button>
 
-        <div v-if="workspace" class="breadcrumb"><span>{{ w('工作空间','Workspace') }}</span><b>/</b><strong>{{ workspaceTitle }}</strong></div>
-        <div v-else class="hidden min-w-0 lg:block">
-          <div v-if="management" class="management-breadcrumb">{{ authStore.isObserver ? w('只读工作台', 'Read-only console') : w('管理控制台', 'Management console') }}<span>/</span>{{ pageTitle }}</div>
+        <div class="hidden min-w-0 lg:block">
           <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white">
             {{ pageTitle }}
           </h1>
@@ -66,10 +64,9 @@
           <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
         </router-link>
 
-        <div class="hidden sm:block"><ThemePicker /></div>
+        <ThemePicker />
 
         <!-- Language Switcher -->
-        <CatalogueChanges v-if="modelPlazaEnabled" />
         <LocaleSwitcher />
 
         <!-- Subscription Progress (for users with active subscriptions; not mounted at all when the feature is off) -->
@@ -78,7 +75,7 @@
         <!-- Balance Display -->
         <div
           v-if="user"
-          class="group relative hidden items-center gap-2 rounded-[12px] bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20 sm:flex"
+          class="group relative hidden items-center gap-2 rounded-xl bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20 sm:flex"
         >
           <svg
             class="h-4 w-4 text-primary-600 dark:text-primary-400"
@@ -126,10 +123,10 @@
         <div v-if="user" class="relative" ref="dropdownRef">
           <button
             @click="toggleDropdown"
-            class="flex items-center gap-2 rounded-[12px] p-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
+            class="flex items-center gap-2 rounded-xl p-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
             :aria-label="t('common.userMenu')"
           >
-            <div :class="workspace ? 'avatar' : 'flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm'">
+            <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm">
               <img
                 v-if="avatarUrl"
                 :src="avatarUrl"
@@ -138,7 +135,7 @@
               >
               <span v-else>{{ userInitials }}</span>
             </div>
-            <div class="header-user-details hidden text-left md:block">
+            <div class="hidden text-left md:block">
               <div class="text-sm font-medium text-gray-900 dark:text-white">
                 {{ displayName }}
               </div>
@@ -293,7 +290,6 @@
 </template>
 
 <script setup lang="ts">
-import CatalogueChanges from '@/components/modelPlaza/CatalogueChanges.vue'
 import ThemePicker from './ThemePicker.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -314,11 +310,6 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { getCustomMenuLabel } from '@/utils/customMenu'
-import { useWorkspaceLabels } from '@/composables/useWorkspaceLabels'
-
-defineProps<{ workspace?: boolean; management?: boolean }>()
-const { w }=useWorkspaceLabels()
-const workspaceTitle=computed(()=>route.path==='/dashboard'?w('概览','Overview'):route.path==='/usage'?w('账单与用量','Billing and usage'):pageTitle.value)
 
 const router = useRouter()
 const route = useRoute()

@@ -136,7 +136,6 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		return nil, errors.New("anthropic passthrough: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 	if resp.StatusCode == http.StatusForbidden {
 		if err := s.interceptAnthropicPassthroughForbidden(ctx, c, account, resp, input.Body); err != nil {
 			return nil, err

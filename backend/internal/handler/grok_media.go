@@ -610,9 +610,7 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			return
 		}
 
-		if result == nil || !service.IsUpstreamProbeGuard(result.UpstreamHeaders) {
-			h.gatewayService.ReportOpenAIAccountScheduleResult(account, grokMediaScheduleModel(account, routingModel, result), true, nil)
-		}
+		h.gatewayService.ReportOpenAIAccountScheduleResult(account, grokMediaScheduleModel(account, routingModel, result), true, nil)
 		if prepaid != nil {
 			h.observePrechargedResult(requestCtx, prepaid, result, endpoint)
 			return // Never fall through to legacy completion billing, including on SQL errors.

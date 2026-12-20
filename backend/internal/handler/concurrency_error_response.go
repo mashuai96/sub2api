@@ -10,7 +10,6 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	coderws "github.com/coder/websocket"
-	"github.com/gin-gonic/gin"
 )
 
 const statusClientClosedRequest = 499
@@ -109,22 +108,6 @@ func queueAuthRejectedResponse(err error) (int, string, string, string) {
 		message = "API key authentication changed; please retry"
 	}
 	return status, errType, ackErr.Reason, message
-}
-
-func observePendingQueue(c *gin.Context, code string) {
-	switch code {
-	case gatewayQueueFullCode:
-		service.CountGatewayEvent("queue_gateway")
-	case apiKeyQueueFullCode:
-		service.CountGatewayEvent("queue_key")
-	case apiKeyQueueTimeoutCode:
-		service.CountGatewayEvent("queue_timeout")
-	default:
-		return
-	}
-	if c != nil && c.Writer != nil && !c.Writer.Written() && c.Writer.Header().Get("Retry-After") == "" {
-		c.Header("Retry-After", "1")
-	}
 }
 
 func concurrencyErrorResponse(err error, slotType string) (int, string, string, string) {

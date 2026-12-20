@@ -145,12 +145,10 @@
 
         <div v-show="activeTab === 'usage'" class="overflow-hidden rounded-b-2xl">
           <UsageTable
-            enable-timing-details
-            :view-mode="usageView.mode"
             :notice-user-id="props.observerMode ? undefined : authStore.user?.id"
             flat
             :data="usageLogs"
-            :loading="loading || !usageView.ready"
+            :loading="loading"
             :columns="visibleColumns"
             :server-side-sort="true"
             :default-sort-key="'created_at'"
@@ -180,24 +178,6 @@
             @update:pageSize="onErrPageSize"
             @ipGeoBatchFailed="handleIpGeoBatchFailed" />
         </div>
-        <UsageConnections
-          v-if="!props.observerMode && activeTab === 'connections'"
-          :filters="connectionFilters"
-          :refresh-key="connectionRefreshKey"
-        />
-        <LatencyObservabilityPanel
-          v-if="!props.observerMode && activeTab === 'latency'"
-          flat
-          hide-title
-          :start-date="filters.start_date || startDate"
-          :end-date="filters.end_date || endDate"
-          :model="filters.model"
-          :user-id="filters.user_id"
-          :api-key-id="filters.api_key_id"
-          :account-id="filters.account_id"
-          :group-id="filters.group_id"
-          :refresh-token="connectionRefreshKey"
-        />
         <!-- 懒挂载：首次切到该 tab 才请求排行数据，之后随筛选自动刷新 -->
         <div v-if="!props.observerMode && rankingMounted" v-show="activeTab === 'ranking'" class="overflow-hidden rounded-b-2xl">
           <UserTokenRanking
@@ -234,7 +214,6 @@
 </template>
 
 <script setup lang="ts">
-import { useUsageViewStore } from '@/stores/usageView'
 import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
 import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
 
@@ -249,14 +228,11 @@ import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admi
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatReasoningEffort } from '@/utils/format'
 import { formatUsageCacheRate, showUsageCacheRate } from '@/utils/usageCacheRate'
-import { getBillingModeLabel, getDisplayBillingMode } from '@/utils/billingMode'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import { resolveUsageStatsWindow, type UsageRateWindow, type UsageTrendRateContext } from '@/utils/usageRate'
 import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'; import Select from '@/components/common/Select.vue'; import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import UsageStatsCards from '@/components/admin/usage/UsageStatsCards.vue'; import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import UsageExportProgress from '@/components/admin/usage/UsageExportProgress.vue'
-import UsageConnections from '@/components/admin/usage/UsageConnections.vue'
-import LatencyObservabilityPanel from '@/components/admin/usage/LatencyObservabilityPanel.vue'
 import UserTokenRanking from '@/components/admin/usage/UserTokenRanking.vue'
 import UsageCleanupDialog from '@/components/admin/usage/UsageCleanupDialog.vue'
 import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
@@ -276,7 +252,6 @@ provide(observerUsageContext, props.observerMode)
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
-const usageView = useUsageViewStore()
 type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 type ModelDistributionSource = 'requested' | 'upstream' | 'mapping'
@@ -664,7 +639,6 @@ const applyFilters = () => {
 }
 const refreshData = () => {
   refreshRollingRange()
-  connectionRefreshKey.value++
   if (activeTab.value === 'errors') { void loadAdminErrors(); return }
   invalidateModelStatsCache()
   loadLogs()
@@ -729,7 +703,7 @@ const exportToExcel = async () => {
       t('usage.time'), t('admin.usage.user'), t('admin.usage.username'), t('usage.apiKeyFilter'),
       t('admin.usage.account'), t('usage.requestedModel'), t('usage.sentUpstreamModel'), t('usage.upstreamResponseModel'), t('usage.upstreamModelMismatch'), t('usage.requestedReasoningEffort'), t('usage.reasoningEffort'), t('admin.usage.group'),
       t('usage.inboundEndpoint'), t('usage.upstreamEndpoint'),
-      t('usage.type'), t('admin.usage.billingMode'),
+      t('usage.type'),
       t('admin.usage.inputTokens'), t('admin.usage.outputTokens'),
       t('admin.usage.cacheReadTokens'), t('admin.usage.cacheCreationTokens'),
       ...(showUsageCacheRate(appStore.cachedPublicSettings, props.observerMode ? 'user' : 'admin') ? [t('usage.latencyCacheRate')] : []),
@@ -751,7 +725,6 @@ const exportToExcel = async () => {
         log.created_at, log.user?.email || '', log.user?.username?.trim() || '', log.api_key?.name || '', log.account?.name || '', log.model,
         log.upstream_model || log.model, log.upstream_response_model || '', log.upstream_model_mismatch == null ? '' : t(log.upstream_model_mismatch ? 'common.yes' : 'common.no'), formatReasoningEffort(log.reasoning_effort), formatReasoningEffort(log.upstream_reasoning_effort || log.reasoning_effort), log.group?.name || '',
         log.inbound_endpoint || '', log.upstream_endpoint || '', getRequestTypeLabel(log),
-        getBillingModeLabel(getDisplayBillingMode(log), t, log.video_billing_mode),
         log.input_tokens, log.output_tokens, log.cache_read_tokens, log.cache_creation_tokens,
         ...(showUsageCacheRate(appStore.cachedPublicSettings, props.observerMode ? 'user' : 'admin') ? [formatUsageCacheRate(log) ?? ''] : []),
         log.input_cost ?? 0, log.output_cost ?? 0,
@@ -937,27 +910,15 @@ const loadSavedColumns = () => {
 }
 
 // Detail tabs
-type DetailTab = 'usage' | 'errors' | 'connections' | 'ranking' | 'latency'
+type DetailTab = 'usage' | 'errors' | 'ranking'
 const activeTab = ref<DetailTab>('usage')
 const canViewErrors = computed(() => !props.observerMode || !!appStore.cachedPublicSettings?.allow_user_view_error_requests)
 const detailTabs = computed(() => [
   { key: 'usage' as const, label: t('usage.tabs.usage'), icon: 'document' as const },
   ...(canViewErrors.value ? [{ key: 'errors' as const, label: t('usage.tabs.errors'), icon: 'exclamationTriangle' as const }] : []),
-  ...(!props.observerMode ? [{ key: 'connections' as const, label: t('connections.title'), icon: 'clock' as const }] : []),
   ...(!props.observerMode ? [{ key: 'ranking' as const, label: t('usage.tabs.ranking'), icon: 'chart' as const }] : []),
-  ...(!props.observerMode ? [{ key: 'latency' as const, label: t('latencyObservability.title'), icon: 'clock' as const }] : []),
 ])
 const usageFiltersRef = ref<InstanceType<typeof UsageFilters> | null>(null)
-const connectionRefreshKey = ref(0)
-const connectionFilters = computed(() => ({
-  start_time: toRFC3339(filters.value.start_date),
-  end_time: toRFC3339(filters.value.end_date, true),
-  user_id: filters.value.user_id ?? undefined,
-  api_key_id: filters.value.api_key_id ?? undefined,
-  account_id: filters.value.account_id ?? undefined,
-  group_id: filters.value.group_id ?? undefined,
-  model: filters.value.model || undefined,
-}))
 const rankingMounted = ref(false)
 const rankingRef = ref<InstanceType<typeof UserTokenRanking> | null>(null)
 
@@ -1066,7 +1027,6 @@ const handleColumnClickOutside = (event: MouseEvent) => {
 }
 
 onMounted(() => {
-  if (!usageView.loading) void usageView.load()
   applyRouteQueryFilters()
   void loadRouteUserFilterLabel()
   if (activeTab.value === 'errors') void loadAdminErrors()

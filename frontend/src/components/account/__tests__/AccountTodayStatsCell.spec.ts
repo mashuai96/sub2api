@@ -27,7 +27,7 @@ const mountCell = (stats: WindowStats) => mount(AccountTodayStatsCell, { props: 
 describe('AccountTodayStatsCell upstream errors', () => {
   it('highlights a non-zero upstream error count', () => {
     const row = mountCell({ ...baseStats, upstream_errors: 12 }).get('[data-testid="today-upstream-errors"]')
-    expect(row.text()).toContain('admin.accounts.stats.todayUpstreamErrors')
+    expect(row.text()).toContain('admin.accounts.stats.upstreamErrors')
     expect(row.text()).toContain('12')
     expect(row.find('.text-red-600').exists()).toBe(true)
   })

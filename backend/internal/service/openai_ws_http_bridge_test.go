@@ -940,7 +940,7 @@ func TestProxyOpenAIWSHTTPBridgeTurnTransportErrorFailoverSafety(t *testing.T) {
 		wantFailover bool
 		wantWrites   int
 	}{
-		{name: "first_turn_unknown_execution_does_not_replay", turn: 1, wantWrites: 1},
+		{name: "first_turn_fails_over_before_downstream_event", turn: 1, wantFailover: true},
 		{name: "later_turn_does_not_replay_completed_turns", turn: 2, wantWrites: 1},
 	}
 	for _, tt := range tests {

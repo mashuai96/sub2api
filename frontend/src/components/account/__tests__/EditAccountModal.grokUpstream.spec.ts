@@ -1006,7 +1006,7 @@ describe('EditAccountModal Grok OAuth upstream config', () => {
       discovery_source: 'upstream',
       warnings: [{ code: 'upstream_model_metadata_partial', message: 'partial' }]
     }, ['new-catalog-id']]
-  ] as const)('reconciles a saved %s whitelist once for %s', async (type, outcome, result, expectedModels) => {
+  ] as const)('syncs a saved %s whitelist once for %s', async (type, outcome, result, expectedModels) => {
     const account = { ...buildGrokOAuthAccount({ model_mapping: { 'keep-local': 'keep-local' } }), type }
     syncUpstreamModelsMock.mockResolvedValue(result)
     const wrapper = mountLiveSelectorModal(account)
@@ -1088,33 +1088,6 @@ describe('EditAccountModal Grok OAuth upstream config', () => {
     expect(showWarningMock).not.toHaveBeenCalled()
     expect(getByIdMock.mock.calls.length).toBe(gets + 1)
     expect((wrapper.get('input[placeholder="admin.accounts.actualModel"]').element as HTMLInputElement).value).toBe('grok-4.7')
-  })
-
-  it.each(['oauth', 'apikey'] as const)('retains live aliases and removes retired entries when saving a %s catalog sync', async type => {
-    const account = {
-      ...buildGrokOAuthAccount({ model_mapping: {
-        'keep-live': 'keep-live',
-        'retired': 'retired',
-        friendly: 'keep-live',
-      } }),
-      type,
-    }
-    if (type === 'apikey') account.credentials = { ...account.credentials, api_key: 'xai-synthetic-test-only' }
-    syncUpstreamModelsMock.mockResolvedValue({ models: ['keep-live', 'new-catalog-id'], discovery_source: 'upstream' })
-    updateAccountMock.mockResolvedValue(account)
-    const wrapper = mountLiveSelectorModal(account)
-    await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'admin.accounts.modelWhitelist')!.trigger('click')
-    await wrapper.get('[data-testid="grok-diagnostics-sync"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
-    expect(updateAccountMock.mock.calls[0][1].credentials.model_mapping).toEqual({
-      'keep-live': 'keep-live',
-      'new-catalog-id': 'new-catalog-id',
-      friendly: 'keep-live',
-    })
-    wrapper.unmount()
   })
 
   it('persists the edited oauth base URL and reconciled whitelist without diagnostics', async () => {

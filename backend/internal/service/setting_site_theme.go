@@ -23,7 +23,7 @@ const (
 
 var (
 	siteThemePrimaryOptions = []string{
-		"riyue", "black", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan",
+		"black", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan",
 		"sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose", "sakura",
 	}
 	siteThemeNeutralOptions = []string{"slate", "gray", "zinc", "neutral", "stone"}
@@ -44,7 +44,7 @@ type SiteThemeSettings struct {
 // DefaultSiteThemeSettings matches the look the site shipped with before the
 // theme became configurable.
 func DefaultSiteThemeSettings() SiteThemeSettings {
-	return SiteThemeSettings{Primary: "riyue", Neutral: "slate", Radius: 0.375, Font: "system", DefaultMode: "system"}
+	return SiteThemeSettings{Primary: "teal", Neutral: "slate", Radius: 0.375, Font: "system", DefaultMode: "system"}
 }
 
 // SiteThemePatch carries the fields of one update; nil leaves a field unchanged.

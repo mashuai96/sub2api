@@ -21,7 +21,6 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/dgraph-io/ristretto"
 	"golang.org/x/sync/singleflight"
@@ -843,7 +842,6 @@ func (s *APIKeyService) GetByID(ctx context.Context, id int64) (*APIKey, error) 
 
 // GetByKey 根据Key字符串获取API Key（用于认证）
 func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, error) {
-	ctx = requesttiming.WithIOPhase(ctx, "authentication")
 	if strings.HasPrefix(key, "app:") {
 		return nil, ErrAPIKeyNotFound
 	}
@@ -919,14 +917,11 @@ func (s *APIKeyService) getByKey(ctx context.Context, key string) (*APIKey, erro
 		}
 	}
 
-	apiKey, policyRead, err := s.lookupAPIKeyForAuth(ctx, key)
+	apiKey, err := s.lookupAPIKeyForAuth(ctx, key)
 	if err != nil {
 		return nil, fmt.Errorf("get api key: %w", err)
 	}
 	apiKey.Key = key
-	if err := s.loadUserGroupDeniedModelsUnlessProjected(ctx, apiKey, policyRead); err != nil {
-		return nil, err
-	}
 	s.compileAPIKeyIPRules(apiKey)
 	return apiKey, nil
 }
@@ -937,7 +932,6 @@ func (s *APIKeyService) getByKey(ctx context.Context, key string) (*APIKey, erro
 // not a prerequisite for revocation. The normal auth lookup concurrency bound
 // and the caller's admission timeout still apply.
 func (s *APIKeyService) GetByKeyUncached(ctx context.Context, key string) (*APIKey, error) {
-	ctx = requesttiming.WithIOPhase(ctx, "authentication")
 	if strings.HasPrefix(key, "app:") {
 		return nil, ErrAPIKeyNotFound
 	}
@@ -971,7 +965,7 @@ func (s *APIKeyService) getByKeyUncached(ctx context.Context, key string) (*APIK
 	if len(key) == 0 || len(key) > MaxAPIKeyCredentialBytes || !utf8.ValidString(key) {
 		return nil, ErrAPIKeyNotFound
 	}
-	apiKey, policyRead, err := s.lookupAPIKeyForAuth(ctx, key)
+	apiKey, err := s.lookupAPIKeyForAuth(ctx, key)
 	if err != nil {
 		return nil, fmt.Errorf("get api key: %w", err)
 	}
@@ -979,7 +973,7 @@ func (s *APIKeyService) getByKeyUncached(ctx context.Context, key string) (*APIK
 		return nil, ErrAPIKeyNotFound
 	}
 	apiKey.Key = key
-	if err := s.loadUserGroupDeniedModelsUnlessProjected(ctx, apiKey, policyRead); err != nil {
+	if err := s.loadUserGroupDeniedModels(ctx, apiKey); err != nil {
 		return nil, fmt.Errorf("get api key: load user group denied models: %w", err)
 	}
 	s.compileAPIKeyIPRules(apiKey)

@@ -4,7 +4,6 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import ModelPlazaContent from '../ModelPlazaContent.vue'
 import PlazaGroupSection from '../PlazaGroupSection.vue'
-import ModelWorkspace from '@/components/workspace/ModelWorkspace.vue'
 import type { ModelPlazaResponse } from '@/api/modelPlaza'
 import zh from '@/i18n/locales/zh/dashboard'
 import en from '@/i18n/locales/en/dashboard'
@@ -22,15 +21,13 @@ const response: ModelPlazaResponse = {
 function render(data = response, locale = 'zh') {
   return mount(ModelPlazaContent, { props: { response: data, loading: false }, global: {
     plugins: [createI18n({ legacy: false, locale, messages: { zh, en } })],
-    stubs: { ModelWorkspace: true, PlazaGroupSection: true, PlazaFilterBar: true, Icon: true }
+    stubs: { PlazaGroupSection: true, PlazaFilterBar: true, Icon: true }
   } })
 }
 
 describe('ModelPlazaContent currency selection', () => {
   it.each(['zh', 'en'])('applies site settings to all groups and exposes the basis in %s', async locale => {
     const wrapper = render(response, locale)
-    expect(wrapper.findComponent(ModelWorkspace).props('priceDisplay')).toEqual({ usdToCny: 7, settings: response.currency })
-    await wrapper.findAll('button')[1].trigger('click')
     expect(wrapper.text()).toContain('1 USD = 7.00 CNY')
     expect(wrapper.findComponent(PlazaGroupSection).props('priceDisplay')).toEqual({ usdToCny: 7, settings: response.currency })
     const settings = { ...defaultPlazaCurrencySettings(), customer_currency: 'CNY' as const, wallet_currency: 'CNY' as const }
@@ -39,9 +36,8 @@ describe('ModelPlazaContent currency selection', () => {
     expect(wrapper.text()).toContain('CNY')
     wrapper.unmount()
   })
-  it('keeps an old backend in explicitly labelled native units', async () => {
+  it('keeps an old backend in explicitly labelled native units', () => {
     const wrapper = render({ ...response, usd_to_cny_rate: undefined, currency: undefined })
-    await wrapper.findAll('button')[1].trigger('click')
     expect(wrapper.find('[data-currency]').exists()).toBe(false)
     expect(wrapper.text()).toContain('客户价显示站内额度')
     expect(wrapper.findComponent(PlazaGroupSection).props('priceDisplay')).toBeUndefined()

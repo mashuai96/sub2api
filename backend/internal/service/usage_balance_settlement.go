@@ -117,12 +117,7 @@ func (p *UsageRecordWorkerPool) startBalanceSettlements(ctx context.Context, cfg
 	if cfg == nil {
 		return
 	}
-	// Only unwrap for the settlement consumer. Usage writes must still go
-	// through the configured lanes and their durable acknowledgement path.
-	switch lanes := billing.(type) {
-	case *durableUsageBillingLanes:
-		billing = lanes.repo
-	case *UsageBillingLaneCombiner:
+	if lanes, ok := billing.(*upstreamUsageBillingLanes); ok {
 		billing = lanes.repo
 	}
 	store, ok := billing.(balanceSettlementStore)

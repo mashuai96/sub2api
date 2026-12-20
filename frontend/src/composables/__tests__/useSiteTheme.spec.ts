@@ -53,8 +53,8 @@ describe('useSiteTheme', () => {
     document.getElementById(SITE_THEME_STYLE_ID)?.remove()
   })
 
-  it('defaults to Riyue blue and supplies surfaces, controls and chart colors in both modes', () => {
-    expect(DEFAULT_SITE_THEME.theme_primary).toBe('riyue')
+  it('defaults to teal and supplies surfaces, controls and chart colors in both modes', () => {
+    expect(DEFAULT_SITE_THEME.theme_primary).toBe('teal')
     for (const preset of THEME_PRESETS) {
       const out = buildSiteThemeCss(presetTheme(preset.id, { ...DEFAULT_SITE_THEME }))
       const primary = preset.primary === 'black' ? preset.neutral : preset.primary

@@ -19,15 +19,13 @@ function routerFixture() {
 }
 
 describe('security audit navigation', () => {
-  it('keeps exactly the current page highlighted including query/hash deep links', async () => {
+  it('keeps exactly the current page highlighted across all four routes including query/hash deep links', async () => {
     const router = routerFixture()
     await router.push(paths[0]); await router.isReady()
     const wrapper = mount({ components: { SecurityAuditNav }, template: '<SecurityAuditNav :active="$route.path" />' }, { global: { plugins: [createPinia(), router] } })
     for (const path of paths) {
       await router.push(`${path}?tab=config#settings`); await flushPromises()
-      expect(wrapper.findAll('a')).toHaveLength(paths.length)
-      expect(wrapper.find('a[href="/admin/vm2-risk"]').exists()).toBe(false)
-      expect(wrapper.find('a[href="/admin/layered-risk"]').exists()).toBe(false)
+      expect(wrapper.findAll('a')).toHaveLength(4)
       const active = wrapper.findAll('[aria-current="page"]')
       expect(active).toHaveLength(1)
       expect(active[0].attributes('href')).toBe(path)

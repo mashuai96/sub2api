@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
@@ -634,29 +633,21 @@ type BatchUpdateRedeemCodesRequest struct {
 
 // UsageLog 是普通用户接口使用的 usage log DTO（不包含管理员字段）。
 type UsageLog struct {
-	ImageFailureReason  string                            `json:"image_failure_reason,omitempty"`
-	CustomerCostDetails *service.CustomerCostDetails      `json:"customer_cost_details,omitempty"`
-	ContentTiming       *requesttiming.ContentObservation `json:"content_timing,omitempty"`
-	ID                  int64                             `json:"id"`
-	UserID              int64                             `json:"user_id"`
-	APIKeyID            int64                             `json:"api_key_id"`
-	AccountID           int64                             `json:"account_id"`
-	RequestID           string                            `json:"request_id"`
-	Model               string                            `json:"model"`
+	ImageFailureReason  string                       `json:"image_failure_reason,omitempty"`
+	CustomerCostDetails *service.CustomerCostDetails `json:"customer_cost_details,omitempty"`
+	ID                  int64                        `json:"id"`
+	UserID              int64                        `json:"user_id"`
+	APIKeyID            int64                        `json:"api_key_id"`
+	AccountID           int64                        `json:"account_id"`
+	RequestID           string                       `json:"request_id"`
+	Model               string                       `json:"model"`
 	// ResponseModel is the final model that actually answered the request. It is
 	// only populated for regular users when the record's channel enables
 	// features_config.expose_response_model and it differs from Model. The
 	// intermediate mapping chain is never exposed.
 	ResponseModel *string `json:"response_model,omitempty"`
 	// ServiceTier records the OpenAI service tier used for billing, e.g. "priority" / "flex".
-	ServiceTier          *string `json:"service_tier,omitempty"`
-	BillingTier          *string `json:"billing_tier,omitempty"`
-	VideoURL             *string `json:"video_url,omitempty"`
-	VideoCount           int     `json:"video_count"`
-	VideoBillingMode     *string `json:"video_billing_mode,omitempty"`
-	VideoResolution      *string `json:"video_resolution"`
-	VideoDurationSeconds *int    `json:"video_duration_seconds"`
-	VideoQuality         *string `json:"video_quality"`
+	ServiceTier *string `json:"service_tier,omitempty"`
 	// ReasoningEffort is the client-requested effort (mapping-hidden, like Model).
 	// OpenAI: "low"/"medium"/"high"/"xhigh"; Claude: "low"/"medium"/"high"/"max".
 	// Historical rows without requested_reasoning_effort fall back to the stored effective value.
@@ -765,6 +756,8 @@ type AdminUsageLog struct {
 	ModelMappingChain *string `json:"model_mapping_chain,omitempty"`
 	// UpstreamRequestID 是直接上游声明的请求标识，仅管理端可见。
 	UpstreamRequestID *string `json:"upstream_request_id,omitempty"`
+	// BillingTier 计费层级标签（per_request/image 模式）
+	BillingTier *string `json:"billing_tier,omitempty"`
 
 	// AccountRateMultiplier 账号计费倍率快照（nil 表示按 1.0 处理）
 	AccountRateMultiplier *float64 `json:"account_rate_multiplier"`

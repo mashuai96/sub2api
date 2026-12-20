@@ -3,7 +3,6 @@ import { paletteHex, type ChromaticPaletteName, type PaletteName } from './palet
 // Clear categorical colors, independent of the darker button/text accents.
 // Alternate cool and warm hues; each pair is [light mode, dark mode].
 const CHART_PALETTE: Record<ChromaticPaletteName, readonly [string, string]> = {
-  riyue: ['#168fe2', '#43b4f7'],
   blue: ['#3b82f6', '#60a5fa'],
   teal: ['#14b8a6', '#2dd4bf'],
   violet: ['#8b5cf6', '#a78bfa'],

@@ -449,10 +449,6 @@ func TestServiceTierBillingAddressChange(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, updated.Extra, key)
 	require.Equal(t, "default", ResolveOpenAIServiceTierBilling(updated, "priority", "default").Billing)
-	updated, err = svc.UpdateAccount(ctx, 1, &UpdateAccountInput{Extra: map[string]any{key: true}})
-	require.NoError(t, err)
-	require.Equal(t, "priority", ResolveOpenAIServiceTierBilling(updated, "priority", "default").Billing)
-	require.Equal(t, "flex", ResolveOpenAIServiceTierBilling(updated, "priority", "flex").Billing)
 }
 
 func TestServiceTierBillingBulkEffectiveAddress(t *testing.T) {

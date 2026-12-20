@@ -1315,8 +1315,6 @@ type GatewayConfig struct {
 	OpenAIUploadTimeoutSeconds int `mapstructure:"openai_upload_timeout_seconds"`
 	// Shared HTTP budget before the first complete model output event; zero disables it.
 	OpenAIPreOutputBudgetSeconds int `mapstructure:"openai_pre_output_budget_seconds"`
-	// Internal recovery metadata is sent only to these exact, trusted ACX origins.
-	ACXRecoveryOrigins []string `mapstructure:"acx_recovery_origins"`
 	// OpenAIHighEffortFirstOutputTimeoutSeconds: high/xhigh/max 推理的首个语义输出超时（秒）。
 	// 0 表示回退到 OpenAIFirstOutputTimeoutSeconds。
 	OpenAIHighEffortFirstOutputTimeoutSeconds int `mapstructure:"openai_high_effort_first_output_timeout_seconds"`
@@ -2485,7 +2483,6 @@ func setDefaults() {
 	viper.SetDefault("gateway.openai_legacy_compatibility_mode", false)
 	viper.SetDefault("gateway.upstream_routing.enabled", false)
 	viper.SetDefault("runtime.role", RuntimeRoleFull)
-	viper.SetDefault("runtime.disable_background_jobs", false)
 	viper.SetDefault("runtime.node_id", "")
 	viper.SetDefault("runtime.image_relay_owner_origin", "")
 	viper.SetDefault("runtime.ws_node_owner.enabled", false)
@@ -2905,7 +2902,6 @@ func setDefaults() {
 	viper.SetDefault("gateway.openai_plugin_sse_early_events_enabled", false)
 	viper.SetDefault("gateway.openai_upload_timeout_seconds", 0)
 	viper.SetDefault("gateway.openai_pre_output_budget_seconds", 0)
-	viper.SetDefault("gateway.acx_recovery_origins", []string{})
 	viper.SetDefault("gateway.openai_high_effort_first_output_timeout_seconds", 0)
 	viper.SetDefault("gateway.log_upstream_error_body", true)
 	viper.SetDefault("gateway.log_upstream_error_body_max_bytes", 2048)
@@ -3238,9 +3234,6 @@ func setEnvReachableDefaults() {
 }
 
 func (c *Config) Validate() error {
-	if err := validateACXRecoveryOrigins(c.Gateway.ACXRecoveryOrigins); err != nil {
-		return err
-	}
 	if _, _, err := c.Gateway.DeepseekFileQuota(); err != nil {
 		return err
 	}

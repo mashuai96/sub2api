@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"github.com/Wei-Shaw/sub2api/internal/extractionrisk"
 	"strings"
 	"time"
 
@@ -20,11 +19,6 @@ func (s *OpenAIGatewayService) SetGroupAntiDistillationService(protection *Group
 // a saturated usage worker pool must not silently skip protection evidence.
 // Call once after a successful non-streaming HTTP request, never on retry.
 func (s *OpenAIGatewayService) ObserveGroupAntiDistillationUsage(ctx context.Context, key *APIKey, account *Account, result *OpenAIForwardResult, startedAt time.Time, requestBody []byte) {
-	if result != nil {
-		if permit := extractionrisk.FromContext(ctx); permit != nil && !permit.NativeWS {
-			permit.Usage(result.Usage.OutputTokens, !result.UsageUnavailable, !result.UsageUnavailable && !result.ClientDisconnect)
-		}
-	}
 	if s == nil || s.groupAntiDistillation == nil || key == nil || account == nil || account.Platform != PlatformOpenAI || result == nil {
 		return
 	}

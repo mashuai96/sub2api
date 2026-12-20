@@ -33,7 +33,6 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (out *OpenAIForwardResult, outErr error) {
-	ctx = s.withOpenAIHTTPBudget(ctx, c, body)
 	ctx, usageProjection, finishUsageProjection := beginCacheReadUsageProjection(ctx, c, account)
 	s.configureCacheReadProjection(usageProjection, ctx, c, account, body)
 	defer func() {
@@ -51,9 +50,6 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 			return nil, err
 		}
 		account = view
-	}
-	if err := s.checkExtractionAccount(ctx, c, account); err != nil {
-		return nil, err
 	}
 
 	admittedCtx, admissionErr := s.beginPriorityLatencyTurn(ctx, c, account, gjson.GetBytes(body, "model").String())
@@ -587,7 +583,6 @@ func (s *OpenAIGatewayService) forwardAsAnthropic(
 		)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	defer beginUpstreamProbeObservation(c, resp)()
 
 	// 8. Handle error response with failover
 	if resp.StatusCode >= 400 {
@@ -1300,18 +1295,6 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 					return true
 				}
 				message := extractOpenAISSEErrorMessage(payloadBytes)
-				if failure := openAIClassifiedFailure(account, 0, resp.Header, payloadBytes); failure != nil {
-					recordACXRiskUnavailable(c, account, resp.Header, failure)
-					if !clientOutputStarted {
-						streamFailoverErr = failure
-					} else {
-						if writeClassifiedCompatTerminal(c, failure, true) != nil {
-							clientDisconnected = true
-						}
-						streamNonFailoverErr = &openAIClassifiedTerminalError{failure.ClientMessage}
-					}
-					return true
-				}
 				// Once Anthropic output has started, switching accounts would splice
 				// two model streams together. Surface a proper Anthropic error event
 				// instead of returning a failover error that the handler cannot retry.

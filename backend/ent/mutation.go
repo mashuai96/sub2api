@@ -22930,17 +22930,6 @@ type GroupMutation struct {
 	addvideo_price_720p                     *float64
 	video_price_1080p                       *float64
 	addvideo_price_1080p                    *float64
-	video_pricing_mode                      *string
-	video_price_rules                       *[]map[string]interface{}
-	appendvideo_price_rules                 []map[string]interface{}
-	video_per_request_price_480p            *float64
-	addvideo_per_request_price_480p         *float64
-	video_per_request_price_720p            *float64
-	addvideo_per_request_price_720p         *float64
-	video_per_request_price_1080p           *float64
-	addvideo_per_request_price_1080p        *float64
-	video_max_inflight_per_user             *int
-	addvideo_max_inflight_per_user          *int
 	video_model_prices                      *map[string]map[string]float64
 	web_search_price_per_call               *float64
 	addweb_search_price_per_call            *float64
@@ -24860,359 +24849,6 @@ func (m *GroupMutation) ResetVideoPrice1080p() {
 	m.video_price_1080p = nil
 	m.addvideo_price_1080p = nil
 	delete(m.clearedFields, group.FieldVideoPrice1080p)
-}
-
-// SetVideoPricingMode sets the "video_pricing_mode" field.
-func (m *GroupMutation) SetVideoPricingMode(s string) {
-	m.video_pricing_mode = &s
-}
-
-// VideoPricingMode returns the value of the "video_pricing_mode" field in the mutation.
-func (m *GroupMutation) VideoPricingMode() (r string, exists bool) {
-	v := m.video_pricing_mode
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoPricingMode returns the old "video_pricing_mode" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoPricingMode(ctx context.Context) (v string, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoPricingMode is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoPricingMode requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoPricingMode: %w", err)
-	}
-	return oldValue.VideoPricingMode, nil
-}
-
-// ResetVideoPricingMode resets all changes to the "video_pricing_mode" field.
-func (m *GroupMutation) ResetVideoPricingMode() {
-	m.video_pricing_mode = nil
-}
-
-// SetVideoPriceRules sets the "video_price_rules" field.
-func (m *GroupMutation) SetVideoPriceRules(value []map[string]interface{}) {
-	m.video_price_rules = &value
-	m.appendvideo_price_rules = nil
-}
-
-// VideoPriceRules returns the value of the "video_price_rules" field in the mutation.
-func (m *GroupMutation) VideoPriceRules() (r []map[string]interface{}, exists bool) {
-	v := m.video_price_rules
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoPriceRules returns the old "video_price_rules" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoPriceRules(ctx context.Context) (v []map[string]interface{}, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoPriceRules is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoPriceRules requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoPriceRules: %w", err)
-	}
-	return oldValue.VideoPriceRules, nil
-}
-
-// AppendVideoPriceRules adds value to the "video_price_rules" field.
-func (m *GroupMutation) AppendVideoPriceRules(value []map[string]interface{}) {
-	m.appendvideo_price_rules = append(m.appendvideo_price_rules, value...)
-}
-
-// AppendedVideoPriceRules returns the list of values that were appended to the "video_price_rules" field in this mutation.
-func (m *GroupMutation) AppendedVideoPriceRules() ([]map[string]interface{}, bool) {
-	if len(m.appendvideo_price_rules) == 0 {
-		return nil, false
-	}
-	return m.appendvideo_price_rules, true
-}
-
-// ResetVideoPriceRules resets all changes to the "video_price_rules" field.
-func (m *GroupMutation) ResetVideoPriceRules() {
-	m.video_price_rules = nil
-	m.appendvideo_price_rules = nil
-}
-
-// SetVideoPerRequestPrice480p sets the "video_per_request_price_480p" field.
-func (m *GroupMutation) SetVideoPerRequestPrice480p(f float64) {
-	m.video_per_request_price_480p = &f
-	m.addvideo_per_request_price_480p = nil
-}
-
-// VideoPerRequestPrice480p returns the value of the "video_per_request_price_480p" field in the mutation.
-func (m *GroupMutation) VideoPerRequestPrice480p() (r float64, exists bool) {
-	v := m.video_per_request_price_480p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoPerRequestPrice480p returns the old "video_per_request_price_480p" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoPerRequestPrice480p(ctx context.Context) (v *float64, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoPerRequestPrice480p is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoPerRequestPrice480p requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoPerRequestPrice480p: %w", err)
-	}
-	return oldValue.VideoPerRequestPrice480p, nil
-}
-
-// AddVideoPerRequestPrice480p adds f to the "video_per_request_price_480p" field.
-func (m *GroupMutation) AddVideoPerRequestPrice480p(f float64) {
-	if m.addvideo_per_request_price_480p != nil {
-		*m.addvideo_per_request_price_480p += f
-	} else {
-		m.addvideo_per_request_price_480p = &f
-	}
-}
-
-// AddedVideoPerRequestPrice480p returns the value that was added to the "video_per_request_price_480p" field in this mutation.
-func (m *GroupMutation) AddedVideoPerRequestPrice480p() (r float64, exists bool) {
-	v := m.addvideo_per_request_price_480p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// ClearVideoPerRequestPrice480p clears the value of the "video_per_request_price_480p" field.
-func (m *GroupMutation) ClearVideoPerRequestPrice480p() {
-	m.video_per_request_price_480p = nil
-	m.addvideo_per_request_price_480p = nil
-	m.clearedFields[group.FieldVideoPerRequestPrice480p] = struct{}{}
-}
-
-// VideoPerRequestPrice480pCleared returns if the "video_per_request_price_480p" field was cleared in this mutation.
-func (m *GroupMutation) VideoPerRequestPrice480pCleared() bool {
-	_, ok := m.clearedFields[group.FieldVideoPerRequestPrice480p]
-	return ok
-}
-
-// ResetVideoPerRequestPrice480p resets all changes to the "video_per_request_price_480p" field.
-func (m *GroupMutation) ResetVideoPerRequestPrice480p() {
-	m.video_per_request_price_480p = nil
-	m.addvideo_per_request_price_480p = nil
-	delete(m.clearedFields, group.FieldVideoPerRequestPrice480p)
-}
-
-// SetVideoPerRequestPrice720p sets the "video_per_request_price_720p" field.
-func (m *GroupMutation) SetVideoPerRequestPrice720p(f float64) {
-	m.video_per_request_price_720p = &f
-	m.addvideo_per_request_price_720p = nil
-}
-
-// VideoPerRequestPrice720p returns the value of the "video_per_request_price_720p" field in the mutation.
-func (m *GroupMutation) VideoPerRequestPrice720p() (r float64, exists bool) {
-	v := m.video_per_request_price_720p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoPerRequestPrice720p returns the old "video_per_request_price_720p" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoPerRequestPrice720p(ctx context.Context) (v *float64, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoPerRequestPrice720p is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoPerRequestPrice720p requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoPerRequestPrice720p: %w", err)
-	}
-	return oldValue.VideoPerRequestPrice720p, nil
-}
-
-// AddVideoPerRequestPrice720p adds f to the "video_per_request_price_720p" field.
-func (m *GroupMutation) AddVideoPerRequestPrice720p(f float64) {
-	if m.addvideo_per_request_price_720p != nil {
-		*m.addvideo_per_request_price_720p += f
-	} else {
-		m.addvideo_per_request_price_720p = &f
-	}
-}
-
-// AddedVideoPerRequestPrice720p returns the value that was added to the "video_per_request_price_720p" field in this mutation.
-func (m *GroupMutation) AddedVideoPerRequestPrice720p() (r float64, exists bool) {
-	v := m.addvideo_per_request_price_720p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// ClearVideoPerRequestPrice720p clears the value of the "video_per_request_price_720p" field.
-func (m *GroupMutation) ClearVideoPerRequestPrice720p() {
-	m.video_per_request_price_720p = nil
-	m.addvideo_per_request_price_720p = nil
-	m.clearedFields[group.FieldVideoPerRequestPrice720p] = struct{}{}
-}
-
-// VideoPerRequestPrice720pCleared returns if the "video_per_request_price_720p" field was cleared in this mutation.
-func (m *GroupMutation) VideoPerRequestPrice720pCleared() bool {
-	_, ok := m.clearedFields[group.FieldVideoPerRequestPrice720p]
-	return ok
-}
-
-// ResetVideoPerRequestPrice720p resets all changes to the "video_per_request_price_720p" field.
-func (m *GroupMutation) ResetVideoPerRequestPrice720p() {
-	m.video_per_request_price_720p = nil
-	m.addvideo_per_request_price_720p = nil
-	delete(m.clearedFields, group.FieldVideoPerRequestPrice720p)
-}
-
-// SetVideoPerRequestPrice1080p sets the "video_per_request_price_1080p" field.
-func (m *GroupMutation) SetVideoPerRequestPrice1080p(f float64) {
-	m.video_per_request_price_1080p = &f
-	m.addvideo_per_request_price_1080p = nil
-}
-
-// VideoPerRequestPrice1080p returns the value of the "video_per_request_price_1080p" field in the mutation.
-func (m *GroupMutation) VideoPerRequestPrice1080p() (r float64, exists bool) {
-	v := m.video_per_request_price_1080p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoPerRequestPrice1080p returns the old "video_per_request_price_1080p" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoPerRequestPrice1080p(ctx context.Context) (v *float64, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoPerRequestPrice1080p is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoPerRequestPrice1080p requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoPerRequestPrice1080p: %w", err)
-	}
-	return oldValue.VideoPerRequestPrice1080p, nil
-}
-
-// AddVideoPerRequestPrice1080p adds f to the "video_per_request_price_1080p" field.
-func (m *GroupMutation) AddVideoPerRequestPrice1080p(f float64) {
-	if m.addvideo_per_request_price_1080p != nil {
-		*m.addvideo_per_request_price_1080p += f
-	} else {
-		m.addvideo_per_request_price_1080p = &f
-	}
-}
-
-// AddedVideoPerRequestPrice1080p returns the value that was added to the "video_per_request_price_1080p" field in this mutation.
-func (m *GroupMutation) AddedVideoPerRequestPrice1080p() (r float64, exists bool) {
-	v := m.addvideo_per_request_price_1080p
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// ClearVideoPerRequestPrice1080p clears the value of the "video_per_request_price_1080p" field.
-func (m *GroupMutation) ClearVideoPerRequestPrice1080p() {
-	m.video_per_request_price_1080p = nil
-	m.addvideo_per_request_price_1080p = nil
-	m.clearedFields[group.FieldVideoPerRequestPrice1080p] = struct{}{}
-}
-
-// VideoPerRequestPrice1080pCleared returns if the "video_per_request_price_1080p" field was cleared in this mutation.
-func (m *GroupMutation) VideoPerRequestPrice1080pCleared() bool {
-	_, ok := m.clearedFields[group.FieldVideoPerRequestPrice1080p]
-	return ok
-}
-
-// ResetVideoPerRequestPrice1080p resets all changes to the "video_per_request_price_1080p" field.
-func (m *GroupMutation) ResetVideoPerRequestPrice1080p() {
-	m.video_per_request_price_1080p = nil
-	m.addvideo_per_request_price_1080p = nil
-	delete(m.clearedFields, group.FieldVideoPerRequestPrice1080p)
-}
-
-// SetVideoMaxInflightPerUser sets the "video_max_inflight_per_user" field.
-func (m *GroupMutation) SetVideoMaxInflightPerUser(i int) {
-	m.video_max_inflight_per_user = &i
-	m.addvideo_max_inflight_per_user = nil
-}
-
-// VideoMaxInflightPerUser returns the value of the "video_max_inflight_per_user" field in the mutation.
-func (m *GroupMutation) VideoMaxInflightPerUser() (r int, exists bool) {
-	v := m.video_max_inflight_per_user
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoMaxInflightPerUser returns the old "video_max_inflight_per_user" field's value of the Group entity.
-// If the Group object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GroupMutation) OldVideoMaxInflightPerUser(ctx context.Context) (v int, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoMaxInflightPerUser is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoMaxInflightPerUser requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoMaxInflightPerUser: %w", err)
-	}
-	return oldValue.VideoMaxInflightPerUser, nil
-}
-
-// AddVideoMaxInflightPerUser adds i to the "video_max_inflight_per_user" field.
-func (m *GroupMutation) AddVideoMaxInflightPerUser(i int) {
-	if m.addvideo_max_inflight_per_user != nil {
-		*m.addvideo_max_inflight_per_user += i
-	} else {
-		m.addvideo_max_inflight_per_user = &i
-	}
-}
-
-// AddedVideoMaxInflightPerUser returns the value that was added to the "video_max_inflight_per_user" field in this mutation.
-func (m *GroupMutation) AddedVideoMaxInflightPerUser() (r int, exists bool) {
-	v := m.addvideo_max_inflight_per_user
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// ResetVideoMaxInflightPerUser resets all changes to the "video_max_inflight_per_user" field.
-func (m *GroupMutation) ResetVideoMaxInflightPerUser() {
-	m.video_max_inflight_per_user = nil
-	m.addvideo_max_inflight_per_user = nil
 }
 
 // SetVideoModelPrices sets the "video_model_prices" field.
@@ -27416,7 +27052,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 81)
+	fields := make([]string, 0, 75)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -27521,24 +27157,6 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.video_price_1080p != nil {
 		fields = append(fields, group.FieldVideoPrice1080p)
-	}
-	if m.video_pricing_mode != nil {
-		fields = append(fields, group.FieldVideoPricingMode)
-	}
-	if m.video_price_rules != nil {
-		fields = append(fields, group.FieldVideoPriceRules)
-	}
-	if m.video_per_request_price_480p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice480p)
-	}
-	if m.video_per_request_price_720p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice720p)
-	}
-	if m.video_per_request_price_1080p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice1080p)
-	}
-	if m.video_max_inflight_per_user != nil {
-		fields = append(fields, group.FieldVideoMaxInflightPerUser)
 	}
 	if m.video_model_prices != nil {
 		fields = append(fields, group.FieldVideoModelPrices)
@@ -27738,18 +27356,6 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.VideoPrice720p()
 	case group.FieldVideoPrice1080p:
 		return m.VideoPrice1080p()
-	case group.FieldVideoPricingMode:
-		return m.VideoPricingMode()
-	case group.FieldVideoPriceRules:
-		return m.VideoPriceRules()
-	case group.FieldVideoPerRequestPrice480p:
-		return m.VideoPerRequestPrice480p()
-	case group.FieldVideoPerRequestPrice720p:
-		return m.VideoPerRequestPrice720p()
-	case group.FieldVideoPerRequestPrice1080p:
-		return m.VideoPerRequestPrice1080p()
-	case group.FieldVideoMaxInflightPerUser:
-		return m.VideoMaxInflightPerUser()
 	case group.FieldVideoModelPrices:
 		return m.VideoModelPrices()
 	case group.FieldWebSearchPricePerCall:
@@ -27909,18 +27515,6 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldVideoPrice720p(ctx)
 	case group.FieldVideoPrice1080p:
 		return m.OldVideoPrice1080p(ctx)
-	case group.FieldVideoPricingMode:
-		return m.OldVideoPricingMode(ctx)
-	case group.FieldVideoPriceRules:
-		return m.OldVideoPriceRules(ctx)
-	case group.FieldVideoPerRequestPrice480p:
-		return m.OldVideoPerRequestPrice480p(ctx)
-	case group.FieldVideoPerRequestPrice720p:
-		return m.OldVideoPerRequestPrice720p(ctx)
-	case group.FieldVideoPerRequestPrice1080p:
-		return m.OldVideoPerRequestPrice1080p(ctx)
-	case group.FieldVideoMaxInflightPerUser:
-		return m.OldVideoMaxInflightPerUser(ctx)
 	case group.FieldVideoModelPrices:
 		return m.OldVideoModelPrices(ctx)
 	case group.FieldWebSearchPricePerCall:
@@ -28254,48 +27848,6 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetVideoPrice1080p(v)
-		return nil
-	case group.FieldVideoPricingMode:
-		v, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoPricingMode(v)
-		return nil
-	case group.FieldVideoPriceRules:
-		v, ok := value.([]map[string]interface{})
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoPriceRules(v)
-		return nil
-	case group.FieldVideoPerRequestPrice480p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoPerRequestPrice480p(v)
-		return nil
-	case group.FieldVideoPerRequestPrice720p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoPerRequestPrice720p(v)
-		return nil
-	case group.FieldVideoPerRequestPrice1080p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoPerRequestPrice1080p(v)
-		return nil
-	case group.FieldVideoMaxInflightPerUser:
-		v, ok := value.(int)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoMaxInflightPerUser(v)
 		return nil
 	case group.FieldVideoModelPrices:
 		v, ok := value.(map[string]map[string]float64)
@@ -28633,18 +28185,6 @@ func (m *GroupMutation) AddedFields() []string {
 	if m.addvideo_price_1080p != nil {
 		fields = append(fields, group.FieldVideoPrice1080p)
 	}
-	if m.addvideo_per_request_price_480p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice480p)
-	}
-	if m.addvideo_per_request_price_720p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice720p)
-	}
-	if m.addvideo_per_request_price_1080p != nil {
-		fields = append(fields, group.FieldVideoPerRequestPrice1080p)
-	}
-	if m.addvideo_max_inflight_per_user != nil {
-		fields = append(fields, group.FieldVideoMaxInflightPerUser)
-	}
 	if m.addweb_search_price_per_call != nil {
 		fields = append(fields, group.FieldWebSearchPricePerCall)
 	}
@@ -28718,14 +28258,6 @@ func (m *GroupMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedVideoPrice720p()
 	case group.FieldVideoPrice1080p:
 		return m.AddedVideoPrice1080p()
-	case group.FieldVideoPerRequestPrice480p:
-		return m.AddedVideoPerRequestPrice480p()
-	case group.FieldVideoPerRequestPrice720p:
-		return m.AddedVideoPerRequestPrice720p()
-	case group.FieldVideoPerRequestPrice1080p:
-		return m.AddedVideoPerRequestPrice1080p()
-	case group.FieldVideoMaxInflightPerUser:
-		return m.AddedVideoMaxInflightPerUser()
 	case group.FieldWebSearchPricePerCall:
 		return m.AddedWebSearchPricePerCall()
 	case group.FieldSearchPricePer1k:
@@ -28869,34 +28401,6 @@ func (m *GroupMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddVideoPrice1080p(v)
 		return nil
-	case group.FieldVideoPerRequestPrice480p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.AddVideoPerRequestPrice480p(v)
-		return nil
-	case group.FieldVideoPerRequestPrice720p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.AddVideoPerRequestPrice720p(v)
-		return nil
-	case group.FieldVideoPerRequestPrice1080p:
-		v, ok := value.(float64)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.AddVideoPerRequestPrice1080p(v)
-		return nil
-	case group.FieldVideoMaxInflightPerUser:
-		v, ok := value.(int)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.AddVideoMaxInflightPerUser(v)
-		return nil
 	case group.FieldWebSearchPricePerCall:
 		v, ok := value.(float64)
 		if !ok {
@@ -29018,15 +28522,6 @@ func (m *GroupMutation) ClearedFields() []string {
 	if m.FieldCleared(group.FieldVideoPrice1080p) {
 		fields = append(fields, group.FieldVideoPrice1080p)
 	}
-	if m.FieldCleared(group.FieldVideoPerRequestPrice480p) {
-		fields = append(fields, group.FieldVideoPerRequestPrice480p)
-	}
-	if m.FieldCleared(group.FieldVideoPerRequestPrice720p) {
-		fields = append(fields, group.FieldVideoPerRequestPrice720p)
-	}
-	if m.FieldCleared(group.FieldVideoPerRequestPrice1080p) {
-		fields = append(fields, group.FieldVideoPerRequestPrice1080p)
-	}
 	if m.FieldCleared(group.FieldVideoModelPrices) {
 		fields = append(fields, group.FieldVideoModelPrices)
 	}
@@ -29106,15 +28601,6 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldVideoPrice1080p:
 		m.ClearVideoPrice1080p()
-		return nil
-	case group.FieldVideoPerRequestPrice480p:
-		m.ClearVideoPerRequestPrice480p()
-		return nil
-	case group.FieldVideoPerRequestPrice720p:
-		m.ClearVideoPerRequestPrice720p()
-		return nil
-	case group.FieldVideoPerRequestPrice1080p:
-		m.ClearVideoPerRequestPrice1080p()
 		return nil
 	case group.FieldVideoModelPrices:
 		m.ClearVideoModelPrices()
@@ -29258,24 +28744,6 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldVideoPrice1080p:
 		m.ResetVideoPrice1080p()
-		return nil
-	case group.FieldVideoPricingMode:
-		m.ResetVideoPricingMode()
-		return nil
-	case group.FieldVideoPriceRules:
-		m.ResetVideoPriceRules()
-		return nil
-	case group.FieldVideoPerRequestPrice480p:
-		m.ResetVideoPerRequestPrice480p()
-		return nil
-	case group.FieldVideoPerRequestPrice720p:
-		m.ResetVideoPerRequestPrice720p()
-		return nil
-	case group.FieldVideoPerRequestPrice1080p:
-		m.ResetVideoPerRequestPrice1080p()
-		return nil
-	case group.FieldVideoMaxInflightPerUser:
-		m.ResetVideoMaxInflightPerUser()
 		return nil
 	case group.FieldVideoModelPrices:
 		m.ResetVideoModelPrices()
@@ -54111,14 +53579,12 @@ type UsageLogMutation struct {
 	image_size_breakdown         *map[string]int
 	video_count                  *int
 	addvideo_count               *int
-	video_quality                *string
 	video_resolution             *string
 	video_duration_seconds       *int
 	addvideo_duration_seconds    *int
 	cache_ttl_overridden         *bool
 	customer_cost_details        *map[string]interface{}
 	queue_timing                 *map[string]interface{}
-	cache_read_billing           *map[string]interface{}
 	created_at                   *time.Time
 	clearedFields                map[string]struct{}
 	user                         *int64
@@ -56677,55 +56143,6 @@ func (m *UsageLogMutation) ResetVideoCount() {
 	m.addvideo_count = nil
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (m *UsageLogMutation) SetVideoQuality(s string) {
-	m.video_quality = &s
-}
-
-// VideoQuality returns the value of the "video_quality" field in the mutation.
-func (m *UsageLogMutation) VideoQuality() (r string, exists bool) {
-	v := m.video_quality
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldVideoQuality returns the old "video_quality" field's value of the UsageLog entity.
-// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *UsageLogMutation) OldVideoQuality(ctx context.Context) (v *string, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldVideoQuality is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldVideoQuality requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldVideoQuality: %w", err)
-	}
-	return oldValue.VideoQuality, nil
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (m *UsageLogMutation) ClearVideoQuality() {
-	m.video_quality = nil
-	m.clearedFields[usagelog.FieldVideoQuality] = struct{}{}
-}
-
-// VideoQualityCleared returns if the "video_quality" field was cleared in this mutation.
-func (m *UsageLogMutation) VideoQualityCleared() bool {
-	_, ok := m.clearedFields[usagelog.FieldVideoQuality]
-	return ok
-}
-
-// ResetVideoQuality resets all changes to the "video_quality" field.
-func (m *UsageLogMutation) ResetVideoQuality() {
-	m.video_quality = nil
-	delete(m.clearedFields, usagelog.FieldVideoQuality)
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (m *UsageLogMutation) SetVideoResolution(s string) {
 	m.video_resolution = &s
@@ -56979,55 +56396,6 @@ func (m *UsageLogMutation) ResetQueueTiming() {
 	delete(m.clearedFields, usagelog.FieldQueueTiming)
 }
 
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (m *UsageLogMutation) SetCacheReadBilling(value map[string]interface{}) {
-	m.cache_read_billing = &value
-}
-
-// CacheReadBilling returns the value of the "cache_read_billing" field in the mutation.
-func (m *UsageLogMutation) CacheReadBilling() (r map[string]interface{}, exists bool) {
-	v := m.cache_read_billing
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCacheReadBilling returns the old "cache_read_billing" field's value of the UsageLog entity.
-// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *UsageLogMutation) OldCacheReadBilling(ctx context.Context) (v map[string]interface{}, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCacheReadBilling is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCacheReadBilling requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCacheReadBilling: %w", err)
-	}
-	return oldValue.CacheReadBilling, nil
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (m *UsageLogMutation) ClearCacheReadBilling() {
-	m.cache_read_billing = nil
-	m.clearedFields[usagelog.FieldCacheReadBilling] = struct{}{}
-}
-
-// CacheReadBillingCleared returns if the "cache_read_billing" field was cleared in this mutation.
-func (m *UsageLogMutation) CacheReadBillingCleared() bool {
-	_, ok := m.clearedFields[usagelog.FieldCacheReadBilling]
-	return ok
-}
-
-// ResetCacheReadBilling resets all changes to the "cache_read_billing" field.
-func (m *UsageLogMutation) ResetCacheReadBilling() {
-	m.cache_read_billing = nil
-	delete(m.clearedFields, usagelog.FieldCacheReadBilling)
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (m *UsageLogMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -57233,7 +56601,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 55)
+	fields := make([]string, 0, 53)
 	if m.platform != nil {
 		fields = append(fields, usagelog.FieldPlatform)
 	}
@@ -57375,9 +56743,6 @@ func (m *UsageLogMutation) Fields() []string {
 	if m.video_count != nil {
 		fields = append(fields, usagelog.FieldVideoCount)
 	}
-	if m.video_quality != nil {
-		fields = append(fields, usagelog.FieldVideoQuality)
-	}
 	if m.video_resolution != nil {
 		fields = append(fields, usagelog.FieldVideoResolution)
 	}
@@ -57392,9 +56757,6 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.queue_timing != nil {
 		fields = append(fields, usagelog.FieldQueueTiming)
-	}
-	if m.cache_read_billing != nil {
-		fields = append(fields, usagelog.FieldCacheReadBilling)
 	}
 	if m.created_at != nil {
 		fields = append(fields, usagelog.FieldCreatedAt)
@@ -57501,8 +56863,6 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.ImageSizeBreakdown()
 	case usagelog.FieldVideoCount:
 		return m.VideoCount()
-	case usagelog.FieldVideoQuality:
-		return m.VideoQuality()
 	case usagelog.FieldVideoResolution:
 		return m.VideoResolution()
 	case usagelog.FieldVideoDurationSeconds:
@@ -57513,8 +56873,6 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.CustomerCostDetails()
 	case usagelog.FieldQueueTiming:
 		return m.QueueTiming()
-	case usagelog.FieldCacheReadBilling:
-		return m.CacheReadBilling()
 	case usagelog.FieldCreatedAt:
 		return m.CreatedAt()
 	}
@@ -57620,8 +56978,6 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldImageSizeBreakdown(ctx)
 	case usagelog.FieldVideoCount:
 		return m.OldVideoCount(ctx)
-	case usagelog.FieldVideoQuality:
-		return m.OldVideoQuality(ctx)
 	case usagelog.FieldVideoResolution:
 		return m.OldVideoResolution(ctx)
 	case usagelog.FieldVideoDurationSeconds:
@@ -57632,8 +56988,6 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldCustomerCostDetails(ctx)
 	case usagelog.FieldQueueTiming:
 		return m.OldQueueTiming(ctx)
-	case usagelog.FieldCacheReadBilling:
-		return m.OldCacheReadBilling(ctx)
 	case usagelog.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	}
@@ -57974,13 +57328,6 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetVideoCount(v)
 		return nil
-	case usagelog.FieldVideoQuality:
-		v, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetVideoQuality(v)
-		return nil
 	case usagelog.FieldVideoResolution:
 		v, ok := value.(string)
 		if !ok {
@@ -58015,13 +57362,6 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetQueueTiming(v)
-		return nil
-	case usagelog.FieldCacheReadBilling:
-		v, ok := value.(map[string]interface{})
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCacheReadBilling(v)
 		return nil
 	case usagelog.FieldCreatedAt:
 		v, ok := value.(time.Time)
@@ -58417,9 +57757,6 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldImageSizeBreakdown) {
 		fields = append(fields, usagelog.FieldImageSizeBreakdown)
 	}
-	if m.FieldCleared(usagelog.FieldVideoQuality) {
-		fields = append(fields, usagelog.FieldVideoQuality)
-	}
 	if m.FieldCleared(usagelog.FieldVideoResolution) {
 		fields = append(fields, usagelog.FieldVideoResolution)
 	}
@@ -58431,9 +57768,6 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(usagelog.FieldQueueTiming) {
 		fields = append(fields, usagelog.FieldQueueTiming)
-	}
-	if m.FieldCleared(usagelog.FieldCacheReadBilling) {
-		fields = append(fields, usagelog.FieldCacheReadBilling)
 	}
 	return fields
 }
@@ -58515,9 +57849,6 @@ func (m *UsageLogMutation) ClearField(name string) error {
 	case usagelog.FieldImageSizeBreakdown:
 		m.ClearImageSizeBreakdown()
 		return nil
-	case usagelog.FieldVideoQuality:
-		m.ClearVideoQuality()
-		return nil
 	case usagelog.FieldVideoResolution:
 		m.ClearVideoResolution()
 		return nil
@@ -58529,9 +57860,6 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldQueueTiming:
 		m.ClearQueueTiming()
-		return nil
-	case usagelog.FieldCacheReadBilling:
-		m.ClearCacheReadBilling()
 		return nil
 	}
 	return fmt.Errorf("unknown UsageLog nullable field %s", name)
@@ -58682,9 +58010,6 @@ func (m *UsageLogMutation) ResetField(name string) error {
 	case usagelog.FieldVideoCount:
 		m.ResetVideoCount()
 		return nil
-	case usagelog.FieldVideoQuality:
-		m.ResetVideoQuality()
-		return nil
 	case usagelog.FieldVideoResolution:
 		m.ResetVideoResolution()
 		return nil
@@ -58699,9 +58024,6 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldQueueTiming:
 		m.ResetQueueTiming()
-		return nil
-	case usagelog.FieldCacheReadBilling:
-		m.ResetCacheReadBilling()
 		return nil
 	case usagelog.FieldCreatedAt:
 		m.ResetCreatedAt()

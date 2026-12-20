@@ -412,7 +412,11 @@ export async function getBatchUsage(accountIds: number[], force?: boolean): Prom
   return data
 }
 
-/** Clear account rate limit status. */
+/**
+ * Clear account rate limit status
+ * @param id - Account ID
+ * @returns Updated account
+ */
 export async function clearRateLimit(id: number): Promise<Account> {
   const { data } = await apiClient.post<Account>(
     `/admin/accounts/${id}/clear-rate-limit`

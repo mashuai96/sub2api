@@ -983,7 +983,6 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0,     // cache_creation_12h_tokens
 			now,
 			sql.NullString{}, // queue_timing
-			sql.NullString{}, // video_quality
 			sql.NullString{}, // cache_read_billing
 			sql.NullString{}, // platform
 			sql.NullString{}, // customer_cost_details
@@ -1073,7 +1072,6 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0,                 // cache_creation_12h_tokens
 			now,
 			sql.NullString{}, // queue_timing
-			sql.NullString{}, // video_quality
 			sql.NullString{}, // cache_read_billing
 			sql.NullString{}, // platform
 			sql.NullString{}, // customer_cost_details
@@ -1146,7 +1144,6 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0,                 // cache_creation_12h_tokens
 			now,
 			sql.NullString{}, // queue_timing
-			sql.NullString{}, // video_quality
 			sql.NullString{}, // cache_read_billing
 			sql.NullString{}, // platform
 			sql.NullString{}, // customer_cost_details
@@ -1220,7 +1217,6 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0,                 // cache_creation_12h_tokens
 			now,
 			sql.NullString{}, // queue_timing
-			sql.NullString{}, // video_quality
 			sql.NullString{}, // cache_read_billing
 			sql.NullString{}, // platform
 			sql.NullString{}, // customer_cost_details

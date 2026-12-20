@@ -975,26 +975,6 @@ func (_u *UsageLogUpdate) AddVideoCount(v int) *UsageLogUpdate {
 	return _u
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (_u *UsageLogUpdate) SetVideoQuality(v string) *UsageLogUpdate {
-	_u.mutation.SetVideoQuality(v)
-	return _u
-}
-
-// SetNillableVideoQuality sets the "video_quality" field if the given value is not nil.
-func (_u *UsageLogUpdate) SetNillableVideoQuality(v *string) *UsageLogUpdate {
-	if v != nil {
-		_u.SetVideoQuality(*v)
-	}
-	return _u
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (_u *UsageLogUpdate) ClearVideoQuality() *UsageLogUpdate {
-	_u.mutation.ClearVideoQuality()
-	return _u
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (_u *UsageLogUpdate) SetVideoResolution(v string) *UsageLogUpdate {
 	_u.mutation.SetVideoResolution(v)
@@ -1065,18 +1045,6 @@ func (_u *UsageLogUpdate) SetQueueTiming(v map[string]interface{}) *UsageLogUpda
 // ClearQueueTiming clears the value of the "queue_timing" field.
 func (_u *UsageLogUpdate) ClearQueueTiming() *UsageLogUpdate {
 	_u.mutation.ClearQueueTiming()
-	return _u
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (_u *UsageLogUpdate) SetCacheReadBilling(v map[string]interface{}) *UsageLogUpdate {
-	_u.mutation.SetCacheReadBilling(v)
-	return _u
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (_u *UsageLogUpdate) ClearCacheReadBilling() *UsageLogUpdate {
-	_u.mutation.ClearCacheReadBilling()
 	return _u
 }
 
@@ -1528,12 +1496,6 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.AddedVideoCount(); ok {
 		_spec.AddField(usagelog.FieldVideoCount, field.TypeInt, value)
 	}
-	if value, ok := _u.mutation.VideoQuality(); ok {
-		_spec.SetField(usagelog.FieldVideoQuality, field.TypeString, value)
-	}
-	if _u.mutation.VideoQualityCleared() {
-		_spec.ClearField(usagelog.FieldVideoQuality, field.TypeString)
-	}
 	if value, ok := _u.mutation.VideoResolution(); ok {
 		_spec.SetField(usagelog.FieldVideoResolution, field.TypeString, value)
 	}
@@ -1560,12 +1522,6 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.QueueTimingCleared() {
 		_spec.ClearField(usagelog.FieldQueueTiming, field.TypeJSON)
-	}
-	if value, ok := _u.mutation.CacheReadBilling(); ok {
-		_spec.SetField(usagelog.FieldCacheReadBilling, field.TypeJSON, value)
-	}
-	if _u.mutation.CacheReadBillingCleared() {
-		_spec.ClearField(usagelog.FieldCacheReadBilling, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -2675,26 +2631,6 @@ func (_u *UsageLogUpdateOne) AddVideoCount(v int) *UsageLogUpdateOne {
 	return _u
 }
 
-// SetVideoQuality sets the "video_quality" field.
-func (_u *UsageLogUpdateOne) SetVideoQuality(v string) *UsageLogUpdateOne {
-	_u.mutation.SetVideoQuality(v)
-	return _u
-}
-
-// SetNillableVideoQuality sets the "video_quality" field if the given value is not nil.
-func (_u *UsageLogUpdateOne) SetNillableVideoQuality(v *string) *UsageLogUpdateOne {
-	if v != nil {
-		_u.SetVideoQuality(*v)
-	}
-	return _u
-}
-
-// ClearVideoQuality clears the value of the "video_quality" field.
-func (_u *UsageLogUpdateOne) ClearVideoQuality() *UsageLogUpdateOne {
-	_u.mutation.ClearVideoQuality()
-	return _u
-}
-
 // SetVideoResolution sets the "video_resolution" field.
 func (_u *UsageLogUpdateOne) SetVideoResolution(v string) *UsageLogUpdateOne {
 	_u.mutation.SetVideoResolution(v)
@@ -2765,18 +2701,6 @@ func (_u *UsageLogUpdateOne) SetQueueTiming(v map[string]interface{}) *UsageLogU
 // ClearQueueTiming clears the value of the "queue_timing" field.
 func (_u *UsageLogUpdateOne) ClearQueueTiming() *UsageLogUpdateOne {
 	_u.mutation.ClearQueueTiming()
-	return _u
-}
-
-// SetCacheReadBilling sets the "cache_read_billing" field.
-func (_u *UsageLogUpdateOne) SetCacheReadBilling(v map[string]interface{}) *UsageLogUpdateOne {
-	_u.mutation.SetCacheReadBilling(v)
-	return _u
-}
-
-// ClearCacheReadBilling clears the value of the "cache_read_billing" field.
-func (_u *UsageLogUpdateOne) ClearCacheReadBilling() *UsageLogUpdateOne {
-	_u.mutation.ClearCacheReadBilling()
 	return _u
 }
 
@@ -3258,12 +3182,6 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	if value, ok := _u.mutation.AddedVideoCount(); ok {
 		_spec.AddField(usagelog.FieldVideoCount, field.TypeInt, value)
 	}
-	if value, ok := _u.mutation.VideoQuality(); ok {
-		_spec.SetField(usagelog.FieldVideoQuality, field.TypeString, value)
-	}
-	if _u.mutation.VideoQualityCleared() {
-		_spec.ClearField(usagelog.FieldVideoQuality, field.TypeString)
-	}
 	if value, ok := _u.mutation.VideoResolution(); ok {
 		_spec.SetField(usagelog.FieldVideoResolution, field.TypeString, value)
 	}
@@ -3290,12 +3208,6 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.QueueTimingCleared() {
 		_spec.ClearField(usagelog.FieldQueueTiming, field.TypeJSON)
-	}
-	if value, ok := _u.mutation.CacheReadBilling(); ok {
-		_spec.SetField(usagelog.FieldCacheReadBilling, field.TypeJSON, value)
-	}
-	if _u.mutation.CacheReadBillingCleared() {
-		_spec.ClearField(usagelog.FieldCacheReadBilling, field.TypeJSON)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -51,7 +51,7 @@ func ProvideOpenAIGatewayService(d OpenAIGatewayDependencies) *OpenAIGatewayServ
 		WithOpenAIRPMCache(d.RPMCache),
 		WithRegionalMetering(d.RegionalMetering),
 		func(s *OpenAIGatewayService) {
-			// The standalone distillation detector is retired in both modes.
+			s.SetGroupAntiDistillationService(d.GroupProtection)
 			s.codexHarvest = d.Harvest
 			s.requestTimezoneProber = d.TimezoneProber
 			s.safetyPromptStore = d.SafetyPromptStore

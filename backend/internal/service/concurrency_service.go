@@ -394,25 +394,8 @@ func keepDrainingSlot(ctx context.Context, refresh func(context.Context) (bool, 
 // If the account is at max concurrency, it waits until a slot is available or timeout.
 // Returns a release function that MUST be called when the request completes.
 func (s *ConcurrencyService) AcquireAccountSlot(ctx context.Context, accountID int64, maxConcurrency int) (*AcquireResult, error) {
-	combined := false
-	if reader, ok := s.performancePauses.(interface {
-		AccountSlotAuthority(context.Context, []int64) (map[int64]AIOpsRuntime, error)
-	}); ok {
-		runtime, err := reader.AccountSlotAuthority(ctx, []int64{accountID})
-		if err != nil {
-			return nil, err
-		}
-		current, exists := runtime[accountID]
-		if !exists || current.Paused {
-			return &AcquireResult{Acquired: false}, nil
-		}
-		if current.Concurrency > 0 && (maxConcurrency <= 0 || current.Concurrency < maxConcurrency) {
-			maxConcurrency = current.Concurrency
-		}
-		combined = true
-	}
 	// Recheck the independent live authority even for stale/sticky candidates.
-	if !combined && s.performancePauses != nil {
+	if s.performancePauses != nil {
 		paused, err := s.performancePauses.PerformancePaused(ctx, []int64{accountID})
 		if err != nil {
 			return nil, err
@@ -427,7 +410,7 @@ func (s *ConcurrencyService) AcquireAccountSlot(ctx context.Context, accountID i
 	// enlarge a caller's stricter bound or interrupt an already-held request.
 	if reader, ok := s.performancePauses.(interface {
 		AIOpsRuntime(context.Context, []int64) (map[int64]AIOpsRuntime, error)
-	}); ok && !combined {
+	}); ok {
 		runtime, err := reader.AIOpsRuntime(ctx, []int64{accountID})
 		if err != nil {
 			return nil, err

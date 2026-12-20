@@ -158,12 +158,6 @@ func (Group) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			SchemaType(map[string]string{dialect.Postgres: "decimal(20,8)"}),
-		field.String("video_pricing_mode").Default("per_second"),
-		field.JSON("video_price_rules", []map[string]any{}).Default([]map[string]any{}).SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
-		field.Float("video_per_request_price_480p").SchemaType(map[string]string{dialect.Postgres: "numeric(20,10)"}).Optional().Nillable(),
-		field.Float("video_per_request_price_720p").SchemaType(map[string]string{dialect.Postgres: "numeric(20,10)"}).Optional().Nillable(),
-		field.Float("video_per_request_price_1080p").SchemaType(map[string]string{dialect.Postgres: "numeric(20,10)"}).Optional().Nillable(),
-		field.Int("video_max_inflight_per_user").Default(5).NonNegative(),
 		field.JSON("video_model_prices", map[string]map[string]float64{}).
 			Optional().
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).

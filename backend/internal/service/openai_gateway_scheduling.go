@@ -508,9 +508,6 @@ func openAICompatibleAccountEligibilityFailureReasonBeforeProfit(ctx context.Con
 	if !account.IsOpenAICompatible() || !openAISchedulingPlatformMatchesAccount(ctx, account, platform) {
 		return "platform_mismatch"
 	}
-	if chatToolProtocolMismatch(ctx, account, requestedModel, requiredCapability) {
-		return "chat_tools_require_responses"
-	}
 	if reason := openAIImageRequestRejection(ctx, account, requestedModel); reason != "" {
 		return reason
 	}
@@ -1087,7 +1084,7 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsStickyHit(ctx 
 	selected, compactBlocked, filterStats := s.selectBestAccount(ctx, groupID, platform, accounts, requestedModel, excludedIDs, requireCompact, requiredCapability, preferLowUpstreamRate)
 
 	if selected == nil {
-		return nil, false, filterStats.exhausted(requestedModel, compactBlocked)
+		return nil, false, noAvailableOpenAISelectionError(requestedModel, compactBlocked, filterStats.summary(""))
 	}
 
 	hydrated, err := s.hydrateSelectedAccount(ctx, selected, groupID)
@@ -1588,7 +1585,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 			continue
 		}
 		if s.isOpenAIAccountRequestRuntimeBlocked(acc, requestedModel, requireCompact) {
-			filterStats.runtimeBlock(s, acc, requestedModel)
+			filterStats.exclude("runtime_blocked")
 			continue
 		}
 		if needsUpstreamCheck && s.isUpstreamModelRestrictedByChannel(ctx, *groupID, acc, requestedModel, requireCompact) {
@@ -1617,7 +1614,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		if rpmEligible > 0 && rpmExhausted == rpmEligible {
 			return nil, fmt.Errorf("%w: all eligible OAuth accounts are at their per-minute limit", ErrOpenAIRPMExhausted)
 		}
-		return nil, filterStats.exhausted(requestedModel, false)
+		return nil, noAvailableOpenAISelectionError(requestedModel, false, filterStats.summary(""))
 	}
 	feedback := s.defaultFeedbackPenalties(ctx, groupID, requestedModel, candidates)
 	rateOrder := openAILegacyUpstreamRateOrder{}
@@ -2043,22 +2040,11 @@ func (s *OpenAIGatewayService) recheckSelectedOpenAIAccountFromDBBeforeProfit(ct
 		return account
 	}
 
-	var latest, parent *Account
-	var err error
-	projectedParent := false
-	if reader, ok := s.accountRepo.(OpenAITurnAdmissionSnapshotReader); ok && account.IsOpenAI() {
-		var snapshot *OpenAITurnAdmissionSnapshot
-		snapshot, err = reader.GetOpenAITurnAdmissionSnapshot(ctx, account.ID)
-		if err == nil && snapshot != nil {
-			latest, parent, projectedParent = snapshot.Account, snapshot.Parent, true
-		}
-	} else {
-		latest, err = s.accountRepo.GetByID(ctx, account.ID)
-	}
+	latest, err := s.accountRepo.GetByID(ctx, account.ID)
 	if err != nil || latest == nil {
 		return nil
 	}
-	if !accountAllowedByAPIKeyGroup(ctx, latest) || (!s.openAIAccountMatchesRequestGroup(ctx, latest, groupID) && !extractionPinAllowsGroup(ctx, latest, groupID)) {
+	if !s.openAIAccountMatchesRequestGroup(ctx, latest, groupID) {
 		return nil
 	}
 	if s.openAIGroupRequiresPrivacySet(ctx, groupID) && !latest.IsPrivacySet() {
@@ -2067,16 +2053,7 @@ func (s *OpenAIGatewayService) recheckSelectedOpenAIAccountFromDBBeforeProfit(ct
 	if !isOpenAICompatibleAccountEligibleForRequestBeforeProfit(ctx, latest, groupID, platform, requestedModel, requireCompact, requiredCapability) {
 		return nil
 	}
-	lookupParent := s.parentAccountLookup(ctx)
-	if projectedParent {
-		lookupParent = func(id int64) *Account {
-			if parent != nil && parent.ID == id {
-				return parent
-			}
-			return nil
-		}
-	}
-	if !parentHealthyForShadow(latest, lookupParent) {
+	if !parentHealthyForShadow(latest, s.parentAccountLookup(ctx)) {
 		return nil
 	}
 	ticketCompact := requireCompact
@@ -2107,9 +2084,7 @@ func (s *OpenAIGatewayService) getSchedulableAccount(ctx context.Context, accoun
 		account *Account
 		err     error
 	)
-	if snapshot, ok := ctx.Value(openAICandidateSnapshotKey{}).(map[int64]*Account); ok {
-		account = snapshot[accountID]
-	} else if s.schedulerSnapshot != nil {
+	if s.schedulerSnapshot != nil {
 		account, err = s.schedulerSnapshot.GetAccount(ctx, accountID)
 	} else {
 		account, err = s.accountRepo.GetByID(ctx, accountID)

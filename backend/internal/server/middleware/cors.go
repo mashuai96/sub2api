@@ -54,7 +54,6 @@ func CORS(cfg config.CORSConfig) gin.HandlerFunc {
 	allowHeaders := []string{
 		"Content-Type", "Content-Length", "Accept-Encoding", "X-CSRF-Token", "Authorization",
 		"accept", "origin", "Cache-Control", "X-Requested-With", "X-API-Key", "X-Admin-UI-Request", "X-User-UI-Request", "Anthropic-Version", "X-Image-Usage",
-		"Idempotency-Key", "Range", "If-Range",
 		"MCP-Protocol-Version", "MCP-Session-Id",
 	}
 	// OpenAI Node SDK 会发送 x-stainless-* 请求头，需在 CORS 中显式放行。
@@ -128,13 +127,13 @@ func CORS(cfg config.CORSConfig) gin.HandlerFunc {
 				c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
 			}
 			allowedHeaders := allowHeadersValue
-			exposedHeaders := "ETag, Server-Timing, X-Client-Request-ID, X-Sub2api-Usage-Id, X-Request-ID, Location, Retry-After, Content-Disposition, Content-Length, Content-Range, Accept-Ranges"
+			exposedHeaders := "ETag, Server-Timing, X-Client-Request-ID, X-Sub2api-Usage-Id, X-Request-Id"
 			if c.Request.URL.Path == "/v1/usage/records" {
 				allowedHeaders += ", X-Goog-API-Key"
-				exposedHeaders += ", X-Next-Cursor, X-Has-More"
+				exposedHeaders += ", X-Next-Cursor, X-Has-More, Retry-After"
 			}
 			c.Writer.Header().Set("Access-Control-Allow-Headers", allowedHeaders)
-			c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, HEAD, PUT, DELETE, PATCH")
+			c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
 			c.Writer.Header().Set("Access-Control-Expose-Headers", exposedHeaders+", WWW-Authenticate")
 			c.Writer.Header().Set("Access-Control-Max-Age", "86400")
 		}

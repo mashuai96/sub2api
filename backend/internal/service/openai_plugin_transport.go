@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 )
 
 func (s *OpenAIGatewayService) SetPluginManager(manager *PluginManager) {
@@ -17,9 +15,6 @@ func (s *OpenAIGatewayService) SetPluginManager(manager *PluginManager) {
 // doOpenAIUpstream 只在 OpenAI OAuth 能力绑定已启用时把真实请求交给插件。
 // 插件返回标准 http.Response，响应解析、错误映射、SSE 和计费仍由现有核心链处理。
 func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL string, account *Account) (result *http.Response, resultErr error) {
-	request = applyOpenAIRecoveryHeaders(request, account, time.Time{})
-	guardsDone := requesttiming.Observe(request.Context(), "upstream_send_guards")
-	defer guardsDone()
 	if account.RequireInitialProxy() {
 		if err := account.ValidateInitialProxy(); err != nil {
 			return nil, err
@@ -109,7 +104,6 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 			return nil, err
 		}
 		observeAttempt := s.observePriorityAttempt(request, account)
-		guardsDone()
 		resp, err := s.httpUpstream.Do(request, proxyURL, account.ID, account.Concurrency)
 		observeAttempt(resp, err)
 		if err == nil && resp != nil && resp.StatusCode == http.StatusUnauthorized && s.excelOAuthReauth != nil {
@@ -171,18 +165,7 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 	}()
 	// Keep ticket observation/strict validation around the final response,
 	// while every egress attempt retains its own plugin routing and trace.
-	if request.Header.Get(acxRecoveryVersionHeader) == "1" {
-		request = request.WithContext(WithHTTPUpstreamRedirectsDisabled(request.Context()))
-	}
-	finishProgress := s.prepareACXProgress(request, account)
-	guardsDone()
-	if stop := s.checkACXConflict(request, account); stop != nil {
-		finishProgress(nil, stop)
-		return nil, &openAIHTTPNotDispatchedError{cause: stop}
-	}
-	result, resultErr = s.doUpstreamWithProxyFallback(request.Context(), request, account, proxyURL)
-	finishProgress(result, resultErr)
-	return result, resultErr
+	return s.doUpstreamWithProxyFallback(request.Context(), request, account, proxyURL)
 }
 
 // doOpenAIAccountTestUpstream applies the same stored ticket and transport lifecycle

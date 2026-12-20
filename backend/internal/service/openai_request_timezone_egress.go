@@ -145,13 +145,18 @@ func BindOpenAIRequestTimezone(req *http.Request, proxy string) (*http.Request, 
 	if req.GetBody == nil || (req.Header.Get("Content-Type") != "" && !strings.HasPrefix(strings.ToLower(req.Header.Get("Content-Type")), "application/json")) {
 		return clone, nil
 	}
-	body, err := readOpenAIReplayBody(req.Context(), req)
+	reader, err := req.GetBody()
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(reader)
+	_ = reader.Close()
 	if err != nil {
 		return nil, err
 	}
 	body = normalizeOpenAIRequestLocaleTimezone(req.Context(), b.account, body, "http", name)
 	clone.Body = &requestTimezoneBody{Reader: bytes.NewReader(body), original: req.Body}
-	bindOpenAIReplayBody(clone, body)
+	clone.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 	clone.ContentLength = int64(len(body))
 	return clone, nil
 }

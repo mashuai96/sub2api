@@ -19,7 +19,6 @@ import (
 //   - 登录：非专属分组 + user_allowed_groups 授权或持有有效订阅的专属分组；
 //     若该用户开启了公开分组限制，则公开分组同样需要落在授权集合内。
 type ModelPlazaHandler struct {
-	changes        *service.CatalogueChangesService
 	plazaService   *service.ModelPlazaService
 	apiKeyService  *service.APIKeyService
 	settingService *service.SettingService
@@ -178,8 +177,6 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 
 	// 追加语言缓存维度，保留 CORS 的 Vary: Origin 和用户模型限制。
 	c.Writer.Header().Add("Vary", "Accept-Language")
-	c.Writer.Header().Add("Vary", "Authorization")
-	c.Header("Cache-Control", "private, no-store")
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"), deniedModels)
 	for i := range out {
 		if factor, ok := agentRates[out[i].ID]; ok {

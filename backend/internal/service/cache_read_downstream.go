@@ -41,6 +41,13 @@ type cacheReadDownstreamProjection struct {
 
 type cacheReadDownstreamContextKey struct{}
 
+func cacheReadResultNeedsCopy(account *Account, user *User, projection *cacheReadDownstreamProjection) bool {
+	if projection != nil {
+		return projection.policy.Enabled
+	}
+	return account != nil && user != nil && CacheReadPolicyFromExtra(account.Extra).AppliesToUser(user.ID)
+}
+
 func newCacheReadDownstreamProjection(ctx context.Context, c *gin.Context, account *Account) *cacheReadDownstreamProjection {
 	if ctx == nil || c == nil || account == nil {
 		return nil
@@ -49,7 +56,6 @@ func newCacheReadDownstreamProjection(ctx context.Context, c *gin.Context, accou
 	if key == nil || key.User == nil {
 		return nil
 	}
-	account = extractionCustomerBillingAccount(ctx, account)
 	policy := CacheReadPolicyFromExtra(account.Extra)
 	policy.Enabled = policy.AppliesToUser(key.User.ID)
 	policy.ExemptUserIDs = append([]int64(nil), policy.ExemptUserIDs...)
@@ -130,13 +136,16 @@ func (p *cacheReadDownstreamProjection) rewrite(payload []byte, anthropic bool) 
 	if p.eligible != nil && !p.eligible(payload) {
 		return payload, nil
 	}
-	if !bytes.Contains(payload, []byte(`"usage"`)) {
+	if !bytes.Contains(payload, []byte(`"usage"`)) && !bytes.Contains(payload, []byte(`"usageMetadata"`)) {
 		return payload, nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !gjson.ValidBytes(payload) {
 		return nil, errors.New("invalid JSON in cache usage projection")
+	}
+	if path, usage := cacheReadNativeUsagePath(payload); path != "" {
+		return p.rewriteGeminiUsage(payload, path, usage)
 	}
 	responseID := extractOpenAIResponseIDFromJSONBytes(payload)
 	eventType := gjson.GetBytes(payload, "type").String()
