@@ -1,0 +1,10 @@
+/var/log/riyue-ingress/tunnel-165.log {
+    daily
+    maxsize 50M
+    rotate 3
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

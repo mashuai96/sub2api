@@ -1,0 +1,52 @@
+{
+  "parent": "9380445b771dcd6702f96b6b45b7487e9570eed7",
+  "installed": "cloudflared version 2026.12.2 (built 2026-12-17-17:19 UTC)",
+  "binary_sha256": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
+  "origin_installed": "2026-12-21T13:00:14+08:00",
+  "source": {
+    "README.md": "89032f7490b3b5366ccb55c5c84c421242f0b764ac76dd4cd8da05d709d42a84",
+    "riyue-tunnel-165.service": "d28c351164e14cbf5b52d3ed60ed1eab1341f22e41e3f5b32c227ff3bacdc3cd",
+    "riyue-tunnel-165.conf": "3e9ea9d59e0d00112140865d825ddf1646e969267ee7ad345d70a2c084370fde",
+    "install.py": "62c4ded0441ca226d186fc83b9dd24b35b961f4b909a50949b980841b1dcf2f6",
+    "status.py": "68a199fa65650f6abef5a0d0dcba534f93a43051e52c671446f42d54b751188e",
+    "origin.py": "b62968b2c38f7cf45b66cebe71ceba7c8911a0fd80837bb0cee9fa41672475cb",
+    "verify_fixture.py": "8bf08cb1add373a30c063c3bb45343af9ff73b0c16af23637b61f2422615e632",
+    "fixture.py": "b175d79e292b76f7c08aeb3ec57631437d580c5b13acc24b255f25b5c063220b",
+    "release_origin.py": "a2388ad0faa47596669280f5093a3282db70ee41ded6c3e6a7ae8b01d6e0fe30",
+    "tunnel-logrotate": "960755edd4ea6f27bd575145eb07fc84530e0f862dfc1b59850f58f50491d37f"
+  },
+  "isolation": {
+    "passed": true,
+    "checks": 7,
+    "upstream_dispatches": 2,
+    "large_body": 34604032,
+    "v4_v6": true,
+    "sse_before_eof": true,
+    "geo": true,
+    "host": true,
+    "ray": true
+  },
+  "local_checks": [
+    {
+      "code": 400,
+      "path": "/v1/models",
+      "bytes": 0
+    },
+    {
+      "code": 401,
+      "path": "/v1/models",
+      "bytes": 0
+    },
+    {
+      "code": 401,
+      "path": "/v1/responses",
+      "bytes": 34604032
+    },
+    {
+      "code": 401,
+      "path": "/v1/models",
+      "bytes": 0
+    }
+  ],
+  "role": "Cloudflare connector and loopback API origin only"
+}
