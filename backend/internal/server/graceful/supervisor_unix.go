@@ -161,7 +161,7 @@ func RunSupervisor(cfg SupervisorConfig) int {
 	log.Printf("[Supervisor] Master process (pid=%d) listening on %s", os.Getpid(), ln.Addr().String())
 
 	sigCh := make(chan os.Signal, 8)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR2, syscall.SIGHUP)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGHUP)
 	defer signal.Stop(sigCh)
 
 	evtCh := make(chan workerEvent, 64)
@@ -180,15 +180,16 @@ func RunSupervisor(cfg SupervisorConfig) int {
 		respawnTimerCh       <-chan time.Time
 		draining             = make(map[int]*managedWorker)
 
-		initialBootDone       = false
-		shuttingDown          = false
-		forceShutdownSent     = false
-		pendingReload         = false
-		lastReloadTriggeredAt time.Time
-		consecutiveCrashes    = 0
-		hardStopTimer         *time.Timer
-		hardStopDeadline      time.Time
-		hardStopCh            <-chan time.Time
+		initialBootDone          = false
+		shuttingDown             = false
+		forceShutdownSent        = false
+		pendingReload            = false
+		maintenanceReloadPending = false
+		lastReloadTriggeredAt    time.Time
+		consecutiveCrashes       = 0
+		hardStopTimer            *time.Timer
+		hardStopDeadline         time.Time
+		hardStopCh               <-chan time.Time
 	)
 
 	stopHardStopTimer := func() {
@@ -455,6 +456,16 @@ func RunSupervisor(cfg SupervisorConfig) int {
 		select {
 		case sig := <-sigCh:
 			switch sig {
+			case syscall.SIGUSR1:
+				// The external LB signals PID 1 after updating lb-maintenance.
+				// Forward the file reload to workers without initiating hot reload.
+				active.signal(syscall.SIGUSR1)
+				for _, worker := range draining {
+					worker.signal(syscall.SIGUSR1)
+				}
+				if spawning != nil {
+					maintenanceReloadPending = true
+				}
 			case syscall.SIGUSR2, syscall.SIGHUP:
 				if done, code := triggerReload(); done {
 					return code
@@ -485,6 +496,10 @@ func RunSupervisor(cfg SupervisorConfig) int {
 			case workerEvtReady:
 				if shuttingDown || spawning == nil || spawning.pid != evt.pid {
 					continue
+				}
+				if maintenanceReloadPending {
+					spawning.signal(syscall.SIGUSR1)
+					maintenanceReloadPending = false
 				}
 				stopReadyTimer()
 				stopRespawnTimer()

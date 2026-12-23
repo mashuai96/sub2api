@@ -1434,7 +1434,7 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "0ab29bf070998a409631ec94ec8d5f017998e325a7151914b5bbaab7da50fc67"
+      "sha256": "627fd38e0ce9c083ab24da1d7921ed6abc1798cfb02bb70178f661b944a0d432"
     },
     {
       "path": ".goreleaser.simple.yaml",
@@ -15266,7 +15266,7 @@
     },
     {
       "path": "backend/internal/server/graceful/graceful_unix_test.go",
-      "sha256": "aae200587868fea1ff9e5b417c709d269768c4794deec83f27558707c795e35b"
+      "sha256": "d280b40cfef660c04e6797eea23be407acb403acdb12f3b9f7aec4f7509dc701"
     },
     {
       "path": "backend/internal/server/graceful/listener_unix.go",
@@ -15278,7 +15278,7 @@
     },
     {
       "path": "backend/internal/server/graceful/supervisor_unix.go",
-      "sha256": "025e66f64f292f577f7681dd8d3a879422db0abbddc820654cfab350b3cde2cc"
+      "sha256": "a758f171db05b16150bbc21c196d2527aceb63545f9722d418dc5667ccbfaab1"
     },
     {
       "path": "backend/internal/server/graceful/worker_unix.go",
@@ -33781,6 +33781,10 @@
       "sha256": "14d30bc3b2e3df21343fbaa70052c8e9dd81d8e79d45bd05e02a670279ee009f"
     },
     {
+      "path": "docs/riyue-ms92-upgrade.md",
+      "sha256": "ee96015e647cce49dc9af15ff7071cc0f57e79cdc865d190ca4ba336b3a788e1"
+    },
+    {
       "path": "docs/scheduler-outbox-retries.md",
       "sha256": "a55e603467cbc4d522ed42483f214976780ff27f5cb813d571ae8e12d41938be"
     },
@@ -43277,5 +43281,8 @@
       "sha256": "28df1d53caec2626983083ce0e395be6716dbd84048adba9f8aaabcd063e4d72"
     }
   ],
-  "source_sha256": "9da8d2bc4aac6e8794b059b63fa027330a7c809b98d7f61360995c3deea47d55"
+  "source_sha256": "633b010e116d5d3547b88cc1d7e87a45450cb290bf0b38142ee62b26387beafd",
+  "previous_source": "9380445b771dcd6702f96b6b45b7487e9570eed7",
+  "refinement": "Forward maintenance reload through the upstream supervisor",
+  "previous_candidate": "2bc3511a345195520936c9a5dc73e433d1f6d191"
 }

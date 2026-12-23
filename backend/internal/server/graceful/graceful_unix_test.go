@@ -53,6 +53,7 @@ type helperModeConfig struct {
 }
 
 type versionPayload struct {
+	TrafficSignals  int64  `json:"traffic_signals"`
 	Version         string `json:"version"`
 	PID             int    `json:"pid"`
 	BootID          string `json:"boot_id"`
@@ -159,6 +160,15 @@ func runHelperProcess() {
 		os.Exit(1)
 	}
 	defer rt.Close()
+	var trafficSignals atomic.Int64
+	trafficCh := make(chan os.Signal, 4)
+	signal.Notify(trafficCh, syscall.SIGUSR1)
+	defer signal.Stop(trafficCh)
+	go func() {
+		for range trafficCh {
+			trafficSignals.Add(1)
+		}
+	}()
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
@@ -177,6 +187,7 @@ func runHelperProcess() {
 
 	r.GET("/version", func(c *gin.Context) {
 		c.JSON(http.StatusOK, versionPayload{
+			TrafficSignals:  trafficSignals.Load(),
 			Version:         mode.Version,
 			PID:             os.Getpid(),
 			BootID:          sysutil.BootID(),
@@ -1117,5 +1128,25 @@ func TestGracefulSupervisor_BlueGreenDrainPreemptedByFirstSIGTERMHonorsShutdownT
 		require.NoError(t, waitErr)
 	case <-time.After(5 * time.Second):
 		t.Fatal("supervisor did not exit cleanly after preempted blue-green drain completed")
+	}
+}
+
+func TestGracefulSupervisor_ForwardsMaintenanceReloadWithoutWorkerReplacement(t *testing.T) {
+	dir := t.TempDir()
+	binPath := filepath.Join(dir, "sub2api")
+	cfgPath := filepath.Join(dir, "mode.json")
+	addr := freeTCPAddr(t)
+	copyTestBinary(t, binPath)
+	writeHelperConfig(t, cfgPath, helperModeConfig{Version: "maintenance", Address: addr})
+	cmd, _, logs := startHelperSupervisorFull(t, binPath, cfgPath)
+	var before *versionPayload
+	require.Eventually(t, func() bool { var err error; before, err = fetchVersion(addr); return err == nil }, 5*time.Second, 25*time.Millisecond)
+	waitSupervisorWorkerReady(t, logs, before.PID)
+	for i := int64(1); i <= 2; i++ {
+		require.NoError(t, cmd.Process.Signal(syscall.SIGUSR1))
+		require.Eventually(t, func() bool {
+			v, err := fetchVersion(addr)
+			return err == nil && v.PID == before.PID && v.Generation == before.Generation && v.TrafficSignals == i
+		}, 3*time.Second, 25*time.Millisecond)
 	}
 }
