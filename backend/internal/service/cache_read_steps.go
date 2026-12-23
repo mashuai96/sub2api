@@ -26,29 +26,38 @@ func redistributeCacheReadSteps(steps []UsageTokens, billed UsageTokens) ([]Usag
 		total.CacheReadTokens += step.CacheReadTokens
 		total.ImageInputTokens += step.ImageInputTokens
 		total.ImageCacheReadTokens += step.ImageCacheReadTokens
+		total.AudioInputTokens += step.AudioInputTokens
+		total.AudioCacheReadTokens += step.AudioCacheReadTokens
 	}
 	if total.InputTokens+total.CacheReadTokens != billed.InputTokens+billed.CacheReadTokens ||
-		total.ImageInputTokens+total.ImageCacheReadTokens != billed.ImageInputTokens+billed.ImageCacheReadTokens {
+		total.ImageInputTokens+total.ImageCacheReadTokens != billed.ImageInputTokens+billed.ImageCacheReadTokens ||
+		total.AudioInputTokens+total.AudioCacheReadTokens != billed.AudioInputTokens+billed.AudioCacheReadTokens {
 		return nil, errors.New("cache billing turn totals do not match aggregate")
 	}
-	allocate := func(delta int, image bool) error {
+	allocate := func(delta int, kind string) error {
 		if delta == 0 {
 			return nil
 		}
 		weights := make([]int, len(out))
 		sum := 0
 		for i, step := range out {
-			if image {
+			if kind == "image" {
 				if delta < 0 {
 					weights[i] = step.ImageCacheReadTokens
 				} else {
 					weights[i] = step.ImageInputTokens
 				}
+			} else if kind == "audio" {
+				if delta < 0 {
+					weights[i] = step.AudioCacheReadTokens
+				} else {
+					weights[i] = step.AudioInputTokens
+				}
 			} else {
 				if delta < 0 {
-					weights[i] = step.CacheReadTokens - step.ImageCacheReadTokens
+					weights[i] = step.CacheReadTokens - step.ImageCacheReadTokens - step.AudioCacheReadTokens
 				} else {
-					weights[i] = step.InputTokens - step.ImageInputTokens
+					weights[i] = step.InputTokens - step.ImageInputTokens - step.AudioInputTokens
 				}
 			}
 			if weights[i] < 0 {
@@ -75,18 +84,25 @@ func redistributeCacheReadSteps(steps []UsageTokens, billed UsageTokens) ([]Usag
 			}
 			out[i].CacheReadTokens += change
 			out[i].InputTokens -= change
-			if image {
+			if kind == "image" {
 				out[i].ImageCacheReadTokens += change
 				out[i].ImageInputTokens -= change
+			} else if kind == "audio" {
+				out[i].AudioCacheReadTokens += change
+				out[i].AudioInputTokens -= change
 			}
 		}
 		return nil
 	}
 	imageDelta := billed.ImageCacheReadTokens - total.ImageCacheReadTokens
-	if err := allocate(imageDelta, true); err != nil {
+	if err := allocate(imageDelta, "image"); err != nil {
 		return nil, err
 	}
-	if err := allocate(billed.CacheReadTokens-total.CacheReadTokens-imageDelta, false); err != nil {
+	audioDelta := billed.AudioCacheReadTokens - total.AudioCacheReadTokens
+	if err := allocate(audioDelta, "audio"); err != nil {
+		return nil, err
+	}
+	if err := allocate(billed.CacheReadTokens-total.CacheReadTokens-imageDelta-audioDelta, "text"); err != nil {
 		return nil, err
 	}
 	for _, step := range out {
@@ -111,6 +127,7 @@ func withOpenAICacheReadSteps(turns []OpenAIUsage, tokens UsageTokens) ([]OpenAI
 		out[i].CacheReadInputTokens = step.CacheReadTokens
 		out[i].ImageInputTokens = step.ImageInputTokens + step.ImageCacheReadTokens + step.ImageInputUnclassifiedTokens
 		out[i].ImageCacheReadTokens = step.ImageCacheReadTokens
+		out[i].AudioCacheReadTokens = step.AudioCacheReadTokens
 	}
 	return out, nil
 }

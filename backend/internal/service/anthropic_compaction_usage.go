@@ -200,6 +200,8 @@ func (u *ClaudeUsage) applyCompactionCacheTTLPolicy(apply func(*ClaudeUsage) boo
 }
 
 func (u *ClaudeUsage) setBillingTokenBuckets(tokens UsageTokens) {
+	u.ImageInputTokens, u.ImageCacheReadTokens = tokens.ImageInputTokens, tokens.ImageCacheReadTokens
+	u.AudioInputTokens, u.AudioCacheReadTokens = tokens.AudioInputTokens, tokens.AudioCacheReadTokens
 	u.InputTokens = tokens.InputTokens
 	u.OutputTokens = tokens.OutputTokens
 	u.CacheReadInputTokens = tokens.CacheReadTokens

@@ -82,6 +82,8 @@ func cacheReadExemptUserIDs(value any) ([]int64, bool) {
 
 // These are mutually exclusive normalized billing buckets, not raw provider field semantics.
 type CacheReadTokenBuckets struct {
+	AudioInput             int `json:"audio_input_tokens,omitempty"`
+	AudioCacheRead         int `json:"audio_cache_read_tokens,omitempty"`
 	ImageInputUnclassified int `json:"image_input_unclassified_tokens,omitempty"`
 	Input                  int `json:"input_tokens"`
 	CacheRead              int `json:"cache_read_tokens"`
@@ -251,16 +253,16 @@ func cacheReadBillingEventID(ctx context.Context, upstreamID string, ws bool, en
 
 func cacheReadBuckets(t UsageTokens) CacheReadTokenBuckets {
 	return CacheReadTokenBuckets{Input: t.InputTokens, CacheRead: t.CacheReadTokens, CacheWrite: t.CacheCreationTokens,
-		Output: t.OutputTokens, ImageInput: t.ImageInputTokens, ImageCacheRead: t.ImageCacheReadTokens, ImageInputUnclassified: t.ImageInputUnclassifiedTokens}
+		AudioInput: t.AudioInputTokens, AudioCacheRead: t.AudioCacheReadTokens, Output: t.OutputTokens, ImageInput: t.ImageInputTokens, ImageCacheRead: t.ImageCacheReadTokens, ImageInputUnclassified: t.ImageInputUnclassifiedTokens}
 }
 
 func validateCacheReadBuckets(t CacheReadTokenBuckets) error {
-	for _, n := range []int{t.Input, t.CacheRead, t.CacheWrite, t.Output, t.ImageInput, t.ImageCacheRead, t.ImageInputUnclassified} {
+	for _, n := range []int{t.Input, t.CacheRead, t.CacheWrite, t.Output, t.ImageInput, t.ImageCacheRead, t.ImageInputUnclassified, t.AudioInput, t.AudioCacheRead} {
 		if n < 0 || n > math.MaxInt32 {
 			return fmt.Errorf("invalid cache billing token count: %d", n)
 		}
 	}
-	if t.Input > math.MaxInt32-t.CacheRead || t.ImageInput > t.Input {
+	if t.Input > math.MaxInt32-t.CacheRead || t.ImageInput > t.Input || t.AudioInput > t.Input-t.ImageInput || (t.AudioCacheRead > 0 && t.AudioCacheRead > t.CacheRead-t.ImageCacheRead) {
 		return fmt.Errorf("invalid or overflowing cache billing token buckets")
 	}
 	if t.ImageInputUnclassified > 0 && (t.ImageInput != 0 || t.ImageCacheRead != 0 || t.ImageInputUnclassified > t.Input+t.CacheRead) {
@@ -334,6 +336,9 @@ func applyCacheReadSample(p CacheReadPolicy, original, current CacheReadTokenBuc
 			current.ImageInput = current.Input
 		}
 	}
+	audioTotal := current.AudioInput + current.AudioCacheRead
+	current.AudioCacheRead = min(current.AudioCacheRead, max(0, kept-current.ImageCacheRead))
+	current.AudioInput = audioTotal - current.AudioCacheRead
 	if err := validateCacheReadBuckets(current); err != nil {
 		return current, 0, err
 	}
@@ -363,6 +368,7 @@ func applyCacheReadBilling(account *Account, apiKeyID, userID int64, eventID str
 	}
 	tokens.InputTokens, tokens.CacheReadTokens = billed.Input, billed.CacheRead
 	tokens.ImageInputTokens, tokens.ImageCacheReadTokens = billed.ImageInput, billed.ImageCacheRead
+	tokens.AudioInputTokens, tokens.AudioCacheReadTokens = billed.AudioInput, billed.AudioCacheRead
 	return &CacheReadBillingAudit{Version: 1, EventID: eventID, Policy: p, Sample: u, SelectedValue: selected,
 		OriginalUsage: raw, Original: cacheReadBuckets(original), Before: before, Billed: billed}, nil
 }

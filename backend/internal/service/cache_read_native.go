@@ -85,6 +85,9 @@ func (p *cacheReadDownstreamProjection) rewriteGeminiUsage(payload []byte, path 
 		return nil, errors.New("native output count exceeds billing range")
 	}
 	original := CacheReadTokenBuckets{Input: prompt - cached, CacheRead: cached, Output: candidates + thoughts}
+	if parsed := extractGeminiUsage([]byte(`{"usageMetadata":` + usage.Raw + `}`)); parsed != nil {
+		original = cacheReadBuckets(parsed.billingUsageTokens())
+	}
 	before := original
 	if p.beforeBilling != nil {
 		before = p.beforeBilling(original)
@@ -103,7 +106,8 @@ func (p *cacheReadDownstreamProjection) rewriteGeminiUsage(payload []byte, path 
 	}
 	// Details may be partial; preserve names and unrelated fields, and retain
 	// their proportional part of the new cached classification.
-	var cumulative, previous int64
+	var cumulative int64
+	remaining := map[string]int{"IMAGE": billed.ImageCacheRead, "AUDIO": billed.AudioCacheRead, "TEXT": billed.CacheRead - billed.ImageCacheRead - billed.AudioCacheRead}
 	for i, item := range usage.Get("cacheTokensDetails").Array() {
 		n := item.Get("tokenCount")
 		if n.Type != gjson.Number || n.Num < 0 || n.Num > math.MaxInt32 || n.Num != math.Trunc(n.Num) {
@@ -113,15 +117,18 @@ func (p *cacheReadDownstreamProjection) rewriteGeminiUsage(payload []byte, path 
 		if cumulative > int64(cached) {
 			return nil, errors.New("native cache modality count exceeds cached total")
 		}
-		next := int64(0)
-		if cached > 0 {
-			next = cumulative * int64(billed.CacheRead) / int64(cached)
+		modality := strings.ToUpper(item.Get("modality").String())
+		budget, known := remaining[modality]
+		if !known {
+			modality = "TEXT"
+			budget = remaining[modality]
 		}
-		updated, err = sjson.SetBytes(updated, path+".cacheTokensDetails."+strconv.Itoa(i)+".tokenCount", next-previous)
+		kept := min(int(n.Int()), max(0, budget))
+		remaining[modality] -= kept
+		updated, err = sjson.SetBytes(updated, path+".cacheTokensDetails."+strconv.Itoa(i)+".tokenCount", kept)
 		if err != nil {
 			return nil, err
 		}
-		previous = next
 	}
 	return updated, nil
 }

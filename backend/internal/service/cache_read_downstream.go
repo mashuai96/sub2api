@@ -123,6 +123,7 @@ func (p *cacheReadDownstreamProjection) settle(account *Account, keyID, userID i
 	}
 	tokens.InputTokens, tokens.CacheReadTokens = billed.Input, billed.CacheRead
 	tokens.ImageInputTokens, tokens.ImageCacheReadTokens = billed.ImageInput, billed.ImageCacheRead
+	tokens.AudioInputTokens, tokens.AudioCacheReadTokens = billed.AudioInput, billed.AudioCacheRead
 	return &CacheReadBillingAudit{Version: 1, EventID: eventID, Policy: p.policy, Sample: p.sample,
 		SelectedValue: selected, OriginalUsage: encoded, Original: cacheReadBuckets(original), Before: before, Billed: billed}, nil
 }
@@ -263,7 +264,7 @@ func writeCacheReadWireBuckets(payload []byte, path string, u gjson.Result, bill
 		if u.Get("completion_tokens").Exists() {
 			values["completion_tokens"] = output
 		}
-		for _, field := range []string{"cached_tokens", "cache_read_input_tokens", "cache_read_tokens", "prompt_cache_hit_tokens", "input_tokens_details.cached_tokens", "prompt_tokens_details.cached_tokens"} {
+		for _, field := range []string{"cached_tokens", "cache_read_input_tokens", "cache_read_tokens", "prompt_cache_hit_tokens", "input_tokens_details.cached_tokens", "prompt_tokens_details.cached_tokens", "input_token_details.cached_tokens"} {
 			if u.Get(field).Exists() {
 				values[field] = billed.CacheRead
 			}
@@ -271,17 +272,22 @@ func writeCacheReadWireBuckets(payload []byte, path string, u gjson.Result, bill
 		if u.Get("prompt_cache_miss_tokens").Exists() {
 			values["prompt_cache_miss_tokens"] = input - billed.CacheRead
 		}
-		for _, field := range []string{"input_tokens_details.cached_image_tokens", "prompt_tokens_details.cached_image_tokens", "input_tokens_details.cached_tokens_details.image_tokens", "prompt_tokens_details.cached_tokens_details.image_tokens"} {
+		for _, field := range []string{"input_tokens_details.cached_image_tokens", "prompt_tokens_details.cached_image_tokens", "input_tokens_details.cached_tokens_details.image_tokens", "prompt_tokens_details.cached_tokens_details.image_tokens", "input_token_details.cached_tokens_details.image_tokens"} {
 			if u.Get(field).Exists() {
 				values[field] = billed.ImageCacheRead
+			}
+		}
+		for _, prefix := range []string{"input_tokens_details", "prompt_tokens_details", "input_token_details"} {
+			if u.Get(prefix + ".cached_tokens_details.audio_tokens").Exists() {
+				values[prefix+".cached_tokens_details.audio_tokens"] = billed.AudioCacheRead
 			}
 		}
 		// Keep explicitly reported cached text/image components consistent with
 		// the aggregate after applying the existing cache policy. Never add an
 		// image/text split when the upstream did not supply it.
-		for _, prefix := range []string{"input_tokens_details", "prompt_tokens_details"} {
-			if u.Get(prefix+".cached_tokens_details.text_tokens").Exists() && u.Get(prefix+".cached_tokens_details.image_tokens").Exists() {
-				values[prefix+".cached_tokens_details.text_tokens"] = billed.CacheRead - billed.ImageCacheRead
+		for _, prefix := range []string{"input_tokens_details", "prompt_tokens_details", "input_token_details"} {
+			if u.Get(prefix+".cached_tokens_details.text_tokens").Exists() && (u.Get(prefix+".cached_tokens_details.image_tokens").Exists() || u.Get(prefix+".cached_tokens_details.audio_tokens").Exists()) {
+				values[prefix+".cached_tokens_details.text_tokens"] = billed.CacheRead - billed.ImageCacheRead - billed.AudioCacheRead
 			}
 		}
 	}
@@ -299,7 +305,7 @@ func writeCacheReadWireBuckets(payload []byte, path string, u gjson.Result, bill
 	if !anthropic && billed.ImageInputUnclassified > 0 {
 		// A contradictory zero is not a measured image/text split. Keep the
 		// aggregate counters and total images; raw provider details stay in audit.
-		for _, prefix := range []string{"input_tokens_details", "prompt_tokens_details"} {
+		for _, prefix := range []string{"input_tokens_details", "prompt_tokens_details", "input_token_details"} {
 			for _, field := range []string{"cached_image_tokens", "cached_tokens_details.image_tokens", "cached_tokens_details.text_tokens"} {
 				var err error
 				updated, err = sjson.DeleteBytes(updated, prefix+"."+field)
@@ -366,11 +372,16 @@ func configureClaudeCacheReadProjection(p *cacheReadDownstreamProjection, ctx co
 			CacheReadInputTokens: original.CacheRead, CacheCreationInputTokens: original.CacheWrite}}
 		attachClaudeCodeMimicInjection(c, account, result)
 		deductClaudeCodeMimicUsage(result)
-		current := CacheReadTokenBuckets{Input: result.Usage.InputTokens, Output: result.Usage.OutputTokens,
-			CacheRead: result.Usage.CacheReadInputTokens, CacheWrite: result.Usage.CacheCreationInputTokens}
+		current := original
+		current.Input, current.Output = result.Usage.InputTokens, result.Usage.OutputTokens
+		current.CacheRead, current.CacheWrite = result.Usage.CacheReadInputTokens, result.Usage.CacheCreationInputTokens
 		if IsForceCacheBilling(ctx) {
 			current.CacheRead += current.Input
 			current.Input = 0
+			current.ImageCacheRead += current.ImageInput
+			current.ImageInput = 0
+			current.AudioCacheRead += current.AudioInput
+			current.AudioInput = 0
 		}
 		return current
 	}
