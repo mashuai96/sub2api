@@ -1,0 +1,5 @@
+{
+  "path_prefix": "/ops-console/",
+  "upstreams": ["http://INTERNAL_DISPATCHER:19009"],
+  "comment": "Independent maintenance console route"
+}
