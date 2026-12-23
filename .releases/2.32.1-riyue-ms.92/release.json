@@ -1,0 +1,50 @@
+{
+  "version": "2.32.1-riyue-ms.92",
+  "target_port": 9010,
+  "source_directory": "sub_ms_3",
+  "upstream": "v2.32.1",
+  "upstream_commit": "eff6ae3491a16ae238d6d700174d52a517e15239",
+  "built_revision": "5a22b420ead5b91ab5c312f51b7151c7f6f8b483",
+  "verified_source_commit": "70af6249758341f8c379c89bab4d9e5d7abfef95",
+  "image_id": "sha256:36fe09ed31b4d2dc6694bba131962b675319ff00728b64b9fa8bf34dcc8841e6",
+  "tag": "riyue/sub2api:2.32.1-ms.92-r2",
+  "source_sha256": "633b010e116d5d3547b88cc1d7e87a45450cb290bf0b38142ee62b26387beafd",
+  "binary_sha256": "d7c43203588b3dc17792724bfb7e9d792f16dd17c45b7a0eed1ab2d849cc313a",
+  "deployed_at": "2026-12-23T17:25:36.173847+08:00",
+  "active_port_retained": 9009,
+  "routes_unchanged": true,
+  "raw_account_procurement_retained": true,
+  "assets_verified": 363,
+  "migration_records": 569,
+  "added_migrations": 17,
+  "rollback_version": "2.30.3-riyue-ms.90",
+  "backup": {
+    "bytes": 4877241556,
+    "sha256": "8a071f032a3de63048a3b4d5f6cb37a93429e09c5aeda859576717b1a25fa418",
+    "seconds": 139.73738551139832,
+    "pg_dump_passed": true
+  },
+  "restore_verified": true,
+  "tests": {
+    "backend_unit_passed": 59385,
+    "backend_unit_skip": 1199,
+    "schema_retest_passed": true,
+    "cache_passed": 223,
+    "cache_race_passed": 223,
+    "lifecycle_race_passed": 1679,
+    "lifecycle_skip": 2,
+    "integration_passed": 24,
+    "frontend_total": 7853,
+    "frontend_initial_pass": 7798,
+    "frontend_skip": 53,
+    "frontend_retest": 225
+  },
+  "cleanup": {
+    "server_removed_bytes": 484890962,
+    "builder_reclaimed": "335.2MB",
+    "server_disk_free_before": 1354012348416,
+    "server_disk_free_after": 1354848727040,
+    "local_removed_file_bytes": 598530987.0,
+    "local_disk_delta": 75829248
+  }
+}
