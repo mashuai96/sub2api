@@ -2,7 +2,11 @@
 
 ## Scope and provenance
 
-This document describes the **source candidate**, not a deployment or publication.
+This document records the integrated and verified **MS.94 release deployed to the
+idle 9009 slot on 2026-12-25**. The tested build revision is
+`47badae484f529d2b49813282503f13355edbff3`; publication adds only this status update
+and release provenance, without changing tested runtime inputs. GitHub publication
+and cleanup have separate receipts and are not implied by application health.
 MS.93 remains reserved for the separate stream-recovery candidate; that unpublished
 candidate (`e71e0985`) is not an input to this release.
 
@@ -61,8 +65,8 @@ Availability of new code does not authorize enabling it on a mixed-version fleet
 The only added migration is
 `backend/migrations/444_mature_providers_key_probe_auth_mode.sql`. It expands the
 existing auth-mode check constraint to allow `key_probe` alongside `token` and
-`password`; it does not rewrite existing provider rows. Compatibility with the
-old executable must still be rehearsed on a restored database.
+`password`; it does not rewrite existing provider rows. Compatibility with both
+old executables was verified on the restored shared database as described below.
 
 `backend/go.mod`, `backend/go.sum`, and the vendored BEpusdt module manifests and
 lockfiles are unchanged. BEpusdt's `app/model/rate_policy.go` does change.
@@ -215,36 +219,79 @@ mutate production policies to force a compatibility test to pass.
 - Required third-party source, fixtures, lockfiles, resources and published
   release history. Unrelated shared-workspace changes are not source inputs.
 
-## Verification status and remaining work
+## Executed verification
 
-The merge agent performed local identity/blob checks and whitespace/static syntax
-inspection only; it did not execute application tests, access a server, commit,
-stage, push, repoint a remote, install tools or change production configuration.
-Backend regression source covers rolling writer orders, midnight/timezones, nil
-starts, delayed/refill updates, independent resets, rollback, CAPTCHA defaults,
-missing patrol, notification ordering and missing/off email/TOTP compatibility.
-Direct tests of the deferred notification ledger do not imply its activation.
+The final source-bound results supersede the earlier candidate-only status:
 
-The coordinator validated the initial candidate `7bde8a83`: 746 frontend files,
-7,842 passing tests and 53 skipped tests; typecheck/build passed with 364 assets;
-lint had zero errors and one unused-id warning. Its exact input manifest is in
-`frontend-build-inputs.json` beside the merge report. Those results do **not**
-validate the subsequent review corrections: omitted-unchanged CAPTCHA UI saves,
-rolling reset-time polling, published normal-mode quota admission, strict WS
-passthrough fallback, and small-input-aware adaptive fallback.
+- Frontend: 746 files, 7,849 passing tests and 53 skips; lint had zero errors and
+  one unused-id warning; typecheck/build passed with 364 assets. The final two
+  backend contract-fixture corrections changed expected CAPTCHA defaults from
+  100 to 0 and did not change frontend inputs.
+- Linux full unit and nested BEpusdt checks: 59,812 passes, 1,199 skips, 97 passing
+  packages, no failures or OOM. Dedicated race checks: 874 passes. Independent
+  test fixtures were serialized with `-parallel=1` because their existing global
+  Gin-mode writes race; the detector and each test's internal concurrency stayed
+  enabled. This is not a claim of full parallel-suite stress.
+- Lifecycle race: 2,267 passes and two skips. Schema and compilation passed.
+- Real isolated PostgreSQL/Redis integration: 97 passes across four packages and
+  all 22 required top-level/method checks. These used a synthetic integration
+  database; they are separate from the restored application-image rehearsal.
+- The complete production backup was restored: 358 tables, no invalid indexes,
+  226 archived files plus four explicit excluded-directory contracts, and a
+  checked real Redis RDB. Cross-domain online backups are not atomic.
+- Restored image sequence: MS.91 → MS.92 → candidate → MS.91 → MS.92 → candidate,
+  retaining synthetic API-key/profile writes and the same restored Redis.
+  Migration 444 apply/check/reapply/check succeeded; historical journal rows and
+  the exact 398/399/400 deferrals were preserved. Actual PostgreSQL DDL recorded
+  45-second statement and 1-second lock limits. MS.92 application writes succeeded
+  before (5), during (5), and after (3) DDL.
+- All six phases verified the real image entrypoint, bound authentication, and
+  maintenance transitions on the same worker. Five Redis-cache handoffs covered
+  v39→v40, v40→v40, v40→v39, v39→v40 and v40→v40. Published version mismatches
+  deliberately refill from the database; same-version handoffs read without
+  rewriting. Every common authorization field was retained; the synthetic group's
+  new 8K-price field remained NULL.
 
-The server source-upload/test-start operation and the follow-up frontend test
-execution were denied by the current permission gate. Neither denied command ran;
-no alternate upload or test-execution channel was used. An official pinned Go
-1.27.5 Windows toolchain and isolated module cache were prepared for independent
-local checks; these do not replace Linux lifecycle or restored-state tests.
-Backend compilation, unit/integration checks and restored DB/Redis compatibility
-remain open until their actual result reports say otherwise. Production
-migration/deployment, source push, and cleanup have not occurred.
+Earlier Windows/platform/timing failures and fixture-diagnostic failures remain
+recorded; they are not counted as passes. Full-role fixture jobs were **not**
+disabled: blocked external egress caused known failed-probe bookkeeping on twenty
+copied accounts. Only seven identified probe-result fields and their accompanying
+update timestamps were separately checked. All actual credentials, rates,
+concurrency/priority/expiry controls, other extra fields, settings and groups
+remained protected. This fixture classification is not a production policy waiver.
 
-Before any production action: independently review the complete source manifest,
-run the required offline checks and restored DB/Redis compatibility/rollback
-rehearsal, confirm all live slot/companion identities and protected configuration,
-and resolve every outstanding gate. Deployment, health/compatibility checks,
-source publication and post-upgrade cleanup are separate later operations with
-separate results. This source-only merge authorizes none of them.
+The original final rehearsal inventory observer swallowed an exception and its
+75-record snapshot was not persisted. That failed receipt was preserved. A separate
+recovered-verification receipt certified the completed functional evidence,
+protected Sub/data/proxy dependencies and exact owned fixture contracts. Following
+an explicit user scope decision, unrelated concurrent mall lifecycles were logged
+without being reverted or treated as Sub failures. No missing snapshot was invented.
+
+## Deployment and publication boundary
+
+Only idle `sub-ms-9009` was replaced with immutable image
+`sha256:433ff84d794b1c6b0bbcc53e90c7e877a5fcfb6a811a4d72e96ffc5a713bb192`.
+Production migration 444 was applied once by a bounded separate runner; application
+startup uses the image's `DATABASE_MIGRATION_MODE=validate` default. Every other
+role/job/environment setting was retained. In particular, the legacy
+`RUNTIME_DISABLE_BACKGROUND_JOBS` environment variable is not implemented by the
+application and must not be described as disabling jobs.
+
+The unchanged entrypoint normalized the uniquely owned maintenance marker from
+root ownership to runtime UID/GID 1000:1000. Its device, inode, mode and unique
+content were unchanged. A narrowly recorded reconciliation finished the existing
+transaction without another migration, redeployment, chmod/chown or proxy action.
+The application left maintenance, and all 364 assets plus bounded 768 KiB invalid-
+credential requests through 9009, standby 18081 and active 18079 passed. No inference
+was called. The active 9010 container, start time, configuration, routes, proxy
+permissions and production business policies stayed unchanged. Traffic was not switched.
+
+Complete source/build manifests, sanitized results and the immutable build recipe
+are versioned under `.releases/2.32.3-riyue-ms.94/`. Build-source, runtime-manifest,
+publication-source and Git-commit identities are distinct. The runtime source
+manifest is `9c00a4168ca607c8936ef3564c11eb5abb80d8c029ab657f5b1cb11ec1e53522`;
+the deployed binary is `68288abb4a66cbf8040773a5f18a6a6a912a80e8cbcca14f89ee36ee9f377b46`.
+The publication commit contains this metadata update, not a runtime-code change.
+GitHub remote verification and conservative post-upgrade cleanup are recorded
+separately; a publication/cleanup failure does not justify rolling back a healthy app.
+No live database or Redis restore is part of application rollback.
