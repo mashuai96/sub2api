@@ -55,14 +55,15 @@ func TestAPIKeyOwnedQuotaSnapshots(t *testing.T) {
 	user := mustCreateAPIKeyRepoUser(t, ctx, client, "snapshot@test.invalid")
 	key := &service.APIKey{UserID: user.ID, Key: "sk-test-owned-quota", Name: "daily", Status: service.StatusActive, Quota: 100, QuotaUsed: 21, RateLimit1d: 10}
 	require.NoError(t, repo.Create(ctx, key))
-	now := time.Now()
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(service.RateLimitWindow1d)
 	key.Usage1d, key.Window1dStart = 8, &now
 	require.NoError(t, repo.Update(ctx, key, service.APIKeyUpdateFields{DailyQuotaUsage: true}))
 	ids := []int64{key.ID, key.ID + 1}
 	got, err := repo.OwnedQuotaSnapshots(ctx, user.ID, ids)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	require.Equal(t, service.APIKeyQuotaSnapshot{Quota: 100, QuotaUsed: 21, RateLimit1d: 10, Usage1d: 8, Status: service.StatusActive}, got[key.ID])
+	require.Equal(t, service.APIKeyQuotaSnapshot{Quota: 100, QuotaUsed: 21, RateLimit1d: 10, Usage1d: 8, Reset1dAt: &reset, Status: service.StatusActive}, got[key.ID])
 	other, err := repo.OwnedQuotaSnapshots(ctx, user.ID+1, ids)
 	require.NoError(t, err)
 	require.Empty(t, other)
@@ -72,5 +73,21 @@ func TestAPIKeyOwnedQuotaSnapshots(t *testing.T) {
 	got, err = repo.OwnedQuotaSnapshots(ctx, user.ID, ids)
 	require.NoError(t, err)
 	require.Zero(t, got[key.ID].Usage1d)
+	require.Nil(t, got[key.ID].Reset1dAt)
 	require.Equal(t, 21.0, got[key.ID].QuotaUsed)
+
+	// A new charged window must advance the same snapshot's countdown.
+	key.Usage1d, key.Window1dStart = 2, &now
+	require.NoError(t, repo.Update(ctx, key, service.APIKeyUpdateFields{DailyQuotaUsage: true}))
+	got, err = repo.OwnedQuotaSnapshots(ctx, user.ID, ids)
+	require.NoError(t, err)
+	require.Equal(t, 2.0, got[key.ID].Usage1d)
+	require.Equal(t, &reset, got[key.ID].Reset1dAt)
+
+	key.Usage1d, key.Window1dStart = 0, nil
+	require.NoError(t, repo.Update(ctx, key, service.APIKeyUpdateFields{DailyQuotaUsage: true}))
+	got, err = repo.OwnedQuotaSnapshots(ctx, user.ID, ids)
+	require.NoError(t, err)
+	require.Zero(t, got[key.ID].Usage1d)
+	require.Nil(t, got[key.ID].Reset1dAt)
 }

@@ -340,7 +340,7 @@ export interface BatchApiKeyUsageStats {
 
 export interface BatchApiKeysUsageResponse {
   stats: Record<string, BatchApiKeyUsageStats>
-  quotas?: Record<string, Pick<ApiKey, 'quota' | 'quota_used' | 'rate_limit_1d' | 'usage_1d' | 'status'>>
+  quotas?: Record<string, Pick<ApiKey, 'quota' | 'quota_used' | 'rate_limit_1d' | 'usage_1d' | 'status'> & Partial<Pick<ApiKey, 'reset_1d_at'>>>
 }
 
 /**

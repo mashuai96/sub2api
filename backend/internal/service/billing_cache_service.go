@@ -606,10 +606,9 @@ func (s *BillingCacheService) InvalidateAPIKeyRateLimit(ctx context.Context, key
 // resets expired windows in-memory and triggers async DB reset,
 // and returns an error if any window limit is exceeded.
 func (s *BillingCacheService) checkAPIKeyRateLimits(ctx context.Context, apiKey *APIKey) error {
-	// Daily budgets must see committed debits even when Redis is stale.
-	if apiKey.RateLimit1d > 0 {
-		return s.checkStoredAPIKeyRateLimits(ctx, apiKey)
-	}
+	// MS.94 defers the normal-mode DB-only daily shortcut while MS.92 shares
+	// Redis. Admission must retain evaluateRateLimits' expired-window reset and
+	// cache invalidation; otherwise SQL and Redis can acquire different anchors.
 	return s.checkAPIKeyRateLimitsWithPending(ctx, apiKey, 0)
 }
 
@@ -937,11 +936,11 @@ func (s *BillingCacheService) checkFixedChargeAPIKey(ctx context.Context, apiKey
 	return nil
 }
 
-// checkStoredAPIKeyRateLimits is deliberately DB-authoritative. Redis
-// updates are asynchronous and can be dropped or missed after a committed
-// transaction, so using the cache here could let a limited key
-// continue past its configured window. A read failure fails closed because
-// the operator explicitly opted into enforcement.
+// checkStoredAPIKeyRateLimits preserves the published simple-mode opt-in's
+// DB-authoritative enforcement. Normal-mode daily admission must not use this
+// shortcut while MS.92 shares Redis: it omits expiry reset/cache invalidation.
+// A read failure fails closed because the simple-mode operator explicitly
+// opted into enforcement. Fixed-charge admission retains its separate checks.
 func (s *BillingCacheService) checkStoredAPIKeyRateLimits(ctx context.Context, apiKey *APIKey) error {
 	if apiKey == nil || !apiKey.HasRateLimits() {
 		return nil

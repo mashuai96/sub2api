@@ -770,8 +770,13 @@ func (r *apiKeyRepository) OwnedQuotaSnapshots(ctx context.Context, userID int64
 	}
 	result := make(map[int64]service.APIKeyQuotaSnapshot, len(rows))
 	for _, k := range rows {
-		key := service.APIKey{Usage1d: k.Usage1d, Window1dStart: k.Window1dStart}
-		result[k.ID] = service.APIKeyQuotaSnapshot{Quota: k.Quota, QuotaUsed: k.QuotaUsed, RateLimit1d: k.RateLimit1d, Usage1d: key.EffectiveUsage1d(), Status: k.Status}
+		snapshot := service.APIKeyQuotaSnapshot{Quota: k.Quota, QuotaUsed: k.QuotaUsed, RateLimit1d: k.RateLimit1d, Status: k.Status}
+		if k.Window1dStart != nil && !service.IsWindowExpired(k.Window1dStart, service.RateLimitWindow1d) {
+			snapshot.Usage1d = k.Usage1d
+			reset := k.Window1dStart.Add(service.RateLimitWindow1d)
+			snapshot.Reset1dAt = &reset
+		}
+		result[k.ID] = snapshot
 	}
 	return result, nil
 }

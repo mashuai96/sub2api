@@ -1074,7 +1074,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			}
 			return failure
 		}
-		if _, canFallback := s.canFallbackOpenAIWSIngressHandshakeToHTTP(ctx, account, capturedSessionModel, requestPreviousResponseID, false, false, dialErr); canFallback {
+		if _, canFallback := s.canFallbackOpenAIWSIngressHandshakeToHTTP(ctx, account, capturedSessionModel, requestPreviousResponseID, false, smartProtocolStrict(ctx), dialErr); canFallback {
 			s.markOpenAIWSIngressHandshakeCooldown(account.ID, statusCode)
 			return errOpenAIWSIngressFallbackToHTTPBridge
 		}

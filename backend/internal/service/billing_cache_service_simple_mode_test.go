@@ -95,23 +95,36 @@ func simplePtrTime(t time.Time) *time.Time {
 	return &t
 }
 
-func TestDailyQuotaUsesCommittedCosts(t *testing.T) {
+func TestSimpleModeDailyQuotaUsesCommittedCosts(t *testing.T) {
 	ctx := context.Background()
-	start := APIKeyDayStart(time.Now())
-	yesterday := start.Add(-time.Second)
+	now := time.Now()
+	start := now.Add(-time.Hour)
+	activeWindow := now.Add(-RateLimitWindow1d + time.Hour)
+	expiredWindow := now.Add(-RateLimitWindow1d - time.Minute)
 	data := &APIKeyRateLimitData{Usage1d: 10, Window1dStart: &start, QuotaUsed: 25}
 	loader := &simpleModeRateLimitLoaderStub{data: data}
-	svc := &BillingCacheService{apiKeyRateLimitLoader: loader}
+	svc := &BillingCacheService{
+		apiKeyRateLimitLoader: loader,
+		cfg: &config.Config{
+			RunMode: config.RunModeSimple, SimpleModeKeyRateLimitEnabled: true,
+		},
+	}
 	key := &APIKey{ID: 1, RateLimit1d: 10, Quota: 100}
-	require.ErrorIs(t, svc.checkAPIKeyRateLimits(ctx, key), ErrAPIKeyRateLimit1dExceeded)
+	// Committed-cost enforcement remains active for the published simple-mode
+	// opt-in; ordinary daily admission retains the shared MS.92 cache protocol.
+	check := func() error { return svc.CheckBillingEligibility(ctx, nil, key, nil, nil, "") }
+	require.ErrorIs(t, check(), ErrAPIKeyRateLimit1dExceeded)
 	key.RateLimit1d = 11
-	require.NoError(t, svc.checkAPIKeyRateLimits(ctx, key))
+	require.NoError(t, check())
 	require.ErrorIs(t, svc.checkFixedChargeAPIKey(ctx, key, 1.1), ErrAPIKeyRateLimit1dExceeded)
 	key.RateLimit1d = 5
-	data.Window1dStart = &yesterday
-	require.NoError(t, svc.checkAPIKeyRateLimits(ctx, key))
+	data.Window1dStart = &activeWindow
+	require.ErrorIs(t, check(), ErrAPIKeyRateLimit1dExceeded)
+	require.ErrorIs(t, svc.checkFixedChargeAPIKey(ctx, key, 5), ErrAPIKeyRateLimit1dExceeded)
+	data.Window1dStart = &expiredWindow
+	require.NoError(t, check())
 	require.NoError(t, svc.checkFixedChargeAPIKey(ctx, key, 5))
 	require.Equal(t, 25.0, data.QuotaUsed)
 	loader.err = errors.New("db unavailable")
-	require.ErrorIs(t, svc.checkAPIKeyRateLimits(ctx, key), ErrBillingServiceUnavailable)
+	require.ErrorIs(t, check(), ErrBillingServiceUnavailable)
 }

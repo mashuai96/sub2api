@@ -251,6 +251,139 @@ func TestOpenAIWSAdaptiveIngress_PassthroughHandshakeRejectedFallsBackInPlaceAnd
 	}
 }
 
+func TestOpenAIWSAdaptiveIngress_PassthroughStrictWSNeverFallsBackToHTTP(t *testing.T) {
+	for _, mode := range []string{"ws", "shadow"} {
+		for _, status := range []int{http.StatusUpgradeRequired, http.StatusBadGateway} {
+			t.Run(fmt.Sprintf("%s/status_%d", mode, status), func(t *testing.T) {
+				var handshakes, httpPosts atomic.Int32
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+						handshakes.Add(1)
+						w.WriteHeader(status)
+						_, _ = w.Write([]byte(`{"error":{"message":"websocket handshake unavailable"}}`))
+						return
+					}
+					httpPosts.Add(1)
+					writeAdaptiveBridgeSSEResponse(w, "resp_shadow_fallback")
+				}))
+				defer upstream.Close()
+				harness := newOpenAIWSPassthroughHandlerHarnessWithKey(
+					t, upstream.URL, http.Header{"Session-Id": {"adaptive-strict-" + mode}},
+					map[string]string{
+						service.SettingKeyCyberSessionBlockEnabled:   "false",
+						service.SettingKeyOpenAIWebSocketIngressMode: service.OpenAIWebSocketIngressModeAuto,
+					}, nil, func(k *service.APIKey) { k.AllowLongContext = true },
+					func(account *service.Account, cfg *config.Config, _ *service.HTTPUpstream, _ *service.AccountRepository) {
+						cfg.Gateway.OpenAIWS.HTTPBridgeEnabled = true
+						cfg.Gateway.OpenAIWS.SmartProtocol.Enabled = true
+						cfg.Gateway.OpenAIWS.SmartProtocol.Mode = mode
+						account.Extra = map[string]any{
+							"openai_apikey_responses_websockets_v2_enabled": true,
+							"openai_apikey_responses_websockets_v2_mode":    service.OpenAIWSIngressModePassthrough,
+							"openai_responses_supported":                    true,
+						}
+					},
+				)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				require.NoError(t, harness.clientConn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","store":true,"stream":true,"input":"short strict turn"}`)))
+				if mode == "shadow" {
+					require.Equal(t, "resp_shadow_fallback", readCompletedWSResponseID(t, ctx, harness.clientConn))
+					require.EqualValues(t, 1, httpPosts.Load(), "shadow remains eligible for adaptive fallback")
+				} else {
+					for {
+						_, raw, err := harness.clientConn.Read(ctx)
+						if err != nil {
+							require.NotEqual(t, coderws.StatusCode(-1), coderws.CloseStatus(err), "strict failure must close, not stall")
+							break
+						}
+						require.NotEqual(t, "response.completed", gjson.GetBytes(raw, "type").String(), "strict WS cannot replay over HTTP")
+					}
+					require.Zero(t, httpPosts.Load(), "passthrough must carry the strict context into its handshake fallback decision")
+				}
+				require.EqualValues(t, 1, handshakes.Load())
+			})
+		}
+	}
+}
+
+func TestOpenAIWSAdaptiveIngress_SmallInputGuardCanSelectEligibleHTTPBackup(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		mode         string
+		backupGuard  bool
+		wantComplete bool
+	}{
+		{"auto_eligible_http_backup", service.OpenAIWebSocketIngressModeAuto, false, true},
+		{"auto_both_accounts_guarded", service.OpenAIWebSocketIngressModeAuto, true, false},
+		{"nonadaptive_keeps_ws_only", service.OpenAIWebSocketIngressModeEnabled, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var guardedCalls, backupPosts, backupHandshakes atomic.Int32
+			guarded := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				guardedCalls.Add(1)
+				http.Error(w, "guarded account must not be dispatched", http.StatusInternalServerError)
+			}))
+			defer guarded.Close()
+			backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+					backupHandshakes.Add(1)
+					http.Error(w, "HTTP-only backup", http.StatusUpgradeRequired)
+					return
+				}
+				backupPosts.Add(1)
+				writeAdaptiveBridgeSSEResponse(w, "resp_small_input_backup")
+			}))
+			defer backup.Close()
+			harness := newOpenAIWSPassthroughHandlerHarnessWithKey(
+				t, guarded.URL, http.Header{"Session-Id": {"adaptive-small-input-" + tc.name}},
+				map[string]string{
+					service.SettingKeyCyberSessionBlockEnabled:   "false",
+					service.SettingKeyOpenAIWebSocketIngressMode: tc.mode,
+				}, nil, func(k *service.APIKey) { k.AllowLongContext = true },
+				func(primary *service.Account, cfg *config.Config, _ *service.HTTPUpstream, accountRepo *service.AccountRepository) {
+					cfg.Gateway.OpenAIWS.HTTPBridgeEnabled = true
+					primary.ID, primary.Priority = 9910, 1
+					primary.Extra[service.SmallInputGuardEnabledKey] = true
+					primary.Extra[service.SmallInputGuardThresholdKey] = 500
+					httpAccount := service.Account{
+						ID: 9911, Name: "unguarded-http-backup", Platform: service.PlatformOpenAI,
+						Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true,
+						Priority: 2, Concurrency: 2, GroupIDs: append([]int64(nil), primary.GroupIDs...),
+						Credentials: map[string]any{"api_key": "sk-test-backup", "base_url": backup.URL},
+						Extra: map[string]any{
+							"openai_apikey_responses_websockets_v2_enabled": false,
+							"openai_apikey_responses_websockets_v2_mode":    service.OpenAIWSIngressModeOff,
+							service.SmallInputGuardEnabledKey:               tc.backupGuard,
+							service.SmallInputGuardThresholdKey:             500,
+						},
+					}
+					*accountRepo = &adaptiveFailoverAccountRepoStub{
+						openAIWSFailoverHandlerAccountRepoStub: &openAIWSFailoverHandlerAccountRepoStub{
+							accounts: []service.Account{*primary, httpAccount},
+						},
+					}
+				},
+			)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			require.NoError(t, harness.clientConn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","stream":true,"input":"hello"}`)))
+			if tc.wantComplete {
+				require.Equal(t, "resp_small_input_backup", readCompletedWSResponseID(t, ctx, harness.clientConn))
+				require.EqualValues(t, 1, backupPosts.Load())
+			} else {
+				_, _, err := harness.clientConn.Read(ctx)
+				require.Error(t, err)
+				require.Equal(t, coderws.StatusTryAgainLater, coderws.CloseStatus(err))
+				require.Contains(t, err.Error(), service.SmallInputGuardMessage)
+				require.Zero(t, backupPosts.Load(), "fallback cannot waive a backup guard or enable adaptive mode")
+			}
+			require.Zero(t, guardedCalls.Load(), "native WS account's own guard must remain enforced")
+			require.Zero(t, backupHandshakes.Load(), "eligible backup is HTTP-only")
+		})
+	}
+}
+
 func TestOpenAIWSAdaptiveIngress_Credential401AndQuota429FailoverInsteadOfSameAccountHTTP(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

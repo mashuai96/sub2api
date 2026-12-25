@@ -35,8 +35,9 @@ Availability of new code does not authorize enabling it on a mixed-version fleet
 
 - Independent API-key daily-usage reset; separate 5-hour/7-day limit updates;
   protection against writing stale quota fields; ownership-scoped live quota
-  snapshots; DB-authoritative admission for daily-limited keys. The upstream
-  Beijing-calendar-day reset is deliberately **not active** in MS.94.
+  snapshots with authoritative rolling reset timestamps. Normal-mode DB-only
+  daily admission and Beijing-calendar-day reset are deliberately **not active**
+  in MS.94; the published cache-expiry/invalidation protocol remains in use.
 - OpenAI WebSocket ingress `auto` mode, native-handshake fallback to the existing
   HTTP bridge when eligible, and local handshake cooldown. Previous response /
   owner-protected and strict routing restrictions remain in the fallback checks.
@@ -95,8 +96,12 @@ Important existing asymmetries are intentionally preserved, not silently fixed:
 - Redis uses its original actual-time anchor. Delayed updates and missing-hash
   handling retain the published behavior.
 - Cache refill, invalidation and queued writes are not claimed to be an atomic
-  DB/Redis transaction. The new DB-authoritative admission path does not make an
-  old peer's cache-based admission atomic.
+  DB/Redis transaction. Normal-mode admission retains the published expiry reset
+  and invalidation path. The new DB-only daily shortcut is deferred because it
+  bypasses that path while standard direct settlement still queues cache charges.
+  Existing explicit simple-mode enforcement and fixed-charge checks remain.
+  Staged receipt delivery and simple-mode settlement independently invalidate the
+  hash; they are not the queued-settlement scenario covered by the new regression.
 
 The independent daily-only manual reset, 5h/7d separation, stale-field protection
 and quota snapshots remain. API/UI reset times follow the key's actual server
@@ -111,9 +116,12 @@ Missing, unreadable, empty, malformed or non-finite
 `turnstile_login_exempt_threshold` means **0 / disabled**, not upstream's implicit
 100 threshold. A positive finite explicitly configured threshold remains supported.
 An unrelated settings save leaves an omitted threshold untouched, including its
-absence. No production setting values or seed data are changed. This preserves
-existing deployments' CAPTCHA requirements rather than silently granting an
-exemption based on past recharge totals.
+absence. The actual admin UI now submits the threshold only when intentionally
+changed since its last successful load/save, so a stale tab cannot replay a
+positive exemption after another administrator disables it. Failed saves retain
+explicit edits for retry. No production setting values or seed data are changed.
+This preserves existing deployments' CAPTCHA requirements rather than silently
+granting an exemption based on past recharge totals.
 
 ### Notification accounting: retain the published send-success sequence
 
@@ -217,13 +225,22 @@ starts, delayed/refill updates, independent resets, rollback, CAPTCHA defaults,
 missing patrol, notification ordering and missing/off email/TOTP compatibility.
 Direct tests of the deferred notification ledger do not imply its activation.
 
-The coordinator reported frontend validation for this frozen frontend input set:
-746 files, 7,842 passing tests and 53 skipped tests; typecheck/build passed with
-364 assets; lint had zero errors and one unused-id warning. These are coordinator
-results, not tests executed by the merge agent. The exact input manifest is in
-`frontend-build-inputs.json` beside the merge report. Backend compilation, unit /
-integration checks and restored-state validation remain the coordinator's gate;
-read their final reports rather than treating this document as a pass certificate.
+The coordinator validated the initial candidate `7bde8a83`: 746 frontend files,
+7,842 passing tests and 53 skipped tests; typecheck/build passed with 364 assets;
+lint had zero errors and one unused-id warning. Its exact input manifest is in
+`frontend-build-inputs.json` beside the merge report. Those results do **not**
+validate the subsequent review corrections: omitted-unchanged CAPTCHA UI saves,
+rolling reset-time polling, published normal-mode quota admission, strict WS
+passthrough fallback, and small-input-aware adaptive fallback.
+
+The server source-upload/test-start operation and the follow-up frontend test
+execution were denied by the current permission gate. Neither denied command ran;
+no alternate upload or test-execution channel was used. An official pinned Go
+1.27.5 Windows toolchain and isolated module cache were prepared for independent
+local checks; these do not replace Linux lifecycle or restored-state tests.
+Backend compilation, unit/integration checks and restored DB/Redis compatibility
+remain open until their actual result reports say otherwise. Production
+migration/deployment, source push, and cleanup have not occurred.
 
 Before any production action: independently review the complete source manifest,
 run the required offline checks and restored DB/Redis compatibility/rollback

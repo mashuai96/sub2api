@@ -2047,6 +2047,7 @@ const loadUsageStats = async (silent: boolean) => {
       key.quota_used = quota.quota_used
       key.rate_limit_1d = quota.rate_limit_1d
       key.usage_1d = quota.usage_1d
+      if (quota.reset_1d_at !== undefined) key.reset_1d_at = quota.reset_1d_at
       key.status = quota.status
     }
   } catch (error) {

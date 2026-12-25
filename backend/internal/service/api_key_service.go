@@ -832,11 +832,12 @@ func (s *APIKeyService) GetAPIKeyQueueStatsBatch(ctx context.Context, apiKeyIDs 
 
 // APIKeyQuotaSnapshot contains only the live fields needed by the key list.
 type APIKeyQuotaSnapshot struct {
-	Quota       float64 `json:"quota"`
-	QuotaUsed   float64 `json:"quota_used"`
-	RateLimit1d float64 `json:"rate_limit_1d"`
-	Usage1d     float64 `json:"usage_1d"`
-	Status      string  `json:"status"`
+	Quota       float64    `json:"quota"`
+	QuotaUsed   float64    `json:"quota_used"`
+	RateLimit1d float64    `json:"rate_limit_1d"`
+	Usage1d     float64    `json:"usage_1d"`
+	Reset1dAt   *time.Time `json:"reset_1d_at"`
+	Status      string     `json:"status"`
 }
 
 // OwnedUsageKeys combines the ownership check and counter read in one query.
