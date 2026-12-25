@@ -59,6 +59,10 @@ type OpenAIGatewayHandler struct {
 	cfg                        *config.Config
 }
 
+func (h *OpenAIGatewayHandler) ShouldDeclineOpenAIWebSocketUpgradeInAutoMode(ctx context.Context, apiKey *service.APIKey) bool {
+	return h != nil && h.gatewayService != nil && h.gatewayService.ShouldDeclineOpenAIWebSocketUpgradeInAutoMode(ctx, apiKey)
+}
+
 const openAICyberIdentityMetricsLogInterval = 1024
 
 var openAICyberIdentityMetricsLogCounter atomic.Uint64
@@ -3989,7 +3993,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	}
 	if err := h.checkRegionalBillingEligibility(ctx, apiKey, subscription); err != nil {
 		reqLog.Info("openai.websocket_billing_eligibility_check_failed", zap.Error(err))
-		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, openAIBillingCloseReason(err))
 		return
 	}
 
@@ -4018,7 +4022,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return nil
 		}
 		if err := h.checkRegionalBillingEligibility(turnBillingCtx, apiKey, subscription); err != nil {
-			return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
+			return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, openAIBillingCloseReason(err), err)
 		}
 		return nil
 	}
@@ -4186,6 +4190,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			!imageIntent,
 			requestPlatform,
 		)
+		if err != nil && errors.Is(err, service.ErrNoAvailableAccounts) && requestPlatform == service.PlatformOpenAI && h.gatewayService.IsOpenAIWSAdaptiveIngressActive(wsSelectionCtx) {
+			selection, scheduleDecision, err = h.gatewayService.SelectAccountWithSchedulerForCapability(
+				wsSelectionCtx, apiKey.GroupID, previousResponseID, sessionHash, wsForwardModel, failedAccountIDs,
+				service.OpenAIUpstreamTransportResponsesWebsocketV2HTTPBridgeFallback, requiredCapability, false,
+				schedulePreviousResponseCanMove, !imageIntent, requestPlatform,
+			)
+		}
 		if err != nil {
 			if !initialDispatchStarted && requestPlatform == service.PlatformOpenAI &&
 				switchCount < maxAccountSwitches && service.OpenAIWSInitialOwnerCanRebuild(err) {
@@ -4204,7 +4215,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						return
 					}
 					if billingErr := h.checkRegionalBillingEligibility(next, apiKey, subscription); billingErr != nil {
-						closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+						closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, openAIBillingCloseReason(billingErr))
 						return
 					}
 					if contextErr := h.gatewayService.CheckAPIKeyLongContext(next, apiKey, clean, reqModel, wsRouteModel, wsForwardModel); contextErr != nil {
@@ -4483,7 +4494,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return
 		}
 		if err := checkSimpleModeTurnBilling(wsAttemptCtx); err != nil {
-			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, openAIBillingCloseReason(err))
 			return
 		}
 		if decision := checkSelectedUpstreamAudit(c, ctx, account); decision != nil && !decision.AllowNextStage {
@@ -5019,7 +5030,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					return
 				}
 				if err := h.checkRegionalBillingEligibility(ctx, apiKey, subscription); err != nil {
-					closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+					closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, openAIBillingCloseReason(err))
 					return
 				}
 				imageIntent = permissions.Capabilities&service.APIKeyQueueCapabilityImageGeneration != 0
@@ -6915,6 +6926,12 @@ func summarizeWSCloseErrorForLog(err error) (string, string) {
 		}
 	}
 	return closeStatus, closeReason
+}
+
+// Preserve the published close reason: without the key's actual rolling-window
+// start, neither a midnight reset nor an exact retry interval can be promised.
+func openAIBillingCloseReason(_ error) string {
+	return "billing check failed"
 }
 
 func (h *OpenAIGatewayHandler) checkRegionalBillingEligibility(ctx context.Context, key *service.APIKey, subscription *service.UserSubscription) error {

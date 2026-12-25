@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/emailguard"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"image"
@@ -1230,40 +1231,48 @@ func (s *UserService) Delete(ctx context.Context, userID int64) error {
 }
 
 // SendNotifyEmailCode sends a verification code to the extra notification email.
-func (s *UserService) SendNotifyEmailCode(ctx context.Context, userID int64, email string, emailService *EmailService, cache EmailCache, locale ...string) error {
-	if err := checkNotifyCodeRateLimit(ctx, cache, userID, email); err != nil {
-		return err
+func (s *UserService) SendNotifyEmailCode(ctx context.Context, userID int64, email string, emailService *EmailService, cache EmailCache, locale ...string) (int, error) {
+	// MS.94 retains the published non-atomic notification accounting protocol
+	// while MS.92 peers share Redis. Atomic reservation activation is deferred.
+	if err := emailService.checkNotifyCodeRateLimit(ctx, cache, userID, email); err != nil {
+		return 0, err
 	}
-
+	d, err := emailService.reserveEmailCode(ctx, emailNotify, userID, email, false)
+	if err != nil {
+		return 0, err
+	}
 	code, err := emailService.GenerateVerifyCode()
 	if err != nil {
-		return fmt.Errorf("generate code: %w", err)
+		return 0, fmt.Errorf("generate code: %w", err)
 	}
-
 	// Send email first — if SMTP fails, don't write cache or increment counters,
 	// so the user is not locked out by cooldown/rate-limit for a code they never received.
 	if err := s.sendNotifyVerifyEmail(ctx, emailService, userID, email, code, firstEmailLocale(locale)); err != nil {
-		return err
+		return 0, err
 	}
-
 	if err := saveNotifyVerifyCode(ctx, cache, email, code); err != nil {
-		return err
+		return 0, err
 	}
-
-	// Increment user-level counter after successful save
+	// Increment user-level counter after successful save, exactly as MS.92.
 	if _, err := cache.IncrNotifyCodeUserRate(ctx, userID, notifyCodeUserRateWindow); err != nil {
 		slog.Error("failed to increment notify code user rate", "user_id", userID, "error", err)
 	}
-
-	return nil
+	return d.Countdown, nil
 }
 
 // checkNotifyCodeRateLimit checks both email cooldown and user-level rate limit.
-func checkNotifyCodeRateLimit(ctx context.Context, cache EmailCache, userID int64, email string) error {
+func (s *EmailService) checkNotifyCodeRateLimit(ctx context.Context, cache EmailCache, userID int64, email string) error {
 	existing, err := cache.GetNotifyVerifyCode(ctx, email)
 	if err == nil && existing != nil {
-		if time.Since(existing.CreatedAt) < verifyCodeCooldown {
-			return ErrVerifyCodeTooFrequent
+		if wait := verifyCodeCooldown - time.Since(existing.CreatedAt); wait > 0 {
+			if policy, err := s.emailCodePolicy(ctx); err == nil && policy.Enabled {
+				if hash, err := emailRecipientHash(email); err == nil {
+					if shared := cache.EmailCodeCooldown(ctx, emailguard.Origin{Mailbox: hash, Purpose: emailNotify}); shared > wait {
+						wait = shared
+					}
+				}
+			}
+			return emailCooldownError(wait)
 		}
 	}
 	count, err := cache.GetNotifyCodeUserRate(ctx, userID)
@@ -1312,7 +1321,7 @@ func (s *UserService) sendNotifyVerifyEmail(ctx context.Context, emailService *E
 			if !shouldFallbackNotificationEmail(err) {
 				return err
 			}
-			slog.Warn("template notification email verification failed; falling back to built-in body", "recipient_hash", notificationEmailHash(email), "err", err.Error())
+			slog.Warn("notification email verification template unavailable, using built-in body")
 		}
 	}
 	subject := fmt.Sprintf("[%s] 通知邮箱验证码 / Notification Email Verification", siteName)

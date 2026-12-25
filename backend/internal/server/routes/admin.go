@@ -824,6 +824,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// OpenAI/Codex 响应头超时配置
 		adminSettings.GET("/openai-response-header-timeout", h.Admin.Setting.GetOpenAIResponseHeaderTimeoutSettings)
 		adminSettings.PUT("/openai-response-header-timeout", h.Admin.Setting.UpdateOpenAIResponseHeaderTimeoutSettings)
+		adminSettings.GET("/openai-websocket-ingress", h.Admin.Setting.GetOpenAIWebSocketIngress)
+		adminSettings.PUT("/openai-websocket-ingress", h.Admin.Setting.UpdateOpenAIWebSocketIngress)
 		adminSettings.GET("/account-performance", h.Admin.Setting.GetAccountPerformanceSettings)
 		adminSettings.PUT("/account-performance", h.Admin.Setting.UpdateAccountPerformanceSettings)
 		// 请求整流器配置
@@ -1030,6 +1032,8 @@ func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.POST("/account-quality-plans/:id/ownership/reconcile", h.Admin.ScheduledTest.QualityOwnershipReconcile)
 	admin.POST("/account-quality-plans/:id/ownership/restore", h.Admin.ScheduledTest.QualityOwnershipRestore)
 	admin.POST("/account-quality-plans/:id/ownership/remove-model", h.Admin.ScheduledTest.QualityOwnershipRemoveModel)
+	admin.GET("/account-quality-strict-patrol", h.Admin.ScheduledTest.GetStrictQualityPatrol)
+	admin.PUT("/account-quality-strict-patrol", h.Admin.ScheduledTest.UpdateStrictQualityPatrol)
 	admin.GET("/account-quality-templates", h.Admin.ScheduledTest.ListQualityTemplates)
 	admin.GET("/account-quality-presets", h.Admin.ScheduledTest.ListQualityPresets)
 	admin.POST("/account-quality-presets", h.Admin.ScheduledTest.CreateQualityPreset)

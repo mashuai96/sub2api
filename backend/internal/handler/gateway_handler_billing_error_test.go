@@ -2,11 +2,14 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,5 +127,49 @@ func TestBillingErrorDetails_T10_QuotaExhaustedReturns429WithRetryAfter(t *testi
 				t.Errorf("retryAfter = %d, want ~3600", retryAfter)
 			}
 		})
+	}
+}
+
+func TestAPIKeyDailyLimitRetainsRollingWindow(t *testing.T) {
+	midnight := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	firstUse := midnight.Add(-2 * time.Hour)
+	data := &service.APIKeyRateLimitData{Window1dStart: &firstUse, Usage1d: 11}
+	for _, now := range []time.Time{midnight.Add(-time.Millisecond), midnight} {
+		entry := apiKeyDailyUsageEntry(10, data, now)
+		require.Equal(t, 11.0, entry["used"])
+		require.Equal(t, 0.0, entry["remaining"])
+		require.Equal(t, &firstUse, entry["window_start"])
+		require.Equal(t, firstUse.Add(24*time.Hour), entry["reset_at"])
+	}
+	for _, start := range []*time.Time{&firstUse, nil} {
+		data.Window1dStart = start
+		entry := apiKeyDailyUsageEntry(10, data, firstUse.Add(24*time.Hour))
+		require.Equal(t, 0.0, entry["used"])
+		require.Equal(t, 10.0, entry["remaining"])
+		require.NotContains(t, entry, "reset_at", "do not invent a midnight reset for expired or unused keys")
+	}
+}
+
+func TestAPIKeyDailyLimitProtocols(t *testing.T) {
+	err := fmt.Errorf("billing: %w", service.ErrAPIKeyRateLimit1dExceeded)
+	status, code, msg, seconds := billingErrorDetails(err)
+	require.Equal(t, http.StatusTooManyRequests, status)
+	require.Equal(t, "rate_limit_exceeded", code)
+	require.NotEmpty(t, msg)
+	require.NotContains(t, msg, "北京时间")
+	require.Zero(t, seconds, "no reset timestamp is available on this error")
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	writeGeminiCachedContentBillingError(c, err)
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.Empty(t, w.Header().Get("Retry-After"))
+	require.Contains(t, w.Body.String(), "RESOURCE_EXHAUSTED")
+	require.NotContains(t, w.Body.String(), "北京时间")
+
+	for _, other := range []error{err, service.ErrAPIKeyRateLimit5hExceeded, service.ErrAPIKeyRateLimit7dExceeded} {
+		_, _, _, retry := billingErrorDetails(other)
+		require.Zero(t, retry)
+		require.Equal(t, "billing check failed", openAIBillingCloseReason(other))
 	}
 }

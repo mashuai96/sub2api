@@ -149,8 +149,9 @@ export default {
     quotaMode: 'Key Quota Mode',
     walletBalance: 'Wallet Balance',
     // Ring card titles
-    totalQuota: 'Total Quota',
+    totalQuota: 'Cumulative Quota',
     limit5h: '5-Hour Limit',
+    keyDailyQuota: 'Daily quota (existing 24-hour window)',
     limitDaily: 'Daily Limit',
     limit7d: '7-Day Limit',
     limitWeekly: 'Weekly Limit',

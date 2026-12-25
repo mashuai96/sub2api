@@ -2244,18 +2244,7 @@ func (h *GatewayHandler) buildUsageQuotaResponse(ctx context.Context, apiKey *se
 				rateLimits = append(rateLimits, entry)
 			}
 			if apiKey.RateLimit1d > 0 {
-				used := rateLimitData.EffectiveUsage1d()
-				entry := gin.H{
-					"window":       "1d",
-					"limit":        apiKey.RateLimit1d,
-					"used":         used,
-					"remaining":    max(0, apiKey.RateLimit1d-used),
-					"window_start": rateLimitData.Window1dStart,
-				}
-				if rateLimitData.Window1dStart != nil && !service.IsWindowExpired(rateLimitData.Window1dStart, service.RateLimitWindow1d) {
-					entry["reset_at"] = rateLimitData.Window1dStart.Add(service.RateLimitWindow1d)
-				}
-				rateLimits = append(rateLimits, entry)
+				rateLimits = append(rateLimits, apiKeyDailyUsageEntry(apiKey.RateLimit1d, rateLimitData, time.Now()))
 			}
 			if apiKey.RateLimit7d > 0 {
 				used := rateLimitData.EffectiveUsage7d()
@@ -2990,6 +2979,25 @@ func sendMockInterceptResponse(c *gin.Context, model string, interceptType Inter
 	}
 
 	c.JSON(http.StatusOK, response)
+}
+
+func apiKeyDailyUsageEntry(limit float64, data *service.APIKeyRateLimitData, now time.Time) gin.H {
+	active := data.Window1dStart != nil && now.Sub(*data.Window1dStart) < service.RateLimitWindow1d
+	used := 0.0
+	if active {
+		used = data.Usage1d
+	}
+	entry := gin.H{
+		"window":       "1d",
+		"limit":        limit,
+		"used":         used,
+		"remaining":    max(0, limit-used),
+		"window_start": data.Window1dStart,
+	}
+	if active {
+		entry["reset_at"] = data.Window1dStart.Add(service.RateLimitWindow1d)
+	}
+	return entry
 }
 
 // extractQuotaResetSeconds 从 quota 错误的 metadata 中提取 window_resets_at 并计算

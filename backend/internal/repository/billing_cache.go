@@ -102,6 +102,7 @@ var (
 	// (instead of accumulated) and the window timestamp is updated, matching the DB-side
 	// IncrementRateLimitUsage semantics.
 	//
+	// MS.94 retains the exact MS.92 Lua reset contract for shared cache writers.
 	// ARGV: [1]=cost, [2]=ttl_seconds, [3]=now_unix, [4]=window_5h_seconds, [5]=window_1d_seconds, [6]=window_7d_seconds
 	updateRateLimitUsageScript = redis.NewScript(`
 		local exists = redis.call('EXISTS', KEYS[1])
@@ -349,12 +350,15 @@ func (c *billingCache) SetAPIKeyRateLimit(ctx context.Context, keyID int64, data
 }
 
 func (c *billingCache) UpdateAPIKeyRateLimitUsage(ctx context.Context, keyID int64, cost float64) error {
+	return c.updateAPIKeyRateLimitUsageAt(ctx, keyID, cost, time.Now())
+}
+
+func (c *billingCache) updateAPIKeyRateLimitUsageAt(ctx context.Context, keyID int64, cost float64, now time.Time) error {
 	key := billingRateLimitKey(keyID)
-	now := time.Now().Unix()
 	_, err := updateRateLimitUsageScript.Run(ctx, c.rdb, []string{key},
 		cost,
 		int(rateLimitCacheTTL.Seconds()),
-		now,
+		now.Unix(),
 		int(rateLimitWindow5h.Seconds()),
 		int(rateLimitWindow1d.Seconds()),
 		int(rateLimitWindow7d.Seconds()),

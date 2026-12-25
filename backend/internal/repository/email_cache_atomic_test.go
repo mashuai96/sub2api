@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +24,47 @@ func newMiniredisEmailCache(t *testing.T) (service.EmailCache, *miniredis.Minire
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	return NewEmailCache(rdb), mr, rdb
+}
+
+func TestEmailCache_WithoutScriptsCanVerifyAndConsumeOnce(t *testing.T) {
+	cache, mr, _ := newMiniredisEmailCache(t)
+	mr.Server().SetPreHook(func(peer *server.Peer, cmd string, _ ...string) bool {
+		if strings.EqualFold(cmd, "EVAL") || strings.EqualFold(cmd, "EVALSHA") {
+			peer.WriteError("NOPERM scripts unavailable")
+			return true
+		}
+		return false
+	})
+	ctx := context.Background()
+	email := "owner@example.org"
+	svc := service.NewEmailService(nil, cache)
+	data := &service.VerificationCodeData{Code: "314159", CreatedAt: time.Now()}
+	require.NoError(t, cache.SetVerificationCode(ctx, email, data, time.Minute))
+	require.ErrorIs(t, svc.VerifyCode(ctx, email, "wrong"), service.ErrInvalidVerifyCode)
+	require.Positive(t, mr.TTL(verifyCodeKey(email)+attemptsKeySuffix))
+	require.NoError(t, svc.VerifyCode(ctx, email, data.Code))
+	require.ErrorIs(t, svc.VerifyCode(ctx, email, data.Code), service.ErrInvalidVerifyCode)
+	require.NoError(t, cache.SetNotifyVerifyCode(ctx, email, data, time.Minute))
+	n, err := cache.IncrNotifyVerifyCodeAttempts(ctx, email)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	token, err := svc.GeneratePasswordResetToken()
+	require.NoError(t, err)
+	digest := sha256.Sum256([]byte(token))
+	require.NoError(t, cache.SetPasswordResetToken(ctx, email, &service.PasswordResetTokenData{Token: hex.EncodeToString(digest[:])}, time.Minute))
+	var success atomic.Int32
+	var group sync.WaitGroup
+	for range 12 {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			if svc.ConsumePasswordResetToken(ctx, email, token) == nil {
+				success.Add(1)
+			}
+		}()
+	}
+	group.Wait()
+	require.EqualValues(t, 1, success.Load())
 }
 
 func TestEmailCache_ConcurrentWrongCodesCannotExceedAttemptCap(t *testing.T) {
@@ -147,4 +189,186 @@ func TestEmailCache_ConsumePasswordResetTokenMismatchKeepsToken(t *testing.T) {
 	ok, err = cache.ConsumePasswordResetToken(ctx, email, "abc")
 	require.NoError(t, err)
 	require.False(t, ok)
+}
+
+func TestEmailCache_NotifyFailedReplacementRestoresPreviousState(t *testing.T) {
+	cache, mr, _ := newMiniredisEmailCache(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	mr.SetTime(now)
+	w := service.NotifyCodeWrite{
+		UserID: 73, Email: "recipient@example.org", Window: 10 * time.Minute, Limit: 5, Cooldown: time.Minute, TTL: 15 * time.Minute,
+		Data: service.VerificationCodeData{Code: "111111", CreatedAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(15 * time.Minute)},
+	}
+	_, err := cache.PrepareNotifyCode(ctx, w)
+	require.NoError(t, err)
+	_, err = cache.IncrNotifyVerifyCodeAttempts(ctx, w.Email)
+	require.NoError(t, err)
+	advance := func(d time.Duration) { now = now.Add(d); mr.SetTime(now); mr.FastForward(d) }
+	advance(2 * time.Minute)
+	w.Data.Code = "222222"
+	w.Data.CreatedAt = now
+	undo, err := cache.PrepareNotifyCode(ctx, w)
+	require.NoError(t, err)
+	advance(3 * time.Second)
+	require.NoError(t, undo(ctx))
+	previous, err := cache.GetNotifyVerifyCode(ctx, w.Email)
+	require.NoError(t, err)
+	require.Equal(t, "111111", previous.Code)
+	require.Equal(t, 1, previous.Attempts)
+	require.Equal(t, 13*time.Minute-3*time.Second, mr.TTL(notifyVerifyKey(w.Email)))
+	require.Equal(t, 13*time.Minute-3*time.Second, mr.TTL(notifyVerifyKey(w.Email)+attemptsKeySuffix))
+	require.Equal(t, 8*time.Minute-3*time.Second, mr.TTL(notifyCodeUserRateKey(w.UserID)))
+	n, err := cache.GetNotifyCodeUserRate(ctx, w.UserID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, n)
+
+	// A later successful reservation for another address keeps its own expiry.
+	undo, err = cache.PrepareNotifyCode(ctx, w)
+	require.NoError(t, err)
+	advance(time.Second)
+	w.Email = "second@example.org"
+	_, err = cache.PrepareNotifyCode(ctx, w)
+	require.NoError(t, err)
+	require.NoError(t, undo(ctx))
+	require.Equal(t, w.Window, mr.TTL(notifyCodeUserRateKey(w.UserID)))
+	n, err = cache.GetNotifyCodeUserRate(ctx, w.UserID)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, n)
+}
+
+func TestEmailCache_WithoutScriptsConcurrentAttemptCap(t *testing.T) {
+	cache, mr, _ := newMiniredisEmailCache(t)
+	mr.Server().SetPreHook(func(peer *server.Peer, cmd string, _ ...string) bool {
+		if strings.EqualFold(cmd, "EVAL") || strings.EqualFold(cmd, "EVALSHA") {
+			peer.WriteError("ERR unknown command 'eval'")
+			return true
+		}
+		return false
+	})
+	ctx := context.Background()
+	const address = "team@example.org"
+	require.NoError(t, cache.SetVerificationCode(ctx, address, &service.VerificationCodeData{Code: "133751"}, time.Minute))
+	svc := service.NewEmailService(nil, cache)
+	var wrong atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if errors.Is(svc.VerifyCode(ctx, address, "wrong"), service.ErrInvalidVerifyCode) {
+				wrong.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	require.LessOrEqual(t, wrong.Load(), int32(4))
+	require.ErrorIs(t, svc.VerifyCode(ctx, address, "133751"), service.ErrVerifyCodeMaxAttempts)
+}
+
+// The legacy setter/increment methods below are byte-identical to published
+// MS.92. These cases exercise the existing shared integer key in both orders,
+// including a return to the old writer; no second Redis namespace is substituted.
+func TestEmailCacheMS92NotifyWriterOrdersAndRollback(t *testing.T) {
+	for _, order := range []string{"old-new", "new-old", "new-old-new"} {
+		t.Run(order, func(t *testing.T) {
+			cache, mr, rdb := newMiniredisEmailCache(t)
+			ctx := context.Background()
+			now := time.Now().UTC()
+			mr.SetTime(now)
+			const uid = 92
+			addresses := []string{"first@example.org", "second@example.org", "third@example.org"}
+			for i, writer := range strings.Split(order, "-") {
+				data := service.VerificationCodeData{Code: "314159", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)}
+				if writer == "old" {
+					require.NoError(t, cache.SetNotifyVerifyCode(ctx, addresses[i], &data, 15*time.Minute))
+					_, err := cache.IncrNotifyCodeUserRate(ctx, uid, 10*time.Minute)
+					require.NoError(t, err)
+				} else {
+					_, err := cache.PrepareNotifyCode(ctx, service.NotifyCodeWrite{
+						UserID: uid, Email: addresses[i], Data: data, TTL: 15 * time.Minute,
+						Cooldown: time.Minute, Window: 10 * time.Minute, Limit: 5,
+					})
+					require.NoError(t, err)
+				}
+				got, err := cache.GetNotifyVerifyCode(ctx, addresses[i])
+				require.NoError(t, err)
+				require.Equal(t, data.Code, got.Code)
+				require.True(t, data.CreatedAt.Equal(got.CreatedAt))
+				count, err := rdb.Get(ctx, notifyCodeUserRateKey(uid)).Int64()
+				require.NoError(t, err, "MS.92 must still read the shared rate value as an integer")
+				require.EqualValues(t, i+1, count)
+			}
+		})
+	}
+}
+
+func TestEmailCacheMS92InterleavedSendFailureConservativeCharge(t *testing.T) {
+	cache, mr, _ := newMiniredisEmailCache(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	mr.SetTime(now)
+	const uid = 94
+	w := service.NotifyCodeWrite{
+		UserID: uid, Email: "new-failed@example.org", Window: 10 * time.Minute,
+		Limit: 5, Cooldown: time.Minute, TTL: 15 * time.Minute,
+		Data: service.VerificationCodeData{Code: "123456", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)},
+	}
+	undo, err := cache.PrepareNotifyCode(ctx, w)
+	require.NoError(t, err)
+	// MS.92 completes another delivery between the new preparation and failure.
+	require.NoError(t, cache.SetNotifyVerifyCode(ctx, "old-success@example.org", &w.Data, w.TTL))
+	_, err = cache.IncrNotifyCodeUserRate(ctx, uid, w.Window)
+	require.NoError(t, err)
+	require.NoError(t, undo(ctx))
+	require.False(t, mr.Exists(notifyVerifyKey(w.Email)))
+	require.True(t, mr.Exists(notifyVerifyKey("old-success@example.org")))
+	count, err := cache.GetNotifyCodeUserRate(ctx, uid)
+	require.NoError(t, err)
+	// This documents an unresolved mixed-version limitation, NOT seamless
+	// compatibility: rebasing legacy counts loses reservation ownership, so the
+	// failed send remains charged. Never erase the old peer's successful charge.
+	require.EqualValues(t, 2, count)
+	require.Positive(t, mr.TTL(notifyCodeUserRateKey(uid)))
+}
+
+func TestEmailCache_ConcurrentFailuresRestoreAccountDeadline(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		name := "in-order"
+		if reverse {
+			name = "reverse"
+		}
+		t.Run(name, func(t *testing.T) {
+			cache, mr, _ := newMiniredisEmailCache(t)
+			now := time.Now().UTC()
+			mr.SetTime(now)
+			advance := func(d time.Duration) { now = now.Add(d); mr.SetTime(now); mr.FastForward(d) }
+			const uid = 64
+			ctx := context.Background()
+			prepare := func(email string) func(context.Context) error {
+				undo, err := cache.PrepareNotifyCode(ctx, service.NotifyCodeWrite{
+					UserID: uid, Email: email, Window: 10 * time.Minute, Limit: 5, Cooldown: time.Minute, TTL: 15 * time.Minute,
+					Data: service.VerificationCodeData{Code: "427196", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)},
+				})
+				require.NoError(t, err)
+				return undo
+			}
+			prepare("ok@example.org")
+			advance(2 * time.Minute)
+			a := prepare("a@example.org")
+			advance(time.Minute)
+			b := prepare("b@example.org")
+			if reverse {
+				a, b = b, a
+			}
+			require.NoError(t, a(ctx))
+			advance(2 * time.Second)
+			require.NoError(t, b(ctx))
+			n, err := cache.GetNotifyCodeUserRate(ctx, uid)
+			require.NoError(t, err)
+			require.EqualValues(t, 1, n)
+			require.Equal(t, 7*time.Minute-2*time.Second, mr.TTL(notifyCodeUserRateKey(uid)))
+			require.Equal(t, mr.TTL(notifyCodeUserRateKey(uid)), mr.TTL(notifyCodeUserRateKey(uid)+":charges"))
+		})
+	}
 }

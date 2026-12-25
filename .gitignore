@@ -272,7 +272,9 @@ tools/local-worker/
 !docs/BINANCE_UID_PAYMENT.md
 
 !docs/gemini-upstream-protocols.md
+!docs/email-code-protection.md
 !docs/pricing/
 !/AGENTS.md
 !/docs/riyue-ms91-scope.md
 !/docs/riyue-ms92-upgrade.md
+!/docs/riyue-ms94-upgrade.md

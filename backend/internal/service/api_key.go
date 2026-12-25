@@ -21,10 +21,32 @@ const (
 	RateLimitWindow7d = 7 * 24 * time.Hour
 )
 
-// IsWindowExpired returns true if the window starting at windowStart has exceeded the given duration.
+var apiKeyBeijing = time.FixedZone("UTC+08:00", 8*60*60)
+
+// APIKeyDayStart retains the upstream calendar helper for a future coordinated
+// activation. MS.94 shared counter reads and writes do not use this helper.
+func APIKeyDayStart(t time.Time) time.Time {
+	local := t.In(apiKeyBeijing)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, apiKeyBeijing)
+}
+
+// NextAPIKeyDailyReset also works for unused keys.
+func NextAPIKeyDailyReset(t time.Time) time.Time {
+	return APIKeyDayStart(t).Add(RateLimitWindow1d)
+}
+
+// IsWindowExpired retains the published elapsed-window semantics while MS.92
+// and MS.94 share counters. Beijing calendar-day activation is deferred.
 // A nil windowStart is treated as expired — no initialized window means any accumulated usage is stale.
 func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
-	return windowStart == nil || time.Since(*windowStart) >= duration
+	return windowExpiredAt(windowStart, duration, time.Now())
+}
+
+func windowExpiredAt(windowStart *time.Time, duration time.Duration, now time.Time) bool {
+	if windowStart == nil {
+		return true
+	}
+	return now.Sub(*windowStart) >= duration
 }
 
 type APIKey struct {

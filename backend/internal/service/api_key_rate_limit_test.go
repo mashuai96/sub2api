@@ -39,8 +39,8 @@ func TestIsWindowExpired(t *testing.T) {
 			want:     true,
 		},
 		{
-			name:     "active 1d window (started 12h ago)",
-			start:    rateLimitTimePtr(now.Add(-12 * time.Hour)),
+			name:     "active 1d window (Beijing midnight)",
+			start:    rateLimitTimePtr(APIKeyDayStart(now)),
 			duration: RateLimitWindow1d,
 			want:     false,
 		},
@@ -91,7 +91,7 @@ func TestAPIKey_EffectiveUsage(t *testing.T) {
 				Usage1d:       10.0,
 				Usage7d:       50.0,
 				Window5hStart: rateLimitTimePtr(now.Add(-1 * time.Hour)),
-				Window1dStart: rateLimitTimePtr(now.Add(-12 * time.Hour)),
+				Window1dStart: rateLimitTimePtr(APIKeyDayStart(now)),
 				Window7dStart: rateLimitTimePtr(now.Add(-3 * 24 * time.Hour)),
 			},
 			want5h: 5.0,
@@ -133,7 +133,7 @@ func TestAPIKey_EffectiveUsage(t *testing.T) {
 				Usage1d:       10.0,
 				Usage7d:       50.0,
 				Window5hStart: rateLimitTimePtr(now.Add(-6 * time.Hour)),
-				Window1dStart: rateLimitTimePtr(now.Add(-12 * time.Hour)),
+				Window1dStart: rateLimitTimePtr(APIKeyDayStart(now)),
 				Window7dStart: nil,
 			},
 			want5h: 0,
@@ -147,7 +147,7 @@ func TestAPIKey_EffectiveUsage(t *testing.T) {
 				Usage1d:       0,
 				Usage7d:       0,
 				Window5hStart: rateLimitTimePtr(now.Add(-1 * time.Hour)),
-				Window1dStart: rateLimitTimePtr(now.Add(-1 * time.Hour)),
+				Window1dStart: rateLimitTimePtr(APIKeyDayStart(now)),
 				Window7dStart: rateLimitTimePtr(now.Add(-1 * time.Hour)),
 			},
 			want5h: 0,
@@ -188,7 +188,7 @@ func TestAPIKeyRateLimitData_EffectiveUsage(t *testing.T) {
 				Usage1d:       8.0,
 				Usage7d:       40.0,
 				Window5hStart: rateLimitTimePtr(now.Add(-2 * time.Hour)),
-				Window1dStart: rateLimitTimePtr(now.Add(-10 * time.Hour)),
+				Window1dStart: rateLimitTimePtr(APIKeyDayStart(now)),
 				Window7dStart: rateLimitTimePtr(now.Add(-2 * 24 * time.Hour)),
 			},
 			want5h: 3.0,
@@ -242,4 +242,30 @@ func TestAPIKeyRateLimitData_EffectiveUsage(t *testing.T) {
 
 func rateLimitTimePtr(t time.Time) *time.Time {
 	return &t
+}
+
+func TestAPIKeyRollingBoundaryMS92Compatibility(t *testing.T) {
+	midnight := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	before := midnight.Add(-time.Hour)
+	for _, loc := range []*time.Location{time.UTC, time.FixedZone("PST", -8*3600), apiKeyBeijing} {
+		start := before.In(loc)
+		for _, now := range []time.Time{before, midnight, before.Add(24*time.Hour - time.Nanosecond)} {
+			if windowExpiredAt(&start, RateLimitWindow1d, now) {
+				t.Fatalf("calendar midnight cleared a live MS.92 window in %v at %v", loc, now)
+			}
+		}
+		if !windowExpiredAt(&start, RateLimitWindow1d, before.Add(24*time.Hour)) {
+			t.Fatalf("24-hour window did not expire in %v", loc)
+		}
+		if windowExpiredAt(&start, RateLimitWindow5h, midnight) || windowExpiredAt(&start, RateLimitWindow7d, midnight) {
+			t.Fatal("midnight cleared other limits")
+		}
+	}
+	if !windowExpiredAt(nil, RateLimitWindow1d, midnight) {
+		t.Fatal("nil start must retain the published read-side expired behavior")
+	}
+	future := midnight.Add(time.Hour)
+	if windowExpiredAt(&future, RateLimitWindow1d, midnight) {
+		t.Fatal("an older observation must not expire a future window")
+	}
 }
