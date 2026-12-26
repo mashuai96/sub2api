@@ -1,4 +1,40 @@
-# Sub MS.95 — official v2.32.4 source integration candidate
+# Sub MS.95 — official v2.32.4 integration and 9010 release
+
+**Released on 9010 at 2026-12-26 16:46:43 Beijing time, with final application
+acceptance at 16:50:29.** The running build revision is
+`fa574359e26cc6e6dd562c4fe5316b5e1b56cb4a`, image
+`sha256:271b50a0903ed2fdac2bd84d4bdcbd20f0e9364298464d773960d43abd992811`.
+9010 is healthy and has exited maintenance. The operator controls traffic switching.
+9009 retained its original image, container, configuration and startup time.
+
+The frozen source passed 60,147 Linux unit tests with 1,200 skips, 1,267 focused
+race tests, 2,332 lifecycle race tests with three skips, the schema check, 130
+isolated integration tests, and 7,939 frontend tests with 53 skips. Frontend lint
+reported zero errors and one existing warning. Type checking, production build,
+374 served-asset checks and three 768 KiB invalid-authentication requests passed.
+
+The fresh 5,282,187,968-byte PostgreSQL backup, Redis snapshot and 226 application
+and configuration entries were restored and verified in isolation. The actual
+MS.94 peer remained running through all seven migrations and 30 overlapping
+metadata-write rounds. Candidate, MS.92 rollback and candidate target phases
+completed, together with six shared v40 authentication-cache handoffs. Production
+history now contains 577 entries. Migration limits were verified against actual
+DDL with a 45-second statement timeout and one-second lock timeout.
+
+An initial rehearsal stopped because its policy collector keyed security secrets
+by row ID. A hash-bound continuation verified the exact synthetic identity changes
+and corrected the collector to use the natural key. Both attempts are retained.
+All final coexistence gates and protected dependency checks passed.
+
+The accepted MS.94 restart limitation remains material. Its strict validator
+rejects these seven new history entries on a future startup. This release keeps
+9009 running and leaves traffic switching to the operator. The mixed-version
+guards documented below retain the shared protocols and defer incompatible new
+subsite pricing writes, automatic affiliate reversals, IPv6 allocation and group
+failover activation. The release source and measured results are preserved in
+`.releases/2.32.4-riyue-ms.95/`. Cleanup has its own completion receipt.
+
+The remaining sections preserve the merge-stage record and its historical status.
 
 ## Status and exact inputs
 
