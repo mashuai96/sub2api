@@ -1,12 +1,29 @@
 package repository
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+// Exact function identity from published MS.94 61a0b0776415df3b1345ce2281e52bcc8ba5c8d4.
+// The active protocol is ledger UPDATE first, profile UPDATE second; the new
+// profile-first reversal lock belongs only to the deferred reversal operation.
+func TestMS94ThawFrozenQuotaProtocolIsExactPublishedFunction(t *testing.T) {
+	source, err := os.ReadFile("affiliate_repo.go")
+	require.NoError(t, err)
+	start := "func thawFrozenQuotaTx("
+	_, suffix, found := strings.Cut(string(source), start)
+	require.True(t, found)
+	body, _, found := strings.Cut(suffix, "\n}")
+	require.True(t, found)
+	digest := sha256.Sum256([]byte(start + body + "\n}"))
+	require.Equal(t, "a2a11c96bd3bbdbd2797960626a07f77ab55b4a453a63a0b088d16cfbb63ad48", fmt.Sprintf("%x", digest))
+}
 
 func TestAffiliateUserOverviewSQLIncludesMaturedFrozenQuota(t *testing.T) {
 	query := strings.Join(strings.Fields(affiliateUserOverviewSQL), " ")

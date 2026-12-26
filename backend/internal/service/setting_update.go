@@ -44,6 +44,9 @@ func (s *SettingService) UpdateSettingsOmitting(ctx context.Context, settings *S
 		return err
 	}
 	omitted.dropFrom(updates)
+	if err := checkMS94SharedSettingWrites(updates); err != nil {
+		return err
+	}
 
 	wakeHarvest := s.codexHarvestSettingsChanged(ctx, updates)
 	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
@@ -78,6 +81,9 @@ func (s *SettingService) UpdateSettingsWithAuthSourceDefaultsOmitting(ctx contex
 		updates[key] = value
 	}
 	omitted.dropFrom(updates)
+	if err := checkMS94SharedSettingWrites(updates); err != nil {
+		return err
+	}
 
 	wakeHarvest := s.codexHarvestSettingsChanged(ctx, updates)
 	if _, changed := updates[SettingKeyEmailCodeProtection]; changed && previous != nil {
@@ -567,6 +573,7 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	// Subscription feature switch
 	updates[SettingKeySubscriptionEnabled] = strconv.FormatBool(settings.SubscriptionEnabled)
 	updates[SettingKeyAPIKeyGroupQualityRoutingEnabled] = strconv.FormatBool(settings.APIKeyGroupQualityRoutingEnabled)
+	updates[SettingKeyAPIKeyGroupFailoverEnabled] = strconv.FormatBool(settings.APIKeyGroupFailoverEnabled)
 	updates[SettingKeyAPIKeyMultiGroupEnabled] = strconv.FormatBool(settings.APIKeyMultiGroupEnabled)
 
 	// Model plaza feature switches + description
