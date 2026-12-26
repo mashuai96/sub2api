@@ -32,7 +32,7 @@ func TestPriorityPoolPriorsAndTieBreakers(t *testing.T) {
 	pool[2].account.Priority = 5
 	gateway := priorityGateway(cfg, &priorityReaderStub{signal: signals})
 	scheduler := &defaultOpenAIAccountScheduler{service: gateway}
-	req := OpenAIAccountScheduleRequest{Platform: PlatformOpenAI, RequestedModel: "any"}
+	req := OpenAIAccountScheduleRequest{Platform: PlatformOpenAI, RequestedModel: "any", UseUpstreamTokenCost: true}
 	require.Eventually(t, func() bool { return gateway.priorityHistory(req, cfg, pool).ready() }, time.Second, time.Millisecond)
 	plan := openAIAccountLoadPlan{candidates: pool}
 	require.True(t, scheduler.applyPriorityScheduling(req, &plan))
