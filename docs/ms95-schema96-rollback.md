@@ -1,0 +1,1 @@
+MS.95 rollback build with the six exact MS.96 schema migrations embedded for strict journal validation. Application behavior remains complete published MS.95; migration 455 is absent and not marked applied. This candidate must pass actual restored-database startup and CRUD validation before production use.
