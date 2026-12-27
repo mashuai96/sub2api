@@ -46,7 +46,7 @@ func TestCheckMigrationsRiyueRetainedHistory(t *testing.T) {
 }
 
 func TestCheckMigrationsRiyueDeferredCleanup(t *testing.T) {
-	for _, name := range []string{"398_drop_user_traffic.sql", "399_remove_oauth_429_model_blocks.sql", "400_drop_request_diagnostics.sql"} {
+	for _, name := range []string{"398_drop_user_traffic.sql", "399_remove_oauth_429_model_blocks.sql", "400_drop_request_diagnostics.sql", "455_subsite_default_group_authorization.sql"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := migrations.FS.ReadFile(name)
 			require.NoError(t, err)

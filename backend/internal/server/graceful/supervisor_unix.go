@@ -60,14 +60,14 @@ type workerExit struct {
 }
 
 type managedWorker struct {
-	pid       int
-	gen       int
-	startedAt time.Time
-	cmd       *exec.Cmd
-	readySeen atomic.Bool
-	ctrlMu    sync.Mutex
-	ctrlWrite *os.File
-	closed    bool
+	pid        int
+	gen        int
+	startedAt  time.Time
+	sendSignal func(os.Signal) error
+	readySeen  atomic.Bool
+	ctrlMu     sync.Mutex
+	ctrlWrite  *os.File
+	closed     bool
 }
 
 func (w *managedWorker) sendCommand(command string) bool {
@@ -96,10 +96,21 @@ func (w *managedWorker) closeCtrl() {
 }
 
 func (w *managedWorker) signal(sig syscall.Signal) {
-	if w == nil || w.cmd == nil || w.cmd.Process == nil {
-		return
+	if w != nil && w.sendSignal != nil {
+		_ = w.sendSignal(sig)
 	}
-	_ = w.cmd.Process.Signal(sig)
+}
+
+func forwardTrafficSignal(sig os.Signal, active *managedWorker) bool {
+	if sig != syscall.SIGUSR1 && sig != syscall.SIGUSR2 {
+		return false
+	}
+	if active == nil || active.sendSignal == nil {
+		log.Printf("[Supervisor] Ignoring %v: no active worker", sig)
+	} else if err := active.sendSignal(sig); err != nil {
+		log.Printf("[Supervisor] Failed to forward %v to active worker (pid=%d): %v", sig, active.pid, err)
+	}
+	return true
 }
 
 // ShouldSupervise reports whether the current process should act as the
@@ -467,6 +478,8 @@ func RunSupervisor(cfg SupervisorConfig) int {
 					maintenanceReloadPending = true
 				}
 			case syscall.SIGUSR2, syscall.SIGHUP:
+				// Retain the published MS control contract: USR2 and HUP reload;
+				// USR1 refreshes the external maintenance file for every worker.
 				if done, code := triggerReload(); done {
 					return code
 				}
@@ -730,11 +743,11 @@ func spawnWorkerProcess(
 
 	pid := cmd.Process.Pid
 	w := &managedWorker{
-		pid:       pid,
-		gen:       generation,
-		startedAt: time.Now(),
-		cmd:       cmd,
-		ctrlWrite: ctrlWrite,
+		pid:        pid,
+		gen:        generation,
+		startedAt:  time.Now(),
+		sendSignal: cmd.Process.Signal,
+		ctrlWrite:  ctrlWrite,
 	}
 
 	evtDone := make(chan struct{})
@@ -833,6 +846,9 @@ func waitForLegacyDrain(draining map[int]*managedWorker, exitCh <-chan workerExi
 				delete(draining, ex.pid)
 			}
 		case sig := <-sigCh:
+			if forwardTrafficSignal(sig, nil) {
+				continue
+			}
 			if sig == syscall.SIGINT || sig == syscall.SIGTERM {
 				if !stopped {
 					stopped = true

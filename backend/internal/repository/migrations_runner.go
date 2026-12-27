@@ -477,7 +477,10 @@ type migrationConnection interface {
 
 func deferRollingPeerCleanup(name string) bool {
 	return name == "398_drop_user_traffic.sql" || name == "399_remove_oauth_429_model_blocks.sql" ||
-		name == "400_drop_request_diagnostics.sql"
+		name == "400_drop_request_diagnostics.sql" ||
+		// Preserve the site's existing access grants during this single-slot
+		// upgrade. Keep the original SQL/checksum; do not mark it applied.
+		name == "455_subsite_default_group_authorization.sql"
 }
 
 func prepareNonTransactionalMigration(ctx context.Context, db migrationConnection, name string) error {

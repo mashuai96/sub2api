@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/shopspring/decimal"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/shopspring/decimal"
 )
 
 // GetAgentBillingTerms captures prices at API-key admission. The request carries
@@ -64,7 +64,39 @@ func (r *userGroupRateRepository) GetAgentSellingMultipliers(ctx context.Context
 
 // This is called only after the deduplicated debit was applied in this tx.
 // There is deliberately no trigger on usage_logs: a usage log is not proof of payment.
-func insertAgentSettlement(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+func insertAgentSettlement(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, laterDebits decimal.Decimal) error {
+	if service.MS94SharedStateCoexistence {
+		return insertAgentSettlementLegacy(ctx, tx, cmd)
+	}
+	return insertAgentSettlementWithWallet(ctx, tx, cmd, laterDebits)
+}
+
+func insertAgentSettlementWithWallet(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, laterDebits decimal.Decimal) error {
+	s := cmd.AgentPricing
+	if s == nil {
+		return nil
+	}
+	if cmd.BalanceCost != s.CustomerCost || cmd.SubscriptionCost != 0 || s.AgentUserID <= 0 || s.GroupID <= 0 ||
+		!decimal.NewFromFloat(s.PurchaseAmount).Add(decimal.NewFromFloat(s.CommissionAmount)).Equal(decimal.NewFromFloat(s.CustomerCost)) {
+		return service.ErrUsageBillingRequestConflict
+	}
+	query := `INSERT INTO agent_usage_settlements(request_id,api_key_id,user_id,agent_user_id,group_id,
+ actual_cost,purchase_multiplier,sell_multiplier,base_cost,purchase_amount,commission_amount,subsite_id,wallet_managed)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`
+	args := []any{cmd.RequestID, cmd.APIKeyID, cmd.UserID, s.AgentUserID, s.GroupID,
+		s.CustomerCost, s.PurchaseMultiplier, s.SellMultiplier, s.BaseCost, s.PurchaseAmount, s.CommissionAmount, s.SubsiteID, s.SubsiteID != nil}
+	if s.SubsiteID == nil {
+		_, err := tx.ExecContext(ctx, query, args...)
+		return err
+	}
+	var settlement int64
+	if err := tx.QueryRowContext(ctx, query+" RETURNING id", args...).Scan(&settlement); err != nil {
+		return err
+	}
+	return accrueCommission(ctx, tx, cmd, settlement, laterDebits)
+}
+
+func insertAgentSettlementLegacy(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
 	s := cmd.AgentPricing
 	if s == nil {
 		return nil
