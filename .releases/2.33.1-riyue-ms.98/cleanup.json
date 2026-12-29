@@ -1,0 +1,93 @@
+{
+  "server": {
+    "completed": true,
+    "at": "2026-12-29T08:09:48Z",
+    "before": {
+      "free_bytes": 1228786008064,
+      "total_bytes": 1931910692864
+    },
+    "after": {
+      "free_bytes": 1228986413056,
+      "total_bytes": 1931910692864
+    },
+    "removed": [
+      {
+        "path": "/opt/sub-ms3-9009-ms98-20261229/frontend-193a1843207b-full.tar.gz",
+        "bytes": 7831552,
+        "sha256": "42a0094ced2d4dc883b31a5d2cb34d46c10a4ecba0893cc1dc087afaf563107a",
+        "reason": "superseded upload; current final assets installed and verified from complete manifest"
+      }
+    ],
+    "stopped_owned_fixtures": [],
+    "containers_removed": 0,
+    "images_removed": 0,
+    "volumes_removed": 0,
+    "builder_prune": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nhfbc2li3fyvgafcc7ub83xjjn               \ttrue \t\t106MB     \t2 hours ago\njr3bmcae4yuumgsxgzq8n21fc*              \ttrue \t8.192kB   \t2 hours ago\ndp9t20l7h7l4mjcb3zewo9n9b*              \ttrue \t8.192kB   \t22 minutes ago\nsl1a9tg3298zxns8w6521urzl*              \ttrue \t8.192kB   \t15 minutes ago\nvzwq7c7np49kol0rfeibiylf7*              \ttrue \t4.096kB   \t15 minutes ago\n38pmgeiv6ilco8vu13nbpcb8p*              \ttrue \t4.096kB   \t2 hours ago\nv0snqg4ui3ntnfb8fmi8xwl8s*              \ttrue \t4.096kB   \t22 minutes ago\nf9kxipbkumje5mmux1k6sy12x               \ttrue \t1.877MB   \t53 minutes ago\nk0hwnrcw6f893yu2diodbom3h*              \ttrue \t78.45MB   \t2 hours ago\ny76ljtj3x908pbrshivt5cpz0*              \ttrue \t18.26MB   \t22 minutes ago\nqkfp8w4emzwovm8bczj96z1c5*              \ttrue \t294.9MB   \t15 minutes ago\nTotal:\t499.6MB\n",
+    "business_runtime_and_routes_unchanged": true,
+    "retained_artifacts_verified": true,
+    "kept_all_container_images": 46,
+    "net_free_bytes": 200404992,
+    "verified_full_backup_sets_retained": 2,
+    "space_measurement_scope": "resume pass only; first pass exact disk delta was not persisted before the later atime guard failure",
+    "first_pass_exact_space_delta_unavailable": true
+  },
+  "local": {
+    "net_available_bytes": 100085760,
+    "after_available_bytes": 508343914496,
+    "completed": true,
+    "before_available_bytes": 508243828736,
+    "removed": [
+      {
+        "estimated_file_bytes": 545938453.0,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms98-20261229\\source\\frontend\\node_modules",
+        "removed": true,
+        "reviewed_link_count": 3166
+      },
+      {
+        "estimated_file_bytes": 3324146.0,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms98-20261229\\artifacts\\frontend-193a1843207b\\frontend-193a1843207b.tar.gz",
+        "removed": true,
+        "reviewed_link_count": 0
+      },
+      {
+        "estimated_file_bytes": 32786833.0,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms98-20261229\\artifacts\\frontend-193a1843207b-full\\frontend-193a1843207b-full.tar.gz",
+        "removed": true,
+        "reviewed_link_count": 0
+      },
+      {
+        "estimated_file_bytes": 27890236.0,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms98-20261229\\artifacts\\source-193a1843207b-e7fbb8a33311\\source-193a1843207b-e7fbb8a33311.tar.gz",
+        "removed": true,
+        "reviewed_link_count": 0
+      }
+    ]
+  },
+  "after_cleanup": {
+    "at": "2026-12-29T08:10:38.098715+00:00",
+    "passed": true,
+    "version": "2.33.1-riyue-ms.98",
+    "version_output": "2026-12-29T16:10:38.096+0800\tINFO\tstdlog\tSub2API 2.33.1-riyue-ms.98 (commit: 1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16, built: 2026-12-29T07:37:31Z)\t{\"service\": \"sub2api\", \"env\": \"bootstrap\", \"legacy_stdlog\": true}",
+    "source_revision": "1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16",
+    "target_port": 9009,
+    "target_id": "cb3062b95441ecc09f3d5646eceb0088ba3bab039d4a26d40711cca969957d20",
+    "image_id": "sha256:59dffeea4c91e5fd12410531786694e0475d7cc44ada83ce804db98c92b7c3ee",
+    "peer_port": 9010,
+    "peer_id": "6dc210d9a16e010e82892deee1d34c7a8e16630c2312ceadd6545aa9590ef3c0",
+    "peer_unchanged": true,
+    "routes_unchanged": true,
+    "traffic_switched": false,
+    "journal_rows": 589,
+    "checked_frontend_assets": 394,
+    "embedded_frontend_assets": 5375,
+    "web_chat_enabled": false,
+    "rollback_image": "sha256:15d3452a13a9455b318a16f469618f71bf16dc3d0856bf094dc476dbefc609c5",
+    "production_inference_calls": 0,
+    "artifact": {
+      "path": "execution-b974e51ce8b843dd9fded609bc8dd14b/post-cleanup-verification.public.json",
+      "sha256": "27631948e02411d2dfb2046d18264f5eea2f7dc51ec09e838b7730abd478eb33"
+    }
+  },
+  "all_current_and_rollback_images_retained": true,
+  "production_data_not_deleted": true
+}
