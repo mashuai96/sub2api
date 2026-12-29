@@ -1,0 +1,108 @@
+{
+  "server": {
+    "completed": true,
+    "at": "2026-12-29T05:45:36Z",
+    "before": {
+      "free_bytes": 1260312141824,
+      "total_bytes": 1931910692864
+    },
+    "after": {
+      "free_bytes": 1271014367232,
+      "total_bytes": 1931910692864
+    },
+    "removed": [
+      {
+        "path": "/opt/sub-ms3-9009-ms97-20261229/gocache",
+        "bytes": 9824425387
+      },
+      {
+        "path": "/opt/sub-ms3-9009-ms97-20261229/fixture/restored-files-private",
+        "bytes": 2261648
+      },
+      {
+        "path": "/opt/sub-ms3-9009-ms97-20261229/fixture3/restored-files-private",
+        "bytes": 2261648
+      }
+    ],
+    "stopped_owned_fixtures": [
+      "93bfea648e0786b860aef961864a919bc9d1d6cd552d4804d1d4b29edb67d5e3",
+      "f212245cad4c4a3ee5e4e2a2d5fc627f95c7f1b1c248f4f90941508562f15ad7",
+      "774b68fbb8ea62eae2ebc867f1268a8b8e94dceac48ca812050ae1ee61c51a7b",
+      "4dc24684b3978c319324ddcdc2486208b5b9b72d55e6dc74de8ae4a1479ad20c"
+    ],
+    "containers_removed": 0,
+    "images_removed": 0,
+    "volumes_removed": 0,
+    "builder_prune": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nrgy3kxh1zfnaj2qr5oqydqqd4*              \ttrue \t\t78.41MB   \t27 hours ago\niyabmugymwz4vqbe6ulz2wh4p*              \ttrue \t8.192kB   \t55 minutes ago\nwj0csg6sfw5eetlfo508tei49*              \ttrue \t4.096kB   \t27 hours ago\ntdqk606ypez9hf7z44vwtulpm*              \ttrue \t8.192kB   \t22 hours ago\nlhbn7col5m0bsi03w40p7ld31*              \ttrue \t4.096kB   \t55 minutes ago\nekiida66dsvgshv5sjew4jfh4*              \ttrue \t4.096kB   \t22 hours ago\nnvs72c58nw6ht8ij3bpo412co*              \ttrue \t78.42MB   \t22 hours ago\ncszdrz5tvwyjy8tgwcob94ko1*              \ttrue \t8.192kB   \t53 minutes ago\n0d0kodxmho9awua3ri6xizjuf*              \ttrue \t4.096kB   \t22 hours ago\nidzcg1yn8kwqstutyoebhgbkr*              \ttrue \t8.192kB   \t27 hours ago\nt1img2072if06eip658xadt5p*              \ttrue \t188.1MB   \t53 minutes ago\nleykolb9czlfah9tnfzpcje0v*              \ttrue \t17.19MB   \t22 hours ago\n0g4lqeq2g5zgepueropb725rj*              \ttrue \t8.192kB   \t22 hours ago\n2wg9et41p7l24dx2bswqjh6j1*              \ttrue \t294.9MB   \t55 minutes ago\nswk79225pjaoizhwf6fowdou7*              \ttrue \t4.096kB   \t26 hours ago\nlqgpl5zve2nf4krt8gwv60zcu*              \ttrue \t4.096kB   \t53 minutes ago\nvbxwzs7ezcc5a5r1fhther22e*              \ttrue \t78.42MB   \t26 hours ago\ny9c9l9nvaae3t5e16imrbznms*              \ttrue \t8.192kB   \t26 hours ago\nTotal:\t735.5MB\n",
+    "business_runtime_and_routes_unchanged": true,
+    "retained_artifacts_verified": true,
+    "kept_all_container_images": 45,
+    "net_free_bytes": 10702225408,
+    "verified_full_backup_sets_retained": 2
+  },
+  "local": {
+    "removed": [
+      {
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms97-20261229\\source\\frontend\\node_modules",
+        "reviewed_link_count": 3166,
+        "estimated_file_bytes": 545938451.0,
+        "removed": true
+      },
+      {
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms97-20261229\\web-chat\\source\\node_modules",
+        "reviewed_link_count": 0,
+        "estimated_file_bytes": 1139281407.0,
+        "removed": true
+      },
+      {
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms97-20261229\\web-chat\\npm-cache",
+        "reviewed_link_count": 0,
+        "estimated_file_bytes": 333631538.0,
+        "removed": true
+      },
+      {
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms97-20261229\\web-chat\\source\\.svelte-kit",
+        "reviewed_link_count": 0,
+        "estimated_file_bytes": 234354850.0,
+        "removed": true
+      },
+      {
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms97-20261229\\web-chat\\source\\build",
+        "reviewed_link_count": 0,
+        "estimated_file_bytes": 190904412.0,
+        "removed": true
+      }
+    ],
+    "after_available_bytes": 513915514880,
+    "net_available_bytes": 2058801152,
+    "before_available_bytes": 511856713728,
+    "completed": true
+  },
+  "after_cleanup": {
+    "at": "2026-12-29T05:46:22.360017+00:00",
+    "passed": true,
+    "version": "2.33.1-riyue-ms.97",
+    "version_output": "2026-12-29T13:46:22.357+0800\tINFO\tstdlog\tSub2API 2.33.1-riyue-ms.97 (commit: 6fcc719e8337a76d2fcfefaebf53f8440ce9990b, built: 2026-12-29T04:47:12Z)\t{\"service\": \"sub2api\", \"env\": \"bootstrap\", \"legacy_stdlog\": true}",
+    "source_revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+    "target_port": 9009,
+    "target_id": "9bfbd8539d12b5fd7a57492cb55711cebadf80d7e9c25d5bbdcff2dca8809978",
+    "image_id": "sha256:15d3452a13a9455b318a16f469618f71bf16dc3d0856bf094dc476dbefc609c5",
+    "peer_port": 9010,
+    "peer_id": "6dc210d9a16e010e82892deee1d34c7a8e16630c2312ceadd6545aa9590ef3c0",
+    "peer_unchanged": true,
+    "routes_unchanged": true,
+    "traffic_switched": false,
+    "journal_rows": 589,
+    "checked_frontend_assets": 394,
+    "embedded_frontend_assets": 5375,
+    "web_chat_enabled": false,
+    "rollback_image": "sha256:f47d2e544f9584c2c2181d872e6b902277ba169d5050888eeab9924fa483e9c9",
+    "production_inference_calls": 0,
+    "artifact": {
+      "path": "execution-328c9b2958924692bc6fb7d8d99cbe14/post-cleanup-verification.public.json",
+      "sha256": "944b61ab65c167608db8ed3434ba2f5c0dd9a1132d12486ebc63e3c1fc6a6047"
+    }
+  },
+  "all_current_and_rollback_images_retained": true,
+  "production_data_not_deleted": true
+}
