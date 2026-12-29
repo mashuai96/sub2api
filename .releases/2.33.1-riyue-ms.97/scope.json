@@ -1,0 +1,26 @@
+{
+  "revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+  "version": "2.33.1-riyue-ms.97",
+  "baseline": "795a5a9f9b615e5b3507015735ff4acbc075e3cf",
+  "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+  "upstream_release": "v2.33.1",
+  "withdrawn_error_plan_not_reintroduced": true,
+  "conflicts": [
+    "AGENTS.md",
+    "VERSION",
+    "Gemini forwarding with cache usage",
+    "strict billing pricing errors",
+    "raw account cost vs projected customer usage",
+    "CreateAccountModal routes and cache controls"
+  ],
+  "initial_revision": "46805b3e42efd661e5f1ccfd743970ea411e22dc",
+  "test_fixture_only_correction": [
+    "backend/internal/service/cache_read_ws_client_test.go"
+  ],
+  "race_fixture_source": "a2ac60b4321e77f23df5c31a0f7ee828866d46b4",
+  "race_fixture_only_correction": [
+    "backend/internal/handler/admin/grok_import_probe_log_buffer_test.go",
+    "backend/internal/handler/admin/grok_import_probe_test.go",
+    "backend/internal/service/channel_monitor_quota_mode_test.go"
+  ]
+}

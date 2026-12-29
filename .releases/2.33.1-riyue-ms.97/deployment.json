@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-29T05:43:31.661712+00:00",
+  "passed": true,
+  "version": "2.33.1-riyue-ms.97",
+  "version_output": "2026-12-29T13:43:31.658+0800\tINFO\tstdlog\tSub2API 2.33.1-riyue-ms.97 (commit: 6fcc719e8337a76d2fcfefaebf53f8440ce9990b, built: 2026-12-29T04:47:12Z)\t{\"service\": \"sub2api\", \"env\": \"bootstrap\", \"legacy_stdlog\": true}",
+  "source_revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+  "target_port": 9009,
+  "target_id": "9bfbd8539d12b5fd7a57492cb55711cebadf80d7e9c25d5bbdcff2dca8809978",
+  "image_id": "sha256:15d3452a13a9455b318a16f469618f71bf16dc3d0856bf094dc476dbefc609c5",
+  "peer_port": 9010,
+  "peer_id": "6dc210d9a16e010e82892deee1d34c7a8e16630c2312ceadd6545aa9590ef3c0",
+  "peer_unchanged": true,
+  "routes_unchanged": true,
+  "traffic_switched": false,
+  "journal_rows": 589,
+  "checked_frontend_assets": 394,
+  "embedded_frontend_assets": 5375,
+  "web_chat_enabled": false,
+  "rollback_image": "sha256:f47d2e544f9584c2c2181d872e6b902277ba169d5050888eeab9924fa483e9c9",
+  "production_inference_calls": 0,
+  "artifact": {
+    "path": "execution-328c9b2958924692bc6fb7d8d99cbe14/final-verification.public.json",
+    "sha256": "342bd060ac922866a4ee018735727a070146b3f2be327c3be7977d7ab770935e"
+  }
+}

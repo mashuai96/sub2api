@@ -1,0 +1,47 @@
+{
+  "source": {
+    "revision": "6a2470ef5a71a92c58299c34ab962b23c84c9907",
+    "baseline": "795a5a9f9b615e5b3507015735ff4acbc075e3cf",
+    "exact_changed_paths": [
+      "backend/cmd/server/VERSION",
+      "backend/migrations/254_allow_8k_image_usage.sql",
+      "backend/migrations/459_group_api_formats.sql",
+      "backend/migrations/460_liandong_direct.sql",
+      "backend/migrations/461_custom_api_tasks.sql",
+      "backend/migrations/462_account_probe_states.sql",
+      "backend/migrations/463_upstream_key_auth.sql"
+    ],
+    "application_source_unchanged": true,
+    "version": "2.32.6-riyue-ms.96-schema97",
+    "new_migrations": [
+      "254_allow_8k_image_usage.sql",
+      "459_group_api_formats.sql",
+      "460_liandong_direct.sql",
+      "461_custom_api_tasks.sql",
+      "462_account_probe_states.sql",
+      "463_upstream_key_auth.sql"
+    ]
+  },
+  "image": {
+    "at": "2026-12-29T04:51:42.065517+00:00",
+    "version": "2.32.6-riyue-ms.96-schema97",
+    "revision": "6a2470ef5a71a92c58299c34ab962b23c84c9907",
+    "upstream": "f66f699136666f1439f09d144f1a0226c072ef16",
+    "tag": "riyue/sub2api:2.32.6-ms.96-schema97",
+    "image_id": "sha256:f47d2e544f9584c2c2181d872e6b902277ba169d5050888eeab9924fa483e9c9",
+    "binary_sha256": "5ae96d68ccfcd094b20c0d1a1865503b73bd77297ac1f96d2ffe2768b1ce8a42",
+    "source_manifest_sha256": "4f5e942a8eeb4e49df231beaf14a351eb97eed093011471699566bd373c2ef83",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "c4a688ed2b1678e1cb7d541db48e4699a2004359a7d45d599f30c9081c395f2c",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms97-20261229\\build-make_image-b62e1ab2615c.json"
+  },
+  "backup_manifest_sha256": "7b3dcfc8186ae555a7fc48cc54b1eba41d291b9fd6505cecad82c5ad874f039e",
+  "full_restore_sha256": "7b61ee20409310cbadba429d16044de67c081d9fd2abad4da498f9aa08b3968c"
+}

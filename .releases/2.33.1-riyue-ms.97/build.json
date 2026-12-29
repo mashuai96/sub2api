@@ -1,0 +1,31 @@
+{
+  "version": "2.33.1-riyue-ms.97",
+  "build_revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+  "published_parent": "795a5a9f9b615e5b3507015735ff4acbc075e3cf",
+  "upstream_release": "v2.33.1",
+  "upstream_revision": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+  "image": {
+    "at": "2026-12-29T04:50:17.749342+00:00",
+    "version": "2.33.1-riyue-ms.97",
+    "revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+    "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+    "tag": "riyue/sub2api:2.33.1-ms.97",
+    "image_id": "sha256:15d3452a13a9455b318a16f469618f71bf16dc3d0856bf094dc476dbefc609c5",
+    "binary_sha256": "0fb5942a67daae7ed49a1164e97407d1f33d00cd84985c287c94db4f3491bf0a",
+    "source_manifest_sha256": "000e72771040db5b0d4e8ab881e744dd87f12104cc2a101fb1b3af1d49725810",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "845e5a892ce464f9edc7b15ea00e32e08396cb9ddd673bf778aa31138e922533",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms97-20261229\\build-make_image-8dfb7ce926ca.json"
+  },
+  "compiler_command": "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -p 1 -tags embed -trimpath -ldflags=\"-s -w -X main.Version=2.33.1-riyue-ms.97 -X main.Commit=6fcc719e8337a76d2fcfefaebf53f8440ce9990b -X main.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.BuildType=release\" -o /out/sub2api ./cmd/server",
+  "web_chat_upstream": "open-webui/open-webui@926f826eaef6179c092a936eede6c7363e425975",
+  "build_source_sha256": "f8f77ab55e28a0fe76a724831c7cf519383a3622eac8358850863892910ecfbe",
+  "runtime_manifest_sha256": "000e72771040db5b0d4e8ab881e744dd87f12104cc2a101fb1b3af1d49725810"
+}
