@@ -4,6 +4,8 @@ package service
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -159,8 +161,14 @@ func TestRunCheck_QuotaModeNilFetcherFailsClosed(t *testing.T) {
 }
 
 func TestRunCheck_QuotaProbeAttachesSnapshotToPrimaryRowOnly(t *testing.T) {
-	h := &openAICaptureHandler{}
-	endpoint := setupFakeOpenAI(t, h)
+	swapMonitorHTTPClient(t)
+	// The probes run concurrently and this test does not inspect captured bodies.
+	// Keep each fixture's mutable capture state local to its request.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		(&openAICaptureHandler{}).ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	endpoint := srv.URL
 	repo := &quotaModeRepoStub{monitor: &ChannelMonitor{
 		ID:              4,
 		Provider:        MonitorProviderOpenAI,
