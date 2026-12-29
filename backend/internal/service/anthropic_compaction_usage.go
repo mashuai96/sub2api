@@ -248,8 +248,11 @@ func (s *BillingService) calculateAnthropicStepCosts(req TokenCostRequest, usage
 		return s.CalculateTokenCostForRequest(req)
 	}
 	var cost CostBreakdown
-	for _, step := range steps {
+	for i, step := range steps {
 		req.Tokens = step
+		if i == 1 {
+			req.Ctx = withPricingFollowUp(req.Ctx)
+		}
 		part, err := s.CalculateTokenCostForRequest(req)
 		if err != nil {
 			return nil, err
@@ -263,6 +266,7 @@ func (s *BillingService) calculateAnthropicStepCosts(req TokenCostRequest, usage
 		cost.CacheReadCost += part.CacheReadCost
 		cost.TotalCost += part.TotalCost
 		cost.ActualCost += part.ActualCost
+		cost.addPricingStep(part)
 		cost.LongContextBillingApplied = cost.LongContextBillingApplied || part.LongContextBillingApplied
 		cost.customerCacheCosts = append(cost.customerCacheCosts, part.customerCacheCosts...)
 	}
