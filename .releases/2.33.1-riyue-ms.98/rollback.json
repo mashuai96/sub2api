@@ -1,0 +1,25 @@
+{
+  "image": {
+    "at": "2026-12-29T04:50:17.749342+00:00",
+    "version": "2.33.1-riyue-ms.97",
+    "revision": "6fcc719e8337a76d2fcfefaebf53f8440ce9990b",
+    "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+    "tag": "riyue/sub2api:2.33.1-ms.97",
+    "image_id": "sha256:15d3452a13a9455b318a16f469618f71bf16dc3d0856bf094dc476dbefc609c5",
+    "binary_sha256": "0fb5942a67daae7ed49a1164e97407d1f33d00cd84985c287c94db4f3491bf0a",
+    "source_manifest_sha256": "000e72771040db5b0d4e8ab881e744dd87f12104cc2a101fb1b3af1d49725810",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "845e5a892ce464f9edc7b15ea00e32e08396cb9ddd673bf778aa31138e922533",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms97-20261229\\build-make_image-8dfb7ce926ca.json"
+  },
+  "schema_changes": 0,
+  "backup_manifest_sha256": "2bc46982ee0a82568d9d5a98967115106025b4df855fbcfb5c49619b94065edb",
+  "full_restore_sha256": "891ff7d9af2c2973f112b775a3b1938a3315a259b37cbdc0266ecad5a5cb6544"
+}

@@ -1,0 +1,31 @@
+{
+  "version": "2.33.1-riyue-ms.98",
+  "build_revision": "1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16",
+  "published_parent": "7114c8ce5f98e8b54d970bb424199644d411c41f",
+  "upstream_release": "v2.33.1",
+  "upstream_revision": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+  "image": {
+    "at": "2026-12-29T07:54:23.214437+00:00",
+    "version": "2.33.1-riyue-ms.98",
+    "revision": "1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16",
+    "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+    "tag": "riyue/sub2api:2.33.1-ms.98",
+    "image_id": "sha256:59dffeea4c91e5fd12410531786694e0475d7cc44ada83ce804db98c92b7c3ee",
+    "binary_sha256": "6fe53d20f15b7944784375cce73f34b7ffb78c73fa927cfaef044b618932d0e5",
+    "source_manifest_sha256": "d1701904d7b4a3f8960b63983fbbfa1b3b5275f8db71659c8304164035ab35d7",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "6be008f52ef660c67ba5567018a82ffe2c7ec366af74a624c68b3eab7b3dc657",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms98-20261229\\build-make_image-7ccc685ab97a.json"
+  },
+  "compiler_command": "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -p 1 -tags embed -trimpath -ldflags=\"-s -w -X main.Version=2.33.1-riyue-ms.98 -X main.Commit=1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16 -X main.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.BuildType=release\" -o /out/sub2api ./cmd/server",
+  "build_source_sha256": "ef0c695a38a14a3e2eff439e24bea2aa72c7277c759a053c3c175d24a5e5b16d",
+  "runtime_manifest_sha256": "d1701904d7b4a3f8960b63983fbbfa1b3b5275f8db71659c8304164035ab35d7",
+  "frontend_inputs_unchanged_after_test_fixture_format": true
+}

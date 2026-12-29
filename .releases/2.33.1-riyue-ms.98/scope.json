@@ -1,0 +1,64 @@
+{
+  "revision": "1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16",
+  "base": "7114c8ce5f98e8b54d970bb424199644d411c41f",
+  "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+  "official_equal_paths": [
+    "backend/internal/service/api_key.go",
+    "backend/internal/service/api_key_service.go",
+    "backend/internal/service/billing_cache_service.go",
+    "backend/internal/service/setting_features.go",
+    "backend/internal/service/auth_service.go",
+    "backend/internal/service/priority_scheduling.go",
+    "backend/internal/service/user_service.go",
+    "backend/internal/service/setting_update.go",
+    "backend/internal/service/native_ipv6.go",
+    "backend/internal/service/openai_account_scheduler.go",
+    "backend/internal/service/openai_turn_admission.go",
+    "backend/internal/handler/openai_gateway_handler.go",
+    "backend/internal/repository/api_key_repo.go",
+    "backend/internal/repository/billing_cache.go",
+    "backend/internal/repository/usage_billing_repo.go",
+    "frontend/src/components/account/BulkEditAccountModal.vue",
+    "frontend/src/views/admin/SettingsView.vue",
+    "frontend/src/views/user/KeysView.vue"
+  ],
+  "cache_equal_to_ms97_paths": [
+    "backend/internal/service/cache_read_policy.go",
+    "backend/internal/service/cache_read_downstream.go",
+    "backend/internal/service/cache_read_native.go",
+    "backend/internal/service/cache_read_steps.go",
+    "backend/internal/service/cache_read_account_cost_test.go",
+    "backend/internal/service/openai_gateway_usage.go",
+    "backend/internal/service/gateway_usage_billing.go",
+    "frontend/src/components/account/CacheReadSettings.vue",
+    "frontend/src/components/account/CacheReadUserSelector.vue",
+    "frontend/src/components/admin/usage/CacheReadBillingDetails.vue",
+    "frontend/src/components/admin/usage/UsageTable.vue",
+    "frontend/src/i18n/locales/en/console.ts",
+    "frontend/src/i18n/locales/zh/console.ts"
+  ],
+  "removed_feature_paths": [
+    "backend/internal/service/account_small_input.go",
+    "frontend/src/components/account/AccountSmallInputSettings.vue",
+    "frontend/src/components/account/accountSmallInput.ts",
+    "backend/internal/service/ms94_coexistence.go"
+  ],
+  "small_input_symbols_remaining": 0,
+  "migration_sql_changed_from_ms97": false,
+  "source_scope": "cache billing plus separately retained historical schema / runtime compatibility",
+  "production_changed": false,
+  "frontend_initial_failures_resolved": [
+    "cache locale registration retained",
+    "test-only dropdown transition cleanup retained"
+  ],
+  "explicit_user_scope": "Cache billing and corresponding displays only; small-input switching removed, official login default and API Key daily reset restored.",
+  "test_fixture_format_only": {
+    "toolchain_image": "sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+    "revision": "1e75f0d2d8c34a3869fc89fe5233ccc43b1fbc16",
+    "path": "backend/internal/repository/cache_read_scheduler_test.go",
+    "before_sha256": "8cfdbeeaa72545f386e2cd0e3c62fccdceb631d11dea0da890731a8bbd74d847",
+    "after_sha256": "c4ec9c95b2de2970e3bb0b3e975e4a91e08fa2c79caab604f075c8286aa817f6",
+    "whitespace_only": true
+  },
+  "runtime_manifest_sha256": "d1701904d7b4a3f8960b63983fbbfa1b3b5275f8db71659c8304164035ab35d7"
+}
