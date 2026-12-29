@@ -330,13 +330,6 @@ func (s *NativeIPv6Service) AutoAssign(ctx context.Context) (bool, error) {
 }
 
 func (s *NativeIPv6Service) SetAutoAssign(ctx context.Context, enabled bool) error {
-	if MS94SharedStateCoexistence && enabled {
-		return ErrMS94Coexistence
-	}
-	return s.setAutoAssign(ctx, enabled)
-}
-
-func (s *NativeIPv6Service) setAutoAssign(ctx context.Context, enabled bool) error {
 	if enabled && s.Configured() && s.cfgErr != nil {
 		return ErrNativeIPv6Unavailable.WithCause(s.cfgErr)
 	}
@@ -352,15 +345,6 @@ func (s *NativeIPv6Service) setAutoAssign(ctx context.Context, enabled bool) err
 // Allocate puts a new address on the interface, waits until the kernel accepts
 // it and only then stores it. A failure leaves neither an entry nor an address.
 func (s *NativeIPv6Service) Allocate(ctx context.Context) (*Proxy, error) {
-	if MS94SharedStateCoexistence {
-		return nil, ErrMS94Coexistence
-	}
-	return s.allocate(ctx)
-}
-
-// Retain the complete allocator and its direct tests; production callers must
-// use Allocate so no address/network/database mutation escapes the release gate.
-func (s *NativeIPv6Service) allocate(ctx context.Context) (*Proxy, error) {
 	if !s.Configured() {
 		return nil, ErrNativeIPv6NotConfigured
 	}

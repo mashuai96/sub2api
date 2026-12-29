@@ -590,9 +590,6 @@ func openAICompatibleAccountEligibilityFailureReasonBeforeProfit(ctx context.Con
 	if requireCompact && openAICompactSupportTier(account) == 0 {
 		return "compact_unsupported"
 	}
-	if accountSmallInputRejection(ctx, account) != nil {
-		return "small_input_tokens"
-	}
 	return ""
 }
 

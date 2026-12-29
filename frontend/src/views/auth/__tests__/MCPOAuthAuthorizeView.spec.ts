@@ -44,7 +44,7 @@ async function openDropdown(wrapper: VueWrapper, id: string) {
     if (trigger.attributes('aria-expanded') === 'true') await trigger.trigger('click')
   }
   await nextTick()
-	await vi.waitFor(() => expect(document.body.querySelectorAll('.select-dropdown-portal')).toHaveLength(0), { timeout: 2000 })
+  await new Promise(resolve => setTimeout(resolve, 50))
   await wrapper.get(`#${id}`).trigger('click')
   await nextTick()
   const portals = document.body.querySelectorAll<HTMLElement>('.select-dropdown-portal')
@@ -60,7 +60,7 @@ async function pickOption(wrapper: VueWrapper, id: string, label: string) {
   await nextTick()
 }
 beforeEach(() => {
-  vi.resetAllMocks()
+  vi.clearAllMocks()
   auth.isAdmin = false
   routeState.current = reactive({ fullPath: '/oauth/mcp/authorize?request=1', query: { ...request } })
   previewAuthorization.mockResolvedValue({ ...consent })

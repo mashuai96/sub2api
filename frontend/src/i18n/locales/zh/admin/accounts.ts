@@ -1,13 +1,6 @@
 export default {
 
     accounts: {
-      smallInput: {
-        title: '小输入请求换号',
-        threshold: '输入 token 阈值（含边界，本地估算）',
-        applyBulk: '修改小输入请求换号',
-        hint: '默认关闭。整份输入（含历史、系统提示和工具）估算不超过阈值时跳过此账号，缓存不抵扣。无法完整计数的媒体或服务端上下文不按零处理；固定账号和会话归属优先。无可用账号返回503，已输出内容不重放。',
-        invalidThreshold: '请输入 1 到 1,000,000 之间的整数'
-      },
       streamOnly: '仅承接流式请求',
       streamOnlyHint: '此账号不会承接非流式请求。',
       antiDistillation: {

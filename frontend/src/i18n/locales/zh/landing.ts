@@ -151,7 +151,7 @@ export default {
     // Ring card titles
     totalQuota: '累计额度',
     limit5h: '5 小时限额',
-    keyDailyQuota: '每日额度（沿用 24 小时窗口）',
+    keyDailyQuota: '每日额度（北京时间 00:00 重置）',
     limitDaily: '日限额',
     limit7d: '7 天限额',
     limitWeekly: '周限额',

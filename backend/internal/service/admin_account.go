@@ -535,9 +535,6 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	if err := ValidateAccountProbePenaltyExtra(accountExtra); err != nil {
 		return nil, err
 	}
-	if err := ValidateAccountSmallInputExtra(accountExtra); err != nil {
-		return nil, err
-	}
 	if err := ValidateCacheReadPolicyExtra(accountExtra); err != nil {
 		return nil, err
 	}
@@ -658,9 +655,6 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		return nil, err
 	}
 	if err := validateGatewayAccountGroups(ctx, &Account{Platform: input.Platform, Type: input.Type}, s.groupRepo, input.GroupIDs); err != nil {
-		return nil, err
-	}
-	if err := ValidateAccountSmallInputExtra(input.Extra); err != nil {
 		return nil, err
 	}
 	if err := ValidateCacheReadPolicyExtra(input.Extra); err != nil {
@@ -839,9 +833,6 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 }
 
 func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *UpdateAccountInput) (*Account, error) {
-	if err := ValidateAccountSmallInputExtra(input.Extra); err != nil {
-		return nil, err
-	}
 	if err := ValidateCacheReadPolicyExtra(input.Extra); err != nil {
 		return nil, err
 	}
@@ -1424,9 +1415,6 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 // UpdateAccountExtra 仅对 Extra JSONB 做 key 级合并，避免覆盖其它运行态键
 // （如 model_rate_limits / passive_usage_* 等）。
 func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, updates map[string]any) error {
-	if err := ValidateAccountSmallInputExtra(updates); err != nil {
-		return err
-	}
 	if err := ValidateCacheReadPolicyExtra(updates); err != nil {
 		return err
 	}
@@ -1571,9 +1559,6 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 // BulkUpdateAccounts updates multiple accounts in one request.
 // It merges credentials/extra keys instead of overwriting the whole object.
 func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUpdateAccountsInput) (*BulkUpdateAccountsResult, error) {
-	if err := ValidateAccountSmallInputExtra(input.Extra); err != nil {
-		return nil, err
-	}
 	if err := ValidateCacheReadPolicyExtra(input.Extra); err != nil {
 		return nil, err
 	}

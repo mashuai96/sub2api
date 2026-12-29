@@ -1241,7 +1241,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		c.Request = c.Request.WithContext(service.WithOpenAIImageSizeRouting(c.Request.Context(), imageSize))
 	}
 
-	c.Request = c.Request.WithContext(service.WithAccountSmallInputRequest(c.Request.Context(), reqModel, body))
 	c.Request = c.Request.WithContext(service.WithOpenAIEncryptedReasoningAffinity(c.Request.Context(), body))
 	c.Request = c.Request.WithContext(h.gatewayService.WithOpenAIAgentMessageRecovery(c.Request.Context(), c, body, sessionHash, forwardModel))
 	applyReadableRebuild := func(next context.Context, clean []byte) error {
@@ -1258,7 +1257,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			}
 		}
 		body, forwardBody = clean, mapped
-		service.RefreshAccountSmallInputTurn(next, reqModel, clean)
 		previousResponseID = ""
 		omittedEncryptedHistory = true
 		c.Request = c.Request.WithContext(next)
@@ -1372,7 +1370,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			if h.handleOpenAIAgentRecoveryError(c, err, streamStarted) {
 				return
 			}
-			if errors.Is(err, service.ErrPriorityLatencyUnavailable) || errors.Is(err, service.ErrAccountSmallInput) {
+			if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
 				h.handleTurnAdmissionError(c, err, streamStarted)
 				return
 			}
@@ -2468,7 +2466,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 
 	// 分组利润控制：Messages 文本入口同样请求级装门并固定 pricingAt。
 	msgPricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
-	msgPricingCtx = service.WithAccountSmallInputRequest(msgPricingCtx, reqModel, body)
 	c.Request = c.Request.WithContext(msgPricingCtx)
 
 	// composite 账号池 per-attempt 平台策略状态：被配额/渠道限制拒绝的平台记入
@@ -2504,10 +2501,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
-			if errors.Is(err, service.ErrAccountSmallInput) {
-				h.handleSmallInputAdmissionError(c, streamStarted, true)
-				return
-			}
 			if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
 				h.handleTurnAdmissionError(c, err, streamStarted)
 				return
@@ -2662,13 +2655,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			forwardCtx = compositePoolReasoningEffortContext(forwardCtx, c, apiKey, account, body, true)
 			return h.gatewayService.ForwardAsAnthropic(rpmAdmission.forwardContext(forwardCtx, account), c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
-		if errors.Is(err, service.ErrAccountSmallInput) {
-			if retryOpenAIInitialAdmission(c, err, result, forwardBody, account.ID, failedAccountIDs, &switchCount, maxAccountSwitches) {
-				continue
-			}
-			h.handleSmallInputAdmissionError(c, streamStarted, true)
-			return
-		}
 		if service.IsUpstreamModerationDenied(err) {
 			return
 		}
@@ -4432,12 +4418,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// 建连时刻只用于选号/准入，不作为任何 turn 的计费定价时刻。
 	wsPricingCtx, _ := h.gatewayService.WithOpenAIRequestPricingContext(ctx, apiKey.GroupID)
 	ctx = service.WithOpenAIEncryptedReasoningAffinity(wsPricingCtx, firstMessage)
-	ctx = service.WithAccountSmallInputRequest(ctx, reqModel, wsAttemptMessage)
-	c.Request = c.Request.WithContext(ctx)
 	wsPoolDenials := newCompositePoolPlatformDenials()
 
 	for {
-		service.RefreshAccountSmallInputTurn(ctx, reqModel, wsAttemptMessage)
 		if !service.OpenAIWSIngressCanFailover(ctx, c) {
 			return
 		}
@@ -4462,10 +4445,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			!imageIntent,
 			requestPlatform,
 		)
-		// Native-WS exhaustion can be account-specific small-input rejection.
-		// Re-run the same guarded scheduler for eligible HTTP bridge accounts;
-		// this does not waive the guard on the rejected WS account or the backup.
-		if err != nil && (errors.Is(err, service.ErrNoAvailableAccounts) || errors.Is(err, service.ErrAccountSmallInput)) && requestPlatform == service.PlatformOpenAI && h.gatewayService.IsOpenAIWSAdaptiveIngressActive(wsSelectionCtx) {
+		if err != nil && errors.Is(err, service.ErrNoAvailableAccounts) && requestPlatform == service.PlatformOpenAI && h.gatewayService.IsOpenAIWSAdaptiveIngressActive(wsSelectionCtx) {
 			selection, scheduleDecision, err = h.gatewayService.SelectAccountWithSchedulerForCapability(
 				wsSelectionCtx, apiKey.GroupID, previousResponseID, sessionHash, wsForwardModel, failedAccountIDs,
 				service.OpenAIUpstreamTransportResponsesWebsocketV2HTTPBridgeFallback, requiredCapability, false,
@@ -4514,10 +4494,6 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 			}
 			if h.handleOpenAIWSAgentRecoveryError(ctx, wsConn, err, c) {
-				return
-			}
-			if errors.Is(err, service.ErrAccountSmallInput) {
-				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, service.SmallInputGuardMessage)
 				return
 			}
 			if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
@@ -4831,11 +4807,6 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return nil
 			},
 			BeforeRequestWithClientPayload: func(turn int, payload, clientPayload []byte, originalModel string) error {
-				countModel := strings.TrimSpace(originalModel)
-				if countModel == "" {
-					countModel = reqModel
-				}
-				service.RefreshAccountSmallInputTurn(ctx, countModel, payload)
 				if turn > 1 {
 					moderationLogicalTurn++
 				}
@@ -5368,9 +5339,6 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			if service.IsOpenAITurnAdmissionError(err) {
 				releaseTurnSlots()
 				reason := "account eligibility changed; reconnect with complete context"
-				if errors.Is(err, service.ErrAccountSmallInput) {
-					reason = service.SmallInputGuardMessage
-				}
 				if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
 					reason = "latency scheduling temporarily unavailable; retry after 5 seconds"
 				}
@@ -7235,9 +7203,12 @@ func summarizeWSCloseErrorForLog(err error) (string, string) {
 	return closeStatus, closeReason
 }
 
-// Preserve the published close reason: without the key's actual rolling-window
-// start, neither a midnight reset nor an exact retry interval can be promised.
-func openAIBillingCloseReason(_ error) string {
+// WebSocket 升级后无法再发送 HTTP 429，保留原关闭码并提示日额度恢复时间。
+func openAIBillingCloseReason(err error) string {
+	if errors.Is(err, service.ErrAPIKeyRateLimit1dExceeded) {
+		msg, _ := apiKeyDailyLimitDetails(time.Now())
+		return msg
+	}
 	return "billing check failed"
 }
 
@@ -7249,22 +7220,4 @@ func (h *OpenAIGatewayHandler) checkRegionalBillingEligibility(ctx context.Conte
 		return errors.New("coordinated funds unavailable")
 	}
 	return h.billingCacheService.CheckBillingEligibility(ctx, key.User, key, key.Group, subscription, service.QuotaPlatform(ctx, key))
-}
-
-func (h *OpenAIGatewayHandler) anthropicStreamingAwareErrorWithCode(c *gin.Context, status int, errType, code, message string, streamStarted bool) {
-	detail := gin.H{"type": errType, "message": message}
-	if code != "" {
-		detail["code"] = code
-	}
-	payload := gin.H{"type": "error", "error": detail}
-	if streamStarted {
-		flusher, ok := c.Writer.(http.Flusher)
-		if ok {
-			errPayload, _ := json.Marshal(payload)
-			fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", errPayload) //nolint:errcheck
-			flusher.Flush()
-		}
-		return
-	}
-	c.JSON(status, payload)
 }

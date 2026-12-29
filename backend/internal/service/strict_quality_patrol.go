@@ -256,9 +256,8 @@ func (s *ScheduledTestService) SyncStrictQualityPatrol(ctx context.Context) erro
 		return nil
 	}
 	cfg, err := s.loadStrictQualityPatrol(ctx)
-	// Absence is not an explicit disable command: do not create, retire, pause
-	// or otherwise reconcile plans for deployments that never opted in.
 	if errors.Is(err, ErrSettingNotFound) {
+		// Only an explicit configuration should retire existing patrol plans.
 		return nil
 	}
 	if err != nil {

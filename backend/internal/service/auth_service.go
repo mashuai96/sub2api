@@ -490,7 +490,7 @@ func (s *AuthService) VerifyCaptcha(ctx context.Context, proof CaptchaProof, rem
 // VerifyCaptchaForLogin 登录场景的人机验证校验。
 // 在 VerifyCaptcha 之前先做累计充值豁免判定：启用 Cloudflare Turnstile 时，
 // 累计充值（users.total_recharged）严格大于后台阈值
-// （SettingKeyTurnstileLoginExemptThreshold，默认 0 关闭，须显式设置正值）的账号
+// （SettingKeyTurnstileLoginExemptThreshold，默认 100，0 表示关闭豁免）的账号
 // 直接跳过 Turnstile 校验——部分用户网络无法加载 Cloudflare 挑战脚本，
 // 否则会被卡死在登录页。账号不存在、未达标或未启用 Turnstile 时维持原校验。
 // 豁免只发生在登录请求内部，响应不透露是否命中（后续密码校验与报错与正常流程一致）。

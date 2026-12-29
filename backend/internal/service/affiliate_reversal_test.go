@@ -56,16 +56,14 @@ func TestPlanOrderReversal(t *testing.T) {
 	require.Equal(t, []AffiliateReversal{{LedgerID: 1, Amount: 1, BaseAmount: 100}}, planOrderReversal([]AffiliateReversibleAccrual{accrual}, 1))
 }
 
-// Validate the retained implementation, independently of the public MS.94
-// coexistence no-op, so invalid-input checks are not accidentally made vacuous.
-func TestRetainedReverseInviteRebateIgnoresInvalidInput(t *testing.T) {
+func TestReverseInviteRebateIgnoresInvalidInput(t *testing.T) {
 	// 替身的 ReverseAccruals 会 panic，用来证明这些输入不会走到仓储层。
 	svc := &AffiliateService{repo: &paymentFulfillmentAffiliateRepoStub{}}
 	for _, amount := range []float64{0, -1, math.NaN(), math.Inf(1)} {
-		reversed, err := svc.reverseInviteRebate(context.Background(), 7, amount)
+		reversed, err := svc.ReverseInviteRebate(context.Background(), 7, amount)
 		require.NoError(t, err)
 		require.Zero(t, reversed)
-		reversed, err = svc.reverseInviteRebateForOrder(context.Background(), 7, 1, amount)
+		reversed, err = svc.ReverseInviteRebateForOrder(context.Background(), 7, 1, amount)
 		require.NoError(t, err)
 		require.Zero(t, reversed)
 	}

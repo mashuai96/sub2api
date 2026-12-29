@@ -233,7 +233,7 @@ func TestSubsiteOpeningWithHostedThirdPartySuffix(t *testing.T) {
 	require.Equal(t, []string{"onefly.si"}, suffixes)
 
 	settings := NewSettingService(&stubTeamSettingRepo{values: map[string]string{
-		"subsites_enabled":                      "true",
+		"subsites_enabled":                       "true",
 		SettingKeySubsitePlatformDomainSuffixes: `["onefly.si"]`,
 	}}, nil)
 	repo := &openingFakeRepo{taken: map[string]bool{}, site: &Subsite{ID: 7, Status: "active"}}

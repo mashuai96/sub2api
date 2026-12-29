@@ -60,9 +60,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	lastFailureReason string,
 	agentTaskRecoveryTried *bool,
 ) (result *OpenAIForwardResult, resultErr error) {
-	if projection := cacheReadProjectionFromContext(ctx); projection != nil {
-		projection.ws = true
-	}
 	if anchor := codexWSAnchorFromContext(ctx); anchor != nil {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, anchor.expires)

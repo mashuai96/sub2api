@@ -39,10 +39,6 @@ func TestSettingsEmailCodeProtection(t *testing.T) {
 		rec := doUpdateSettings(t, h, fields, nil)
 		require.Equal(t, status, rec.Code, rec.Body.String())
 	}
-	update(map[string]any{"site_name": "MS94 compatibility"}, 200)
-	_, materialized := repo.values[key]
-	require.False(t, materialized, "an unrelated save must leave the missing email guard opt-in absent")
-	require.False(t, get().Get(key+".enabled").Bool())
 	update(map[string]any{key: map[string]any{"enabled": true, "ip_max": 12}}, 200)
 	require.True(t, get().Get(key+".enabled").Bool())
 	require.EqualValues(t, 12, get().Get(key+".ip_max").Int())

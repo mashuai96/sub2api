@@ -1606,14 +1606,6 @@
       </div>
 
       <!-- RPM Limit (Anthropic OAuth/SetupToken or OpenAI OAuth) -->
-      <section v-if="allOpenAIPassthroughCapable" class="space-y-3 border-t border-gray-200 pt-4 dark:border-dark-600">
-        <label class="flex items-center justify-between gap-3 text-sm font-medium">
-          {{ t('admin.accounts.smallInput.applyBulk') }}
-          <input v-model="enableSmallInput" type="checkbox" class="rounded border-gray-300 text-primary-600" data-testid="bulk-small-input-apply" />
-        </label>
-        <AccountSmallInputSettings v-if="enableSmallInput" v-model="smallInputSettings" />
-      </section>
-
       <div v-if="allAnthropicOAuthOrSetupToken || allOpenAIOAuthOnly" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between">
           <label
@@ -1806,8 +1798,6 @@ import ProxySelector from '@/components/common/ProxySelector.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import AccountRpmSettings from '@/components/account/AccountRpmSettings.vue'
-import AccountSmallInputSettings from './AccountSmallInputSettings.vue'
-import { applySmallInputSettings, smallInputSettingsFromExtra, smallInputSettingsError } from './accountSmallInput'
 import { applyAccountRPMSettings } from '@/components/account/accountRpm'
 import Icon from '@/components/icons/Icon.vue'
 import {
@@ -2053,8 +2043,6 @@ const enableCodexCLIOnlyAppServer = ref(false)
 const enableOpenAICompactMode = ref(false)
 const enableOpenAICompactModelMapping = ref(false)
 const enableRpmLimit = ref(false)
-const enableSmallInput = ref(false)
-const smallInputSettings = ref(smallInputSettingsFromExtra())
 
 // State - field values
 const submitting = ref(false)
@@ -2648,10 +2636,6 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     credentialsChanged = true
   }
 
-  if (enableSmallInput.value && allOpenAIPassthroughCapable.value) {
-    updates.extra = applySmallInputSettings(ensureExtra(), smallInputSettings.value)
-  }
-
   // RPM limit settings (写入 extra 字段)
   if (enableRpmLimit.value && (allAnthropicOAuthOrSetupToken.value || allOpenAIOAuthOnly.value)) {
     const extra = ensureExtra()
@@ -2770,7 +2754,6 @@ const handleSubmit = async (approvedClearContext?: string) => {
   }
 
   const hasAnyFieldEnabled =
-    (enableSmallInput.value && allOpenAIPassthroughCapable.value) ||
     enableBaseUrl.value ||
     (enableExcelBPS.value && allOpenAIOAuthOnly.value) ||
     enableOpenAIPassthrough.value ||
@@ -2811,11 +2794,6 @@ const handleSubmit = async (approvedClearContext?: string) => {
   if (!hasAnyFieldEnabled) {
     appStore.showError(t('admin.accounts.bulkEdit.noFieldsSelected'))
     return
-  }
-
-  if (enableSmallInput.value && allOpenAIPassthroughCapable.value) {
-    const error = smallInputSettingsError(smallInputSettings.value)
-    if (error) { appStore.showError(t(error)); return }
   }
 
   if (enableExcelBPS.value && allOpenAIOAuthOnly.value && excelBPSEnabled.value && excelBPSAutoDisableOn403.value && excelBPSAutoRecoverOn403.value && !isValidBPSRecoveryInterval(excelBPSRecoveryIntervalMinutes.value)) {
@@ -3020,8 +2998,6 @@ watch(
       enableOpenAICompactMode.value = false
       enableOpenAICompactModelMapping.value = false
       enableRpmLimit.value = false
-      enableSmallInput.value = false
-      smallInputSettings.value = smallInputSettingsFromExtra()
 
       // Reset all values
       baseUrl.value = ''

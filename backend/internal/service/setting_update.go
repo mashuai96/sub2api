@@ -44,9 +44,6 @@ func (s *SettingService) UpdateSettingsOmitting(ctx context.Context, settings *S
 		return err
 	}
 	omitted.dropFrom(updates)
-	if err := checkMS94SharedSettingWrites(updates); err != nil {
-		return err
-	}
 
 	wakeHarvest := s.codexHarvestSettingsChanged(ctx, updates)
 	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
@@ -81,9 +78,6 @@ func (s *SettingService) UpdateSettingsWithAuthSourceDefaultsOmitting(ctx contex
 		updates[key] = value
 	}
 	omitted.dropFrom(updates)
-	if err := checkMS94SharedSettingWrites(updates); err != nil {
-		return err
-	}
 
 	wakeHarvest := s.codexHarvestSettingsChanged(ctx, updates)
 	if _, changed := updates[SettingKeyEmailCodeProtection]; changed && previous != nil {

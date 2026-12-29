@@ -1,3 +1,13 @@
+# Sub MS 3 Scope Override — 2026-12-29
+
+The user's cache-only customization scope supersedes earlier blanket retention
+of local product changes. Read `docs/riyue-cache-billing-scope.md`. Keep cache
+billing controls, user exemptions, consistent customer usage and charges,
+original upstream account costs, and their associated usage displays. Remove
+small-input account switching. Other product behavior follows the pinned official
+release; historical migration and deployment compatibility require separate
+evidence and must not become blanket product exceptions.
+
 # Sub MS Release Source Publication
 
 The user requires the complete source of every deployed release to be committed

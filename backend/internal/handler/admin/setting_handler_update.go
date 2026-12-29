@@ -690,11 +690,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	}
 	auditReq := settingsAuditRequest(req)
 	omitted := omittedSettingKeys(sentFields)
-	// A missing opt-in must stay absent on unrelated saves, including saves by
-	// an older peer which does not know this login exemption setting.
-	if req.TurnstileLoginExemptThreshold == nil {
-		omitted[service.SettingKeyTurnstileLoginExemptThreshold] = struct{}{}
-	}
 	if _, sent := sentFields[service.SettingKeyBalanceMergeSettlementUserIDs]; sent && req.BalanceMergeSettlementUserIDs == nil {
 		response.BadRequest(c, "balance_merge_settlement_user_ids must be a JSON array")
 		return

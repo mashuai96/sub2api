@@ -1,13 +1,6 @@
 export default {
 
     accounts: {
-      smallInput: {
-        title: 'Reroute small-input requests',
-        threshold: 'Input token threshold (inclusive, local estimate)',
-        applyBulk: 'Change small-input routing',
-        hint: 'Off by default. Skip this account when the complete input estimate, including history, system instructions and tools, is at or below the threshold. Cached input still counts. Opaque or media context is not treated as zero. Fixed-account and session ownership remain enforced. Exhaustion returns 503; emitted output is never replayed.',
-        invalidThreshold: 'Enter an integer between 1 and 1,000,000'
-      },
       streamOnly: 'Streaming requests only',
       streamOnlyHint: 'This account will not receive non-streaming requests.',
       antiDistillation: {

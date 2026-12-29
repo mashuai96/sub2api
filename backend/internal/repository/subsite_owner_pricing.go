@@ -108,13 +108,6 @@ func (repo *subsiteRepository) OwnerMarkup(ctx context.Context, siteID, ownerID 
 }
 
 func (repo *subsiteRepository) SetOwnerMarkup(ctx context.Context, siteID, ownerID int64, rate float64) error {
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return repo.setOwnerMarkup(ctx, siteID, ownerID, rate)
-}
-
-func (repo *subsiteRepository) setOwnerMarkup(ctx context.Context, siteID, ownerID int64, rate float64) error {
 	return subsiteAffected(repo.db.ExecContext(ctx, `UPDATE subsites SET markup_rate=$3, updated_at=now()
  WHERE id=$1 AND owner_user_id=$2 AND status='active'`, siteID, ownerID, rate))
 }
@@ -141,14 +134,6 @@ func (repo *subsiteRepository) OwnerGroups(ctx context.Context, siteID, ownerID 
 }
 
 func (repo *subsiteRepository) SetOwnerOverride(ctx context.Context, siteID, ownerID, groupID int64, override service.SubsiteOwnerOverride) error {
-	// The new writer zeros legacy purchase/sell columns that MS.94 still uses.
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return repo.setOwnerOverride(ctx, siteID, ownerID, groupID, override)
-}
-
-func (repo *subsiteRepository) setOwnerOverride(ctx context.Context, siteID, ownerID, groupID int64, override service.SubsiteOwnerOverride) error {
 	return subsiteAffected(repo.db.ExecContext(ctx, `UPDATE subsite_groups sg SET markup_override=$4,
  sell_multiplier=COALESCE($5::numeric,0),purchase_multiplier=0,updated_at=now()
  FROM subsites s, groups g WHERE `+ownerGroupFilter+` AND s.status='active' AND sg.group_id=$3`, siteID, ownerID, groupID, override.MarkupOverride, override.SellMultiplier))

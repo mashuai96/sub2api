@@ -106,19 +106,6 @@ func (r *subsiteRepository) List(ctx context.Context, user int64, admin bool) ([
 	return out, rows.Err()
 }
 func (r *subsiteRepository) Create(ctx context.Context, user int64, name string) (*service.Subsite, error) {
-	return r.createWithAuthorization(ctx, user, name, authorizeDefaultSubsiteGroups)
-}
-
-type subsiteAuthorizer func(context.Context, sqlExecutor, int64, []int64) (int64, error)
-
-func authorizeDefaultSubsiteGroups(ctx context.Context, exec sqlExecutor, id int64, groups []int64) (int64, error) {
-	if service.MS94SharedStateCoexistence {
-		return 0, nil
-	}
-	return authorizeSubsiteGroups(ctx, exec, id, groups)
-}
-
-func (r *subsiteRepository) createWithAuthorization(ctx context.Context, user int64, name string, authorize subsiteAuthorizer) (*service.Subsite, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 100 {
 		return nil, service.ErrTeamInvalidInput
@@ -131,7 +118,7 @@ func (r *subsiteRepository) createWithAuthorization(ctx context.Context, user in
 	if err != nil {
 		return nil, err
 	}
-	if _, err := authorize(ctx, r.db, id, nil); err != nil {
+	if _, err := authorizeSubsiteGroups(ctx, r.db, id, nil); err != nil {
 		logger.LegacyPrintf("repository.subsite", "authorize default groups failed: subsite=%d err=%v", id, err)
 	}
 	return r.Get(ctx, id)
@@ -157,10 +144,6 @@ func (r *subsiteRepository) DomainTaken(ctx context.Context, domain string) (boo
 // transaction. Any failure rolls everything back, so a rejected submission
 // never charges the applicant.
 func (r *subsiteRepository) CreateOpening(ctx context.Context, user int64, p service.SubsiteOpeningParams) (*service.Subsite, error) {
-	return r.createOpeningWithAuthorization(ctx, user, p, authorizeDefaultSubsiteGroups)
-}
-
-func (r *subsiteRepository) createOpeningWithAuthorization(ctx context.Context, user int64, p service.SubsiteOpeningParams, authorize subsiteAuthorizer) (*service.Subsite, error) {
 	if p.Fee < 0 {
 		return nil, service.ErrTeamInvalidInput
 	}
@@ -198,7 +181,7 @@ func (r *subsiteRepository) createOpeningWithAuthorization(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := authorize(ctx, tx, id, nil); err != nil {
+	if _, err := authorizeSubsiteGroups(ctx, tx, id, nil); err != nil {
 		return nil, err
 	}
 	if p.InitialDomain != nil {
@@ -381,15 +364,6 @@ func (r *subsiteRepository) Groups(ctx context.Context, id int64) ([]service.Sub
 	return out, rows.Err()
 }
 func (r *subsiteRepository) AuthorizeGroups(ctx context.Context, id int64, all bool, groupIDs []int64) (int64, error) {
-	if service.MS94SharedStateCoexistence {
-		return 0, service.ErrMS94Coexistence
-	}
-	return r.authorizeGroups(ctx, id, all, groupIDs)
-}
-
-// Keep upstream authorization SQL testable without making it an alternate
-// production entrypoint during coexistence: it creates nullable legacy prices.
-func (r *subsiteRepository) authorizeGroups(ctx context.Context, id int64, all bool, groupIDs []int64) (int64, error) {
 	if id <= 0 || all == (len(groupIDs) > 0) {
 		return 0, service.ErrTeamInvalidInput
 	}
@@ -420,11 +394,6 @@ func authorizeSubsiteGroups(ctx context.Context, exec sqlExecutor, id int64, gro
 }
 
 func (r *subsiteRepository) SetGroup(ctx context.Context, id, user int64, admin bool, g service.SubsiteGroup) error {
-	// Legacy explicit sell-price/display/status updates remain available. New
-	// markup semantics are not understood by the running MS.94 writer.
-	if service.MS94SharedStateCoexistence && g.MarkupOverride != nil {
-		return service.ErrMS94Coexistence
-	}
 	if g.GroupID <= 0 || g.PurchaseMultiplier < 0 || g.SellMultiplier < g.PurchaseMultiplier || g.SellMultiplier > 100 || len([]rune(g.DisplayName)) > 100 {
 		return service.ErrTeamInvalidInput
 	}
@@ -438,13 +407,6 @@ func (r *subsiteRepository) SetGroup(ctx context.Context, id, user int64, admin 
 }
 
 func (r *subsiteRepository) SetMarkupRate(ctx context.Context, subsiteID, ownerID int64, rate float64) error {
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return r.setMarkupRate(ctx, subsiteID, ownerID, rate)
-}
-
-func (r *subsiteRepository) setMarkupRate(ctx context.Context, subsiteID, ownerID int64, rate float64) error {
 	res, err := r.db.ExecContext(ctx, `UPDATE subsites SET markup_rate=$3,updated_at=now()
 		WHERE id=$1 AND owner_user_id=$2 AND status='active'`, subsiteID, ownerID, rate)
 	return subsiteAffected(res, err)
@@ -464,13 +426,6 @@ func (r *subsiteRepository) GetUserGroupRate(ctx context.Context, subsiteID, use
 }
 
 func (r *subsiteRepository) SetUserGroupRate(ctx context.Context, subsiteID, userID, groupID int64, rate *float64) error {
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return r.setUserGroupRate(ctx, subsiteID, userID, groupID, rate)
-}
-
-func (r *subsiteRepository) setUserGroupRate(ctx context.Context, subsiteID, userID, groupID int64, rate *float64) error {
 	if rate == nil {
 		_, err := r.db.ExecContext(ctx, `DELETE FROM subsite_user_group_rates
 			WHERE subsite_id=$1 AND user_id=$2 AND group_id=$3`, subsiteID, userID, groupID)

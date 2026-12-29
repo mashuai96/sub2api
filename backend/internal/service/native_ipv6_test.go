@@ -138,9 +138,6 @@ func newIPv6Fixture(t *testing.T) (*NativeIPv6Service, *ipv6TestStore, *ipv6Test
 	return s, store, network
 }
 
-// Direct private allocator/settings calls below preserve upstream implementation
-// coverage. The public release-gated entrypoints are tested separately in
-// ms94_coexistence_test.go; there is no mutable production/test override.
 func TestNativeIPv6Lifecycle(t *testing.T) {
 	ctx := t.Context()
 	disabled := NewNativeIPv6Service(config.NativeIPv6Config{}, nil, nil)
@@ -149,18 +146,18 @@ func TestNativeIPv6Lifecycle(t *testing.T) {
 	status, err := disabled.Status(ctx)
 	require.NoError(t, err)
 	require.Equal(t, NativeIPv6Status{}, status)
-	_, err = disabled.allocate(ctx)
+	_, err = disabled.Allocate(ctx)
 	require.ErrorIs(t, err, ErrNativeIPv6NotConfigured)
-	require.ErrorIs(t, disabled.setAutoAssign(ctx, true), ErrNativeIPv6NotConfigured)
+	require.ErrorIs(t, disabled.SetAutoAssign(ctx, true), ErrNativeIPv6NotConfigured)
 	invalid := NewNativeIPv6Service(config.NativeIPv6Config{Prefix: "2001:db8::/64"}, nil, nil)
 	status, err = invalid.Status(ctx)
 	require.NoError(t, err)
 	require.True(t, status.Configured)
 	require.False(t, status.Available)
 	require.Contains(t, status.Error, "interface")
-	_, err = invalid.allocate(ctx)
+	_, err = invalid.Allocate(ctx)
 	require.ErrorIs(t, err, ErrNativeIPv6Unavailable)
-	require.ErrorIs(t, invalid.setAutoAssign(ctx, true), ErrNativeIPv6Unavailable)
+	require.ErrorIs(t, invalid.SetAutoAssign(ctx, true), ErrNativeIPv6Unavailable)
 	s, _, _ := newIPv6Fixture(t)
 	done := make(chan struct{})
 	go func() { s.Stop(); close(done) }()
@@ -178,8 +175,8 @@ func TestNativeIPv6Allocate(t *testing.T) {
 	status, err := s.Status(ctx)
 	require.NoError(t, err)
 	require.False(t, status.AutoAssign)
-	require.NoError(t, s.setAutoAssign(ctx, true))
-	p, err := s.allocate(ctx)
+	require.NoError(t, s.SetAutoAssign(ctx, true))
+	p, err := s.Allocate(ctx)
 	require.NoError(t, err)
 	require.True(t, p.IsNativeIPv6())
 	require.Equal(t, "ipv6://["+p.Host+"]", p.URL())
@@ -202,7 +199,7 @@ func TestNativeIPv6Allocate(t *testing.T) {
 			case "write":
 				r.writeErr = errors.New("write failed")
 			}
-			_, err := s.allocate(ctx)
+			_, err := s.Allocate(ctx)
 			require.ErrorIs(t, err, ErrNativeIPv6Unavailable)
 			require.Empty(t, r.issued)
 			status, err := s.Status(ctx)
@@ -272,7 +269,7 @@ func TestNativeIPv6ReconcileConflict(t *testing.T) {
 	require.Contains(t, status.Error, taken.String())
 	require.True(t, status.Available)
 	network.duplicate = false
-	_, err = s.allocate(ctx)
+	_, err = s.Allocate(ctx)
 	require.NoError(t, err)
 	network.addErr = errors.New("not permitted")
 	s.reconcile(ctx)
@@ -286,7 +283,7 @@ func TestNativeIPv6ReconcileDuringCommit(t *testing.T) {
 	store.committed, store.publish = make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.allocate(t.Context())
+		_, err := s.Allocate(t.Context())
 		done <- err
 	}()
 	select {
@@ -309,7 +306,7 @@ func TestNativeIPv6AccountPriority(t *testing.T) {
 	ctx := t.Context()
 	s, store, _ := newIPv6Fixture(t)
 	admin := &adminServiceImpl{nativeIPv6: s, proxyRepo: store}
-	require.NoError(t, s.setAutoAssign(ctx, true))
+	require.NoError(t, s.SetAutoAssign(ctx, true))
 	zero, ordinary := int64(0), int64(99)
 	for _, tc := range []struct {
 		name    string
@@ -355,46 +352,38 @@ func TestNativeIPv6AccountPriority(t *testing.T) {
 	require.Equal(t, PlatformOpenAI, status.StaticPoolPlatform)
 }
 
-func TestNativeIPv6CreateDuplicateAndConflictMS94Boundary(t *testing.T) {
+func TestNativeIPv6CreateDuplicateAndConflict(t *testing.T) {
 	ctx := t.Context()
 	s, store, network := newIPv6Fixture(t)
 	repo := newDuplicateAccountRepoStub()
 	admin := &adminServiceImpl{nativeIPv6: s, proxyRepo: store, accountRepo: repo, accountDuplicateRepo: repo}
-	// Even a preexisting true setting cannot bypass the public allocator guard.
-	// Direct allocator tests elsewhere retain success/rollback/conflict coverage.
-	require.NoError(t, s.setAutoAssign(ctx, true))
-	create := func(proxyID *int64) (*Account, error) {
-		return admin.CreateAccount(ctx, &CreateAccountInput{Name: "native", Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: map[string]any{}, SkipDefaultGroupBind: true, ProxyID: proxyID})
+	require.NoError(t, s.SetAutoAssign(ctx, true))
+	create := func() (*Account, error) {
+		return admin.CreateAccount(ctx, &CreateAccountInput{Name: "native", Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: map[string]any{}, SkipDefaultGroupBind: true})
 	}
-	_, err := create(nil)
-	require.ErrorIs(t, err, ErrMS94Coexistence)
-	require.Empty(t, store.issued)
+	repo.atomicCreateErr = errors.New("account write failed")
+	_, err := create()
+	require.ErrorIs(t, err, repo.atomicCreateErr)
+	require.True(t, store.issued[0].Deleted)
 	require.Empty(t, network.addresses)
-	require.NoError(t, s.setAutoAssign(ctx, false))
-
-	// Synthetic existing bindings continue to exercise the retained ownership
-	// and transport rules without enabling allocation in production.
-	first, err := s.allocate(ctx)
-	require.NoError(t, err)
-	a, err := create(&first.ID)
+	repo.atomicCreateErr = nil
+	a, err := create()
 	require.NoError(t, err)
 	require.True(t, a.Proxy.IsNativeIPv6())
 	require.True(t, a.IsSchedulable())
-	_, err = admin.DuplicateAccount(ctx, a.ID, "admin", "")
-	require.ErrorIs(t, err, ErrMS94Coexistence, "duplication must not allocate behind the public gate")
-	require.Len(t, store.issued, 1)
-	second, err := s.allocate(ctx)
+	require.NoError(t, s.SetAutoAssign(ctx, false))
+	copyAccount, err := admin.DuplicateAccount(ctx, a.ID, "admin", "")
 	require.NoError(t, err)
-	other, err := create(&second.ID)
-	require.NoError(t, err)
+	require.NotEqual(t, *a.ProxyID, *copyAccount.ProxyID)
+	require.NotEqual(t, a.Proxy.Host, copyAccount.Proxy.Host)
 	store.owners = 1
-	_, err = admin.UpdateAccount(ctx, other.ID, &UpdateAccountInput{ProxyID: a.ProxyID})
+	_, err = admin.UpdateAccount(ctx, copyAccount.ID, &UpdateAccountInput{ProxyID: a.ProxyID})
 	require.ErrorIs(t, err, ErrNativeIPv6Assigned)
 	require.Equal(t, http.StatusConflict, infraerrors.Code(err))
 	store.owners = 0
-	free, err := s.allocate(ctx)
+	free, err := s.Allocate(ctx)
 	require.NoError(t, err)
-	_, err = admin.BulkUpdateAccounts(ctx, &BulkUpdateAccountsInput{AccountIDs: []int64{a.ID, other.ID}, ProxyID: &free.ID})
+	_, err = admin.BulkUpdateAccounts(ctx, &BulkUpdateAccountsInput{AccountIDs: []int64{a.ID, copyAccount.ID}, ProxyID: &free.ID})
 	require.ErrorIs(t, err, ErrNativeIPv6Assigned)
 	nativeipv6.SetReady(netip.MustParseAddr(a.Proxy.Host), false)
 	require.False(t, a.IsSchedulable())
@@ -406,7 +395,7 @@ func TestNativeIPv6ManagedProxy(t *testing.T) {
 	ctx := t.Context()
 	s, store, _ := newIPv6Fixture(t)
 	admin := &adminServiceImpl{nativeIPv6: s, proxyRepo: store}
-	p, err := s.allocate(ctx)
+	p, err := s.Allocate(ctx)
 	require.NoError(t, err)
 	require.False(t, IsInitialStaticProxy(p, time.Now()))
 	_, err = admin.CreateProxy(ctx, &CreateProxyInput{Protocol: nativeipv6.Scheme})
@@ -439,7 +428,7 @@ func TestNativeIPv6ManagedProxy(t *testing.T) {
 
 func TestNativeIPv6ExplicitOAuthProxy(t *testing.T) {
 	s, store, _ := newIPv6Fixture(t)
-	p, err := s.allocate(t.Context())
+	p, err := s.Allocate(t.Context())
 	require.NoError(t, err)
 	ctx := WithExplicitOAuthProxy(t.Context(), p.ID)
 	raw, err := initialOAuthProxyURL(ctx, store, "")

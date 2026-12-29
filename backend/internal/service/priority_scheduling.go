@@ -186,20 +186,6 @@ func (s *SettingService) SavePrioritySchedulingConfig(ctx context.Context, c Pri
 	if err := ValidatePrioritySchedulingConfig(c); err != nil {
 		return err
 	}
-	// These are the same preset vectors under names understood by the running
-	// MS.94 peer. Canonicalize only a new save; never rewrite the current policy
-	// during reads or replace its weights with preset defaults.
-	if MS94SharedStateCoexistence {
-		if c.QualityWeight+c.LatencyWeight+c.LoadWeight+c.CostWeight+c.CacheWeight <= 0 {
-			return errors.New("at least one weight must be positive")
-		}
-		switch c.Mode {
-		case "quality":
-			c.Mode = "experience"
-		case "cost":
-			c.Mode = "profit"
-		}
-	}
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return err
@@ -568,9 +554,7 @@ func scorePriorityCandidate(c PrioritySchedulingConfig, item openAIAccountCandid
 
 func (s *defaultOpenAIAccountScheduler) applyPriorityScheduling(req OpenAIAccountScheduleRequest, plan *openAIAccountLoadPlan) bool {
 	c := s.service.prioritySchedulingRuntimeConfig()
-	// Retain MS.94's applicability boundary; the independent upstream scoring
-	// algorithm below remains active for requests already in this scope.
-	if req.Platform != PlatformOpenAI || req.RequiredImageCapability != "" || !req.UseUpstreamTokenCost || !priorityApplies(c, req) {
+	if req.Platform != PlatformOpenAI || req.RequiredImageCapability != "" || !priorityApplies(c, req) {
 		return false
 	}
 	history := s.service.priorityHistory(req, c, plan.candidates)

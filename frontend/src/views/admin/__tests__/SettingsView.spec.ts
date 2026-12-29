@@ -490,7 +490,7 @@ const baseSettingsResponse = {
   turnstile_enabled: false,
   turnstile_site_key: "",
   turnstile_secret_key_configured: false,
-  turnstile_login_exempt_threshold: 0,
+  turnstile_login_exempt_threshold: 100,
   tencent_captcha_enabled: false,
   tencent_captcha_app_id: "",
   tencent_captcha_app_secret_key_configured: false,
@@ -2668,63 +2668,6 @@ describe("admin SettingsView payment visible method controls", () => {
       expect(payload).not.toHaveProperty("passkey_enabled");
       expect(payload).not.toHaveProperty("session_binding_enabled");
     }
-  });
-
-  it.each([undefined, 0, 100])("omits an unchanged CAPTCHA exemption threshold (%s) on another tab", async (threshold) => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      turnstile_login_exempt_threshold: threshold,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(true);
-    await wrapper.get("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings.mock.calls[0]![0]).not.toHaveProperty("turnstile_login_exempt_threshold");
-  });
-
-  it("does not restore a stale positive CAPTCHA exemption after another administrator disables it", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      turnstile_enabled: true,
-      turnstile_login_exempt_threshold: 100,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    updateSettings.mockImplementation(async (payload) => ({
-      ...baseSettingsResponse,
-      turnstile_enabled: true,
-      turnstile_login_exempt_threshold: 0,
-      ...payload,
-    }));
-    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(true);
-    await wrapper.get("form").trigger("submit.prevent");
-    await flushPromises();
-    await openSecurityTab(wrapper);
-    expect(wrapper.get<HTMLInputElement>('[data-testid="turnstile-login-exempt-threshold"]').element.value).toBe("0");
-    await wrapper.get("form").trigger("submit.prevent");
-    await flushPromises();
-    for (const [payload] of updateSettings.mock.calls) {
-      expect(payload).not.toHaveProperty("turnstile_login_exempt_threshold");
-    }
-  });
-
-  it("retries an explicit CAPTCHA exemption disable and omits it after successful save", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      turnstile_enabled: true,
-      turnstile_login_exempt_threshold: 100,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-    await wrapper.get('[data-testid="turnstile-login-exempt-threshold"]').setValue(0);
-    updateSettings.mockRejectedValueOnce(new Error("save failed"));
-    for (let i = 0; i < 3; i++) {
-      await wrapper.get("form").trigger("submit.prevent");
-      await flushPromises();
-    }
-    expect(updateSettings.mock.calls.map(([payload]) => payload.turnstile_login_exempt_threshold)).toEqual([0, 0, undefined]);
   });
 
   it("keeps an explicit step-up disable across verification without replaying TOTP", async () => {

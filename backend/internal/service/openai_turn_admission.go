@@ -42,7 +42,7 @@ func IsOpenAITurnAdmissionError(err error) bool {
 // unmarked: an earlier send may already have executed the request.
 func markOpenAIInitialAdmissionError(err error) error {
 	var denied *OpenAITurnAdmissionError
-	if !errors.As(err, &denied) || (denied.Reason != "account_binding_changed" && !errors.Is(err, ErrAccountSmallInput)) {
+	if !errors.As(err, &denied) || denied.Reason != "account_binding_changed" {
 		return err
 	}
 	copy := *denied
@@ -76,7 +76,7 @@ func (s *OpenAIGatewayService) invalidateOpenAIWSTurnStateAfterAdmissionFailure(
 	err error,
 ) {
 	var denied *OpenAITurnAdmissionError
-	if !errors.As(err, &denied) || denied == nil || denied.Reason == "latest_state_unavailable" || errors.Is(err, ErrPriorityLatencyUnavailable) || errors.Is(err, ErrAccountSmallInput) {
+	if !errors.As(err, &denied) || denied == nil || denied.Reason == "latest_state_unavailable" || errors.Is(err, ErrPriorityLatencyUnavailable) {
 		return
 	}
 
@@ -481,9 +481,6 @@ func (s *OpenAIGatewayService) admitOpenAITurnWithGroup(
 	}
 	if !latest.IsOpenAI() {
 		return latest, nil
-	}
-	if err := accountSmallInputRejection(ctx, latest); err != nil {
-		return nil, err
 	}
 	if openAITurnRouteFingerprint(latest) != openAITurnRouteFingerprint(selected) && (!latest.HasManagedOpenAIConnections() || selected.AuthConnectionID == "") {
 		return nil, denyOpenAITurn("account_binding_changed")

@@ -116,10 +116,7 @@ func TestPrioritySchedulingOrderingAndFallback(t *testing.T) {
 	require.False(t, snap.LatencyFallback)
 	require.Equal(t, int64(2), snap.Candidates[0].AccountID)
 	req.UseUpstreamTokenCost = false
-	outside := openAIAccountLoadPlan{candidates: candidates}
-	require.False(t, scheduler.applyPriorityScheduling(req, &outside), "MS.94 request scope remains authoritative")
-	require.False(t, outside.priorityScheduling)
-	req.UseUpstreamTokenCost = true // retain upstream missing-history scoring coverage below
+	require.True(t, scheduler.applyPriorityScheduling(req, &plan))
 	for _, other := range []OpenAIAccountScheduleRequest{{Platform: PlatformOpenAI, RequestedModel: "m", RequiredImageCapability: OpenAIImagesCapabilityNative}, {Platform: PlatformGemini, RequestedModel: "m", UseUpstreamTokenCost: true}} {
 		p := openAIAccountLoadPlan{candidates: candidates}
 		scheduler.applyPriorityScheduling(other, &p)

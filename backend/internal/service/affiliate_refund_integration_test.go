@@ -56,17 +56,8 @@ func TestAffiliateRefundPostgres(t *testing.T) {
 		return summary.AffQuota
 	}
 
-	// Production entrypoints defer only reversal during coexistence. Refund,
-	// idempotency, balance, accrual and transfer behavior must remain real.
-	balance := func(t *testing.T, uid int64) float64 {
-		t.Helper()
-		var amount float64
-		require.NoError(t, db.QueryRowContext(ctx, "SELECT balance::double precision FROM users WHERE id=$1", uid).Scan(&amount))
-		return amount
-	}
-	t.Run("manual refund remains idempotent while reversal is deferred", func(t *testing.T) {
+	t.Run("manual refund reverses once per operation", func(t *testing.T) {
 		f, inviter := setup(t)
-		before := balance(t, f.uid)
 		_, err := repo.AccrueQuota(ctx, inviter, f.uid, 6, 200, 0, nil)
 		require.NoError(t, err)
 		admin := service.ProvideAdminService(nil, f.users, nil, nil, nil, nil, codes, nil, nil, nil, nil, nil, nil, c, nil, f.subs, repository.NewUserSubscriptionRepository(c), nil, nil, affiliate, nil, nil, nil, f.s, nil, nil)
@@ -76,23 +67,20 @@ func TestAffiliateRefundPostgres(t *testing.T) {
 			_, err = admin.UpdateUserBalance(opCtx, f.uid, 50, "subtract", "")
 			require.NoError(t, err)
 		}
-		require.InDelta(t, 6, quota(t, inviter), 1e-8)
-		require.InDelta(t, before-50, balance(t, f.uid), 1e-8, "idempotent refund still deducts exactly once")
+		require.InDelta(t, 4.5, quota(t, inviter), 1e-8)
 
 		_, err = admin.UpdateUserBalance(service.WithSkipAffiliateReversal(ctx), f.uid, 50, "subtract", "")
 		require.NoError(t, err)
-		require.InDelta(t, 6, quota(t, inviter), 1e-8)
+		require.InDelta(t, 4.5, quota(t, inviter), 1e-8)
 
 		// 余额不足的退款整笔回滚，返利不动。
 		_, err = admin.UpdateUserBalance(ctx, f.uid, 1000, "subtract", "")
 		require.Error(t, err)
-		require.InDelta(t, 6, quota(t, inviter), 1e-8)
-		require.InDelta(t, before-100, balance(t, f.uid), 1e-8)
+		require.InDelta(t, 4.5, quota(t, inviter), 1e-8)
 	})
 
-	// The public reversal requests are deferred, but real thaw/transfer/accrual
-	// concurrency still has to reconcile every positive quota and ledger row.
-	t.Run("concurrent thaw transfer accrual with deferred reversals stay consistent", func(t *testing.T) {
+	// 冻结返利刚好到期时，解冻、转余额、扣回和新入账并发执行，额度与流水必须对得上。
+	t.Run("concurrent thaw transfer accrual and reversal stay consistent", func(t *testing.T) {
 		f, inviter := setup(t)
 		const rounds = 10
 		for range rounds {
@@ -128,18 +116,14 @@ func TestAffiliateRefundPostgres(t *testing.T) {
 		var available, frozen, history, transferred, net float64
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT aff_quota, aff_frozen_quota, aff_history_quota FROM user_affiliates WHERE user_id = $1", inviter).Scan(&available, &frozen, &history))
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT COALESCE(SUM(amount) FILTER (WHERE action = 'transfer'), 0), COALESCE(SUM(amount) FILTER (WHERE action IN ('accrue', 'reverse')), 0) FROM user_affiliate_ledger WHERE user_id = $1", inviter).Scan(&transferred, &net))
-		require.InDelta(t, 60, net, 1e-8) // 20 real accruals × 3; public reversal is deferred, not silently simulated.
-		var reversedRows int
-		require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM user_affiliate_ledger WHERE user_id=$1 AND action='reverse'", inviter).Scan(&reversedRows))
-		require.Zero(t, reversedRows)
+		require.InDelta(t, 45, net, 1e-8) // 入账 20×3，扣回 10×1.5
 		require.InDelta(t, net, history, 1e-8)
 		require.InDelta(t, 0, frozen, 1e-8)
 		require.InDelta(t, net, available+transferred, 1e-8)
 	})
 
-	t.Run("order refund preserves balance deduction without reversal rows or false audits", func(t *testing.T) {
+	t.Run("order refund reverses only that order", func(t *testing.T) {
 		f, inviter := setup(t)
-		before := balance(t, f.uid)
 		order, err := c.PaymentOrder.Create().SetUserID(f.uid).SetUserEmail("refund@test.invalid").SetUserName("Test").SetAmount(100).SetPayAmount(100).SetRechargeCode(fmt.Sprintf("aff-pay-%d", f.uid)).SetOutTradeNo(fmt.Sprintf("aff-order-%d", f.uid)).SetPaymentType("alipay").SetPaymentTradeNo("").SetStatus(service.OrderStatusCompleted).SetOrderType(payment.OrderTypeBalance).SetClientIP("127.0.0.1").SetSrcHost("localhost").SetExpiresAt(time.Now().Add(time.Hour)).Save(ctx)
 		require.NoError(t, err)
 		_, err = repo.AccrueQuota(ctx, inviter, f.uid, 3, 100, 0, &order.ID)
@@ -152,9 +136,7 @@ func TestAffiliateRefundPostgres(t *testing.T) {
 		result, err := payments.ExecuteRefund(ctx, &service.RefundPlan{OrderID: order.ID, Order: order, RefundAmount: 50, BalanceToDeduct: 50, DeductionType: payment.DeductionTypeBalance})
 		require.NoError(t, err)
 		require.True(t, result.Success)
-		require.InDelta(t, 12, quota(t, inviter), 1e-8)
-		require.InDelta(t, before-50, balance(t, f.uid), 1e-8)
-		require.Equal(t, 50.0, result.BalanceDeducted)
+		require.InDelta(t, 10.5, quota(t, inviter), 1e-8)
 
 		logs, err := payments.GetOrderAuditLogs(ctx, order.ID)
 		require.NoError(t, err)
@@ -165,94 +147,6 @@ func TestAffiliateRefundPostgres(t *testing.T) {
 				reversed++
 			}
 		}
-		require.Zero(t, reversed, "deferred reversal must not emit a success audit")
-		var reversedRows int
-		require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM user_affiliate_ledger WHERE user_id=$1 AND action='reverse'", inviter).Scan(&reversedRows))
-		require.Zero(t, reversedRows)
-	})
-
-	t.Run("published MS94 ledger-first thaw interleaves with real candidate thaw", func(t *testing.T) {
-		f, inviter := setup(t)
-		_, err := repo.AccrueQuota(ctx, inviter, f.uid, 3, 100, 1, nil)
-		require.NoError(t, err)
-		_, err = db.ExecContext(ctx, "UPDATE user_affiliate_ledger SET frozen_until=NOW()-INTERVAL '1 second' WHERE user_id=$1", inviter)
-		require.NoError(t, err)
-		bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		old, err := db.BeginTx(bounded, nil)
-		require.NoError(t, err)
-		defer func() { _ = old.Rollback() }()
-		_, err = old.ExecContext(bounded, "SET LOCAL lock_timeout='750ms'")
-		require.NoError(t, err)
-		var oldPID int
-		require.NoError(t, old.QueryRowContext(bounded, "SELECT pg_backend_pid()").Scan(&oldPID))
-		var claimed float64
-		// These are the exact two SQL statements from published MS.94's
-		// thawFrozenQuotaTx. Real separate PostgreSQL transactions are used;
-		// no claim is made that this replaces the coordinator's old-image test.
-		require.NoError(t, old.QueryRowContext(bounded, ms94AffiliateThawLedgerSQL, inviter).Scan(&claimed))
-		require.Equal(t, 3.0, claimed)
-		type thawResult struct {
-			amount float64
-			err    error
-		}
-		finished := make(chan thawResult, 1)
-		go func() {
-			amount, err := repo.ThawFrozenQuota(bounded, inviter)
-			finished <- thawResult{amount, err}
-		}()
-		received := false
-		defer func() {
-			cancel()
-			_ = old.Rollback()
-			if !received {
-				select {
-				case <-finished:
-				case <-time.After(2 * time.Second):
-					t.Error("candidate thaw did not stop")
-				}
-			}
-		}()
-		require.Eventually(t, func() bool {
-			var waiting bool
-			err := db.QueryRowContext(bounded, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))", oldPID).Scan(&waiting)
-			return err == nil && waiting
-		}, 3*time.Second, 10*time.Millisecond, "candidate must reach the locked ledger row")
-		// A profile-first candidate would now hold this profile while waiting
-		// for our ledger lock, making this UPDATE time out (or deadlock).
-		_, err = old.ExecContext(bounded, ms94AffiliateThawProfileSQL, claimed, inviter)
-		require.NoError(t, err, "old writer must acquire profile after ledger without an inverted-order cycle")
-		require.NoError(t, old.Commit())
-		select {
-		case outcome := <-finished:
-			received = true
-			require.NoError(t, outcome.err)
-			require.Zero(t, outcome.amount, "candidate must not thaw the old writer's committed charge twice")
-		case <-bounded.Done():
-			t.Fatal(bounded.Err())
-		}
-		summary, err := repo.EnsureUserAffiliate(ctx, inviter)
-		require.NoError(t, err)
-		require.Equal(t, 3.0, summary.AffQuota)
-		require.Zero(t, summary.AffFrozenQuota)
-		require.Equal(t, 3.0, summary.AffHistoryQuota)
+		require.Equal(t, 1, reversed)
 	})
 }
-
-const ms94AffiliateThawLedgerSQL = `
-WITH matured AS (
-    UPDATE user_affiliate_ledger
-    SET frozen_until = NULL, updated_at = NOW()
-    WHERE user_id = $1
-      AND frozen_until IS NOT NULL
-      AND frozen_until <= NOW()
-    RETURNING amount
-)
-SELECT COALESCE(SUM(amount), 0) FROM matured`
-
-const ms94AffiliateThawProfileSQL = `
-UPDATE user_affiliates
-SET aff_quota = aff_quota + $1,
-    aff_frozen_quota = GREATEST(aff_frozen_quota - $1, 0),
-    updated_at = NOW()
-WHERE user_id = $2`

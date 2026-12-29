@@ -246,12 +246,7 @@ type priorityLatencyTurn struct {
 
 // First physical HTTP/plugin send rechecks after preparation waits. Any attempted
 // send (even an uncertain result) freezes admission for this generation's retries.
-func (s *OpenAIGatewayService) priorityLatencyBeforeSend(ctx context.Context, account *Account) (resultErr error) {
-	defer func() {
-		if resultErr == nil {
-			markAccountSmallInputDispatched(ctx, account)
-		}
-	}()
+func (s *OpenAIGatewayService) priorityLatencyBeforeSend(ctx context.Context, account *Account) error {
 	turn, _ := ctx.Value(priorityLatencyTurnKey{}).(*priorityLatencyTurn)
 	if turn == nil || account == nil || turn.accountID != account.ID {
 		return nil

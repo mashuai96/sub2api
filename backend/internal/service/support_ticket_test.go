@@ -856,8 +856,8 @@ func TestSupportTicketRuntimeReadsSwitchAndConfig(t *testing.T) {
 		MinAccountAgeDays: SupportTicketDefaultMinAccountAgeDays, MinTotalRecharge: SupportTicketDefaultMinTotalRecharge,
 		MaxMessageChars: SupportTicketDefaultMaxMessageChars, MaxPendingUserMessages: SupportTicketDefaultMaxPendingUserMessages,
 		ViolationLimit: SupportTicketDefaultViolationLimit, ViolationWindowHours: SupportTicketDefaultViolationWindowHours,
-		TempBanHours:        SupportTicketDefaultTempBanHours,
-		AttachmentMaxSizeMB: SupportTicketDefaultAttachmentMaxSizeMB, AttachmentMaxPerMessage: SupportTicketDefaultAttachmentMaxPerMessage}}, runtime)
+		TempBanHours:            SupportTicketDefaultTempBanHours,
+		AttachmentMaxSizeMB:     SupportTicketDefaultAttachmentMaxSizeMB, AttachmentMaxPerMessage: SupportTicketDefaultAttachmentMaxPerMessage}}, runtime)
 
 	// An explicit 0 stays 0 for the fields where 0 disables the mechanism,
 	// while the duration/length fields restore their defaults.

@@ -2537,7 +2537,6 @@
 
       <OpenAIRequestTimezoneField v-if="editingAccount?.platform === 'openai'" v-model="openAIRequestTimezone" />
       <CacheReadSettings v-if="!isSparkShadow" v-model="cacheReadSettings" />
-      <AccountSmallInputSettings v-if="editingAccount?.platform === 'openai' && !isSparkShadow" v-model="smallInputSettings" />
       <ExtraImageModelsField
         v-if="editingAccount?.platform === 'openai' && editingAccount?.type === 'apikey'"
         v-model:models="extraImageModels"
@@ -4133,8 +4132,6 @@
 
 <script setup lang="ts">
 import CacheReadSettings from './CacheReadSettings.vue'
-import AccountSmallInputSettings from './AccountSmallInputSettings.vue'
-import { applySmallInputSettings, smallInputSettingsFromExtra, smallInputSettingsError } from './accountSmallInput'
 import { applyCacheReadSettings, cacheReadSettingsFromExtra, cacheReadSettingsError } from '@/utils/cacheReadSettings'
 import GeminiUpstreamProtocolSettings from './GeminiUpstreamProtocolSettings.vue'
 import { applyGeminiUpstreamProtocol, emptyGeminiProtocolURLs, readGeminiUpstreamProtocol, type GeminiUpstreamProtocol } from '@/utils/geminiUpstreamProtocol'
@@ -5532,7 +5529,6 @@ function readImagePrices(extra: Record<string, unknown> | undefined | null) {
 const imagePurchasePrices = ref(readImagePrices(undefined))
 const costMultiplier = ref(DEFAULT_ACCOUNT_COST_MULTIPLIER)
 const cacheReadSettings = ref(cacheReadSettingsFromExtra())
-const smallInputSettings = ref(smallInputSettingsFromExtra())
 const costMultiplierAutoSync = ref(true)
 const modelWhitelistAutoSync = ref(true)
 
@@ -5695,7 +5691,6 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   imagePurchasePrices.value = readImagePrices(newAccount.extra)
   costMultiplier.value = readAccountCostMultiplier(newAccount.extra)
   cacheReadSettings.value = cacheReadSettingsFromExtra(newAccount.extra)
-  smallInputSettings.value = smallInputSettingsFromExtra(newAccount.extra)
   modelWhitelistAutoSync.value = newAccount.extra?.model_whitelist_auto_sync == null || newAccount.extra.model_whitelist_auto_sync.enabled === true
   costMultiplierAutoSync.value = newAccount.extra?.cost_multiplier_auto_sync !== false
   form.rate_multiplier = newAccount.rate_multiplier ?? 1
@@ -6965,15 +6960,6 @@ const saveAutoBPSRule = async (accountID: number) => {
 const submitUpdateAccount = async (accountID: number, updatePayload: Record<string, unknown>) => {
   const draft = editingAccount.value
   if (!draft) return
-  if (!isSparkShadow.value && draft.platform === 'openai') {
-    const error = smallInputSettingsError(smallInputSettings.value)
-    if (error) { appStore.showError(t(error)); return }
-    const previous = smallInputSettingsFromExtra(draft.extra)
-    if (previous.enabled !== smallInputSettings.value.enabled || previous.threshold !== smallInputSettings.value.threshold) {
-      updatePayload = { ...updatePayload, extra: applySmallInputSettings(
-        (updatePayload.extra ?? draft.extra ?? {}) as Record<string, unknown>, smallInputSettings.value) }
-    }
-  }
   if (!isSparkShadow.value) {
     const error = cacheReadSettingsError(cacheReadSettings.value)
     if (error) { appStore.showError(t(error)); return }

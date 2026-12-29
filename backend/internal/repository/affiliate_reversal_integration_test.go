@@ -4,7 +4,6 @@ package repository
 
 import (
 	"context"
-	"math"
 	"testing"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -53,60 +52,22 @@ func (f affiliateReversalFixture) requireQuota(t *testing.T, available, frozen, 
 	require.InDelta(t, history, summary.AffHistoryQuota, 1e-8, "history")
 }
 
-// Repository fixtures exercise the retained new SQL directly. Public automatic
-// reversal is deliberately deferred; service planner behavior has separate unit
-// coverage and must not be replaced by zero-valued expectations here.
-func (f affiliateReversalFixture) reverseRetained(ctx context.Context, invitee int64, refund float64) (float64, error) {
-	return f.repo.ReverseAccruals(ctx, invitee, nil, func(inviter *service.AffiliateSummary, accruals []service.AffiliateReversibleAccrual) []service.AffiliateReversal {
-		var plan []service.AffiliateReversal
-		left := refund
-		for _, accrual := range accruals {
-			if left <= 0 {
-				break
-			}
-			base := accrual.BaseAmount
-			if base <= 0 {
-				base = accrual.Amount / (*inviter.AffRebateRatePercent / 100)
-			}
-			used := math.Min(left, base*accrual.Remaining/accrual.Amount)
-			plan = append(plan, service.AffiliateReversal{LedgerID: accrual.LedgerID, Amount: math.Min(accrual.Remaining, accrual.Amount*used/base), BaseAmount: used})
-			left -= used
-		}
-		return plan
-	})
-}
-
-func TestAffiliateRepository_MS94PublicReversalLeavesAccrualRowsUntouched(t *testing.T) {
-	f := newAffiliateReversalFixture(t)
-	f.accrue(t, 3, 100, 0)
-	count := querySingleFloat(t, f.ctx, f.client, "SELECT COUNT(*)::double precision FROM user_affiliate_ledger WHERE user_id=$1", f.inviter)
-	amount, err := f.svc.ReverseInviteRebate(f.ctx, f.invitee, 50)
-	require.NoError(t, err)
-	require.Zero(t, amount)
-	amount, err = f.svc.ReverseInviteRebateForOrder(f.ctx, f.invitee, 9, .5)
-	require.NoError(t, err)
-	require.Zero(t, amount)
-	f.requireQuota(t, 3, 0, 3)
-	require.Equal(t, count, querySingleFloat(t, f.ctx, f.client, "SELECT COUNT(*)::double precision FROM user_affiliate_ledger WHERE user_id=$1", f.inviter))
-	require.Equal(t, 100.0, querySingleFloat(t, f.ctx, f.client, "SELECT base_amount::double precision FROM user_affiliate_ledger WHERE user_id=$1 AND action='accrue'", f.inviter))
-}
-
 func TestAffiliateRepository_ReverseAccruals_AvailableQuota(t *testing.T) {
 	f := newAffiliateReversalFixture(t)
 	f.accrue(t, 3, 100, 0)
 
-	reversed, err := f.reverseRetained(f.ctx, f.invitee, 40)
+	reversed, err := f.svc.ReverseInviteRebate(f.ctx, f.invitee, 40)
 	require.NoError(t, err)
 	require.InDelta(t, 1.2, reversed, 1e-8)
 	f.requireQuota(t, 1.8, 0, 1.8)
 
 	// 再退 1000：只扣剩余的 1.8，不会超过实际入账。
-	reversed, err = f.reverseRetained(f.ctx, f.invitee, 1000)
+	reversed, err = f.svc.ReverseInviteRebate(f.ctx, f.invitee, 1000)
 	require.NoError(t, err)
 	require.InDelta(t, 1.8, reversed, 1e-8)
 	f.requireQuota(t, 0, 0, 0)
 
-	reversed, err = f.reverseRetained(f.ctx, f.invitee, 10)
+	reversed, err = f.svc.ReverseInviteRebate(f.ctx, f.invitee, 10)
 	require.NoError(t, err)
 	require.Zero(t, reversed)
 
@@ -139,7 +100,7 @@ func TestAffiliateRepository_ReverseAccruals_AfterTransferBecomesDebt(t *testing
 	_, balance, err := f.repo.TransferQuotaToBalance(f.ctx, f.inviter)
 	require.NoError(t, err)
 
-	_, err = f.reverseRetained(f.ctx, f.invitee, 100)
+	_, err = f.svc.ReverseInviteRebate(f.ctx, f.invitee, 100)
 	require.NoError(t, err)
 	f.requireQuota(t, -3, 0, 0)
 	require.InDelta(t, balance, querySingleFloat(t, f.ctx, f.client, "SELECT balance::double precision FROM users WHERE id = $1", f.inviter), 1e-8)
@@ -156,7 +117,7 @@ func TestAffiliateRepository_ReverseAccruals_AfterTransferBecomesDebt(t *testing
 func TestAffiliateRepository_ReverseAccruals_FrozenQuota(t *testing.T) {
 	f := newAffiliateReversalFixture(t)
 	f.accrue(t, 3, 100, 24)
-	_, err := f.reverseRetained(f.ctx, f.invitee, 40)
+	_, err := f.svc.ReverseInviteRebate(f.ctx, f.invitee, 40)
 	require.NoError(t, err)
 	f.requireQuota(t, 0, 1.8, 1.8)
 
@@ -175,14 +136,14 @@ func TestAffiliateRepository_ReverseAccruals_FrozenQuota(t *testing.T) {
 func TestAffiliateRepository_ReverseAccruals_LegacyLedger(t *testing.T) {
 	f := newAffiliateReversalFixture(t)
 	f.accrue(t, 3, 0, 0)
-	reversed, err := f.reverseRetained(f.ctx, f.invitee, 50)
+	reversed, err := f.svc.ReverseInviteRebate(f.ctx, f.invitee, 50)
 	require.NoError(t, err)
 	require.InDelta(t, 1.5, reversed, 1e-8)
 }
 
 func TestAffiliateRepository_ReverseAccruals_WithoutInviter(t *testing.T) {
 	f := newAffiliateReversalFixture(t)
-	reversed, err := f.reverseRetained(f.ctx, f.inviter, 50)
+	reversed, err := f.svc.ReverseInviteRebate(f.ctx, f.inviter, 50)
 	require.NoError(t, err)
 	require.Zero(t, reversed)
 }

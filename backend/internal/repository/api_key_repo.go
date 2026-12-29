@@ -774,13 +774,8 @@ func (r *apiKeyRepository) OwnedQuotaSnapshots(ctx context.Context, userID int64
 	}
 	result := make(map[int64]service.APIKeyQuotaSnapshot, len(rows))
 	for _, k := range rows {
-		snapshot := service.APIKeyQuotaSnapshot{Quota: k.Quota, QuotaUsed: k.QuotaUsed, RateLimit1d: k.RateLimit1d, Status: k.Status}
-		if k.Window1dStart != nil && !service.IsWindowExpired(k.Window1dStart, service.RateLimitWindow1d) {
-			snapshot.Usage1d = k.Usage1d
-			reset := k.Window1dStart.Add(service.RateLimitWindow1d)
-			snapshot.Reset1dAt = &reset
-		}
-		result[k.ID] = snapshot
+		key := service.APIKey{Usage1d: k.Usage1d, Window1dStart: k.Window1dStart}
+		result[k.ID] = service.APIKeyQuotaSnapshot{Quota: k.Quota, QuotaUsed: k.QuotaUsed, RateLimit1d: k.RateLimit1d, Usage1d: key.EffectiveUsage1d(), Status: k.Status}
 	}
 	return result, nil
 }
@@ -1073,8 +1068,8 @@ func (r *apiKeyRepository) UpdateLastUsed(ctx context.Context, id int64, usedAt 
 	return nil
 }
 
-// MS.94 retains the published reset predicates and SQL anchors for the MS.92
-// rolling peer. Do not introduce calendar-day epochs into these shared columns.
+// Pin the accounting day to Beijing even on UTC database connections.
+const apiKeyDaySQL = "(date_trunc('day', NOW() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')"
 
 // IncrementRateLimitUsage atomically increments all rate limit usage counters and initializes
 // window start times via COALESCE if not already set.
@@ -1082,10 +1077,10 @@ func (r *apiKeyRepository) IncrementRateLimitUsage(ctx context.Context, id int64
 	_, err := r.sql.ExecContext(ctx, `
 		UPDATE api_keys SET
 			usage_5h = CASE WHEN window_5h_start IS NOT NULL AND window_5h_start + INTERVAL '5 hours' <= NOW() THEN $1 ELSE usage_5h + $1 END,
-			usage_1d = CASE WHEN window_1d_start IS NOT NULL AND window_1d_start + INTERVAL '24 hours' <= NOW() THEN $1 ELSE usage_1d + $1 END,
+			usage_1d = CASE WHEN window_1d_start IS NULL OR window_1d_start < `+apiKeyDaySQL+` THEN $1 ELSE usage_1d + $1 END,
 			usage_7d = CASE WHEN window_7d_start IS NOT NULL AND window_7d_start + INTERVAL '7 days' <= NOW() THEN $1 ELSE usage_7d + $1 END,
 			window_5h_start = CASE WHEN window_5h_start IS NULL OR window_5h_start + INTERVAL '5 hours' <= NOW() THEN NOW() ELSE window_5h_start END,
-			window_1d_start = CASE WHEN window_1d_start IS NULL OR window_1d_start + INTERVAL '24 hours' <= NOW() THEN date_trunc('day', NOW()) ELSE window_1d_start END,
+			window_1d_start = GREATEST(window_1d_start, `+apiKeyDaySQL+`),
 			window_7d_start = CASE WHEN window_7d_start IS NULL OR window_7d_start + INTERVAL '7 days' <= NOW() THEN date_trunc('day', NOW()) ELSE window_7d_start END,
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL`,
@@ -1099,8 +1094,8 @@ func (r *apiKeyRepository) ResetRateLimitWindows(ctx context.Context, id int64) 
 		UPDATE api_keys SET
 			usage_5h = CASE WHEN window_5h_start IS NOT NULL AND window_5h_start + INTERVAL '5 hours' <= NOW() THEN 0 ELSE usage_5h END,
 			window_5h_start = CASE WHEN window_5h_start IS NOT NULL AND window_5h_start + INTERVAL '5 hours' <= NOW() THEN NOW() ELSE window_5h_start END,
-			usage_1d = CASE WHEN window_1d_start IS NOT NULL AND window_1d_start + INTERVAL '24 hours' <= NOW() THEN 0 ELSE usage_1d END,
-			window_1d_start = CASE WHEN window_1d_start IS NOT NULL AND window_1d_start + INTERVAL '24 hours' <= NOW() THEN date_trunc('day', NOW()) ELSE window_1d_start END,
+			usage_1d = CASE WHEN window_1d_start IS NULL OR window_1d_start < `+apiKeyDaySQL+` THEN 0 ELSE usage_1d END,
+			window_1d_start = GREATEST(window_1d_start, `+apiKeyDaySQL+`),
 			usage_7d = CASE WHEN window_7d_start IS NOT NULL AND window_7d_start + INTERVAL '7 days' <= NOW() THEN 0 ELSE usage_7d END,
 			window_7d_start = CASE WHEN window_7d_start IS NOT NULL AND window_7d_start + INTERVAL '7 days' <= NOW() THEN date_trunc('day', NOW()) ELSE window_7d_start END,
 			updated_at = NOW()

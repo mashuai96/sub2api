@@ -1864,7 +1864,7 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		service.OpenAIResponseTierBillingEnabledKey,
 		service.OpenAIOAuthRelayFastBillingKey,
 		// Settlement may use this projection before full-account hydration.
-		service.CacheReadExemptUserIDsKey, service.SmallInputGuardEnabledKey, service.SmallInputGuardThresholdKey,
+		service.CacheReadExemptUserIDsKey,
 		service.CacheReadPolicyEnabledKey, "cache_read_mode", "cache_read_ratio_percent", "cache_read_ratio_jitter_percent",
 		"cache_read_multiplier_min", "cache_read_multiplier_max", "cache_read_subtract_min_percent", "cache_read_subtract_max_percent",
 		// Priority scoring runs on candidate metadata before full hydration.

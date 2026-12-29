@@ -193,13 +193,6 @@ func (repo *subsiteRepository) Wallet(ctx context.Context, filter service.Commis
 var commissionMoney = regexp.MustCompile(`^-?[0-9]{1,12}(\.[0-9]{1,8})?$`)
 
 func (repo *subsiteRepository) CommissionAction(ctx context.Context, site, actor int64, action service.CommissionAction) (string, error) {
-	if service.MS94SharedStateCoexistence {
-		return "", service.ErrMS94Coexistence
-	}
-	return repo.commissionAction(ctx, site, actor, action)
-}
-
-func (repo *subsiteRepository) commissionAction(ctx context.Context, site, actor int64, action service.CommissionAction) (string, error) {
 	action.Reason = strings.TrimSpace(action.Reason)
 	if actor <= 0 || site <= 0 || len(strings.TrimSpace(action.Operation)) < 8 || len(action.Operation) > 128 || len(action.Reason) > 500 || !commissionMoney.MatchString(action.Amount) {
 		return "", service.ErrTeamInvalidInput

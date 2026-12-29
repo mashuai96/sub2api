@@ -904,7 +904,7 @@ export interface UpdateApiKeyRequest {
   rate_limit_5h?: number
   rate_limit_1d?: number
   rate_limit_7d?: number
-  reset_daily_quota?: boolean // Existing 24h window only (MS.92 rolling-peer compatibility)
+  reset_daily_quota?: boolean // Beijing calendar day only
   reset_rate_limit_usage?: boolean // 5h and 7d only
   group_ids?: number[]
 }

@@ -3621,7 +3621,6 @@
 
       <OpenAIRequestTimezoneField v-if="form.platform === 'openai'" v-model="openAIRequestTimezone" />
       <CacheReadSettings v-model="cacheReadSettings" />
-      <AccountSmallInputSettings v-if="form.platform === 'openai'" v-model="smallInputSettings" />
       <ExtraImageModelsField
         v-if="form.platform === 'openai' && form.type === 'apikey'"
         v-model:models="extraImageModels"
@@ -4674,8 +4673,6 @@
 
 <script setup lang="ts">
 import CacheReadSettings from './CacheReadSettings.vue'
-import AccountSmallInputSettings from './AccountSmallInputSettings.vue'
-import { applySmallInputSettings, smallInputSettingsFromExtra, smallInputSettingsError } from './accountSmallInput'
 import { applyCacheReadSettings, cacheReadSettingsFromExtra, cacheReadSettingsError } from '@/utils/cacheReadSettings'
 import GeminiUpstreamProtocolSettings from './GeminiUpstreamProtocolSettings.vue'
 import { applyGeminiUpstreamProtocol, emptyGeminiProtocolURLs, type GeminiUpstreamProtocol } from '@/utils/geminiUpstreamProtocol'
@@ -4872,7 +4869,6 @@ const oauthStepTitle = computed(() => {
 // 上游ID：直接上游声明请求标识的响应头名，留空不记录。
 const costMultiplier = ref(DEFAULT_ACCOUNT_COST_MULTIPLIER)
 const cacheReadSettings = ref(cacheReadSettingsFromExtra())
-const smallInputSettings = ref(smallInputSettingsFromExtra())
 const upstreamRequestIdHeader = ref('')
 const upstreamRoutes = ref<UpstreamRouteRow[]>([])
 const upstreamRoutesSupported = computed(() => supportsUpstreamRoutes(form.platform, form.type))
@@ -4887,12 +4883,7 @@ const withAccountExtraSettings = (extra?: Record<string, unknown>): Record<strin
   }
   const cacheError = cacheReadSettingsError(cacheReadSettings.value)
   if (cacheError) throw new Error(t(cacheError))
-  let next = applyCacheReadSettings({ ...(extra || {}), cost_multiplier: costMultiplier.value, ...(name ? { upstream_request_id_header: name } : {}) }, cacheReadSettings.value)
-  if (form.platform === 'openai') {
-    const error = smallInputSettingsError(smallInputSettings.value)
-    if (error) throw new Error(t(error))
-    next = applySmallInputSettings(next, smallInputSettings.value)
-  }
+  const next = applyCacheReadSettings({ ...(extra || {}), cost_multiplier: costMultiplier.value, ...(name ? { upstream_request_id_header: name } : {}) }, cacheReadSettings.value)
   if (routes.length) next[UPSTREAM_ROUTES_EXTRA_KEY] = buildUpstreamRoutes(routes)
   return next
 }
@@ -6642,7 +6633,6 @@ const resetForm = () => {
   form.priority = 1
   costMultiplier.value = DEFAULT_ACCOUNT_COST_MULTIPLIER
   cacheReadSettings.value = cacheReadSettingsFromExtra()
-  smallInputSettings.value = smallInputSettingsFromExtra()
   form.rate_multiplier = 1
   form.group_ids = []
   form.expires_at = null

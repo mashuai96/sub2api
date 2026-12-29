@@ -151,7 +151,7 @@ export default {
     // Ring card titles
     totalQuota: 'Cumulative Quota',
     limit5h: '5-Hour Limit',
-    keyDailyQuota: 'Daily quota (existing 24-hour window)',
+    keyDailyQuota: 'Daily quota (resets at 00:00 Beijing time)',
     limitDaily: 'Daily Limit',
     limit7d: '7-Day Limit',
     limitWeekly: 'Weekly Limit',

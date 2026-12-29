@@ -189,13 +189,6 @@ func (r *affiliateRepository) ReverseAccruals(ctx context.Context, inviteeUserID
 		}
 		inviterID := *invitee.InviterID
 
-		// Keep the new reversal implementation's profile lock local to this
-		// deferred operation. The active thaw helper must retain MS.94's exact
-		// ledger-first protocol while the old process remains a writer.
-		if _, err := txClient.ExecContext(txCtx,
-			"SELECT 1 FROM user_affiliates WHERE user_id = $1 FOR UPDATE", inviterID); err != nil {
-			return fmt.Errorf("lock affiliate profile: %w", err)
-		}
 		// 同时锁定档案并把已到期的冻结返利转为可用，之后仍带 frozen_until 的都在冻结期内。
 		if _, err := thawFrozenQuotaTx(txCtx, txClient, inviterID); err != nil {
 			return fmt.Errorf("thaw before reversal: %w", err)
@@ -353,6 +346,13 @@ func (r *affiliateRepository) ThawFrozenQuota(ctx context.Context, userID int64)
 
 // thawFrozenQuotaTx moves matured frozen quota to available quota within an existing tx.
 func thawFrozenQuotaTx(txCtx context.Context, txClient *dbent.Client, userID int64) (float64, error) {
+	// 先锁返利档案再改流水，与 AccrueQuota、ReverseAccruals 的加锁顺序一致：
+	// 扣回流水要沿用被扣回返利的冻结状态，两者并发会让额度落错账。
+	if _, err := txClient.ExecContext(txCtx,
+		"SELECT 1 FROM user_affiliates WHERE user_id = $1 FOR UPDATE", userID); err != nil {
+		return 0, fmt.Errorf("lock affiliate profile: %w", err)
+	}
+
 	rows, err := txClient.QueryContext(txCtx, `
 WITH matured AS (
     UPDATE user_affiliate_ledger

@@ -331,8 +331,8 @@
                     :style="{ width: Math.min((item.used / item.limit) * 100, 100) + '%' }"
                   />
                 </div>
-                <p v-if="item.daily && row.reset_1d_at" class="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-                  {{ t('keys.dailyResetIn', { time: dailyCountdown(row) }) }}
+                <p v-if="item.daily" class="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                  {{ t('keys.dailyResetIn', { time: dailyCountdown }) }}
                 </p>
               </div>
             </div>
@@ -2065,7 +2065,6 @@ const loadUsageStats = async (silent: boolean) => {
       key.quota_used = quota.quota_used
       key.rate_limit_1d = quota.rate_limit_1d
       key.usage_1d = quota.usage_1d
-      if (quota.reset_1d_at !== undefined) key.reset_1d_at = quota.reset_1d_at
       key.status = quota.status
     }
   } catch (error) {
@@ -2611,14 +2610,14 @@ function quotaProgress(key: ApiKey) {
   ].filter(item => item.limit > 0)
 }
 
-// MS.94 shares the published rolling window with MS.92. Use the server's
-// actual reset timestamp; a browser calendar boundary must not reset usage.
-function dailyCountdown(key: ApiKey): string {
-  if (!key.reset_1d_at) return ''
-  const seconds = Math.max(0, Math.ceil((Date.parse(key.reset_1d_at) - now.value.getTime()) / 1000))
+// Beijing midnight is 16:00 UTC, independent of the browser time zone.
+const beijingDay = (date: Date) => Math.floor((date.getTime() + 8 * 3600000) / 86400000)
+const dailyCountdown = computed(() => {
+  const midnight = (beijingDay(now.value) + 1) * 86400000 - 8 * 3600000
+  const seconds = Math.ceil((midnight - now.value.getTime()) / 1000)
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(value => String(value).padStart(2, '0')).join(':')
-}
+})
 
 function formatResetTime(resetAt: string | null): string {
   if (!resetAt) return ''
@@ -2641,11 +2640,9 @@ onMounted(() => {
   document.addEventListener('click', closeGroupSelector)
   document.addEventListener('visibilitychange', handleStatsVisibility)
   resetTimer = setInterval(() => {
-    const previousTime = now.value.getTime()
+    const previousDay = beijingDay(now.value)
     now.value = new Date()
-    const expiredDailyWindow = apiKeys.value.some(key => key.rate_limit_1d > 0 && key.reset_1d_at &&
-      Date.parse(key.reset_1d_at) > previousTime && Date.parse(key.reset_1d_at) <= now.value.getTime())
-    if (expiredDailyWindow) {
+    if (previousDay !== beijingDay(now.value) && apiKeys.value.some(key => key.rate_limit_1d > 0)) {
       showResetDailyDialog.value = false
       usageController?.abort()
       usageController = null

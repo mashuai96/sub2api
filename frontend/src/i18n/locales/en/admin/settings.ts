@@ -387,7 +387,7 @@ export default {
         secretKeyHint: 'Server-side verification key (keep this secret)',
         secretKeyConfiguredHint: 'Secret key configured. Leave empty to keep the current value.',
         loginExemptThreshold: 'Login Recharge Exemption Threshold',
-        loginExemptThresholdHint: 'Accounts whose lifetime recharge exceeds this amount skip Turnstile verification at login (so users whose networks cannot load the Cloudflare challenge are not locked out). Disabled by default (0); an explicit positive threshold opts in. Existing deployments keep CAPTCHA verification.'
+        loginExemptThresholdHint: 'Accounts whose lifetime recharge exceeds this amount skip Turnstile verification at login (so users whose networks cannot load the Cloudflare challenge are not locked out). Set to 0 to disable the exemption.'
       },
       captcha: {
         title: 'CAPTCHA',

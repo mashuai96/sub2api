@@ -21,7 +21,7 @@ func TestSubsiteAuthorizeAllNonExclusiveGroups(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	mock.ExpectExec(authorizeAllGroupsSQL).WithArgs(7).WillReturnResult(sqlmock.NewResult(0, 2))
 
-	added, err := (&subsiteRepository{db: db}).authorizeGroups(t.Context(), 7, true, nil)
+	added, err := NewSubsiteRepository(db).AuthorizeGroups(t.Context(), 7, true, nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, added)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -37,7 +37,7 @@ func TestSyncSubsiteGroupAuthorization(t *testing.T) {
 		ON CONFLICT (subsite_id, group_id) DO NOTHING`).WithArgs(3).WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec(`DELETE FROM subsite_groups WHERE group_id=$1`).WithArgs(3).WillReturnResult(sqlmock.NewResult(0, 2))
 
-	repo.syncSubsiteGroupAuthorizationNow(t.Context(), 3, false)
+	repo.syncSubsiteGroupAuthorization(t.Context(), 3, false)
 	repo.syncSubsiteGroupAuthorization(t.Context(), 3, true)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -53,7 +53,7 @@ func TestSubsiteCreateKeepsSiteOnAuthorizationFailure(t *testing.T) {
 		"admin_password_set", "opening_fee_amount", "opening_fee_status", "rebate_mode", "markup_rate",
 	}).AddRow(7, 5, "active", "site", "", "", "", "", time.Now(), false, 0, "none", "", 0))
 
-	site, err := (&subsiteRepository{db: db}).createWithAuthorization(t.Context(), 5, "site", authorizeSubsiteGroups)
+	site, err := NewSubsiteRepository(db).Create(t.Context(), 5, "site")
 	require.NoError(t, err)
 	require.EqualValues(t, 7, site.ID)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -70,21 +70,8 @@ func TestSubsiteOpeningRollsBackOnAuthorizationFailure(t *testing.T) {
 	mock.ExpectExec(authorizeAllGroupsSQL).WithArgs(7).WillReturnError(authErr)
 	mock.ExpectRollback()
 
-	site, err := (&subsiteRepository{db: db}).createOpeningWithAuthorization(t.Context(), 5, service.SubsiteOpeningParams{SiteName: "site"}, authorizeSubsiteGroups)
+	site, err := NewSubsiteRepository(db).CreateOpening(t.Context(), 5, service.SubsiteOpeningParams{SiteName: "site"})
 	require.ErrorIs(t, err, authErr)
 	require.Nil(t, site)
 	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestMS96MixedPeerDoesNotAutoGrantSubsiteAccess(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-	n, err := authorizeDefaultSubsiteGroups(t.Context(), db, 7, nil)
-	require.NoError(t, err)
-	require.Zero(t, n)
-	(&groupRepository{sql: db}).syncSubsiteGroupAuthorization(t.Context(), 3, false)
-	_, err = NewSubsiteRepository(db).AuthorizeGroups(t.Context(), 7, true, nil)
-	require.ErrorIs(t, err, service.ErrMS94Coexistence)
-	require.NoError(t, mock.ExpectationsWereMet(), "no implicit authorization writes during coexistence")
 }

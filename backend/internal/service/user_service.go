@@ -1239,8 +1239,7 @@ func (s *UserService) Delete(ctx context.Context, userID int64) error {
 
 // SendNotifyEmailCode sends a verification code to the extra notification email.
 func (s *UserService) SendNotifyEmailCode(ctx context.Context, userID int64, email string, emailService *EmailService, cache EmailCache, locale ...string) (int, error) {
-	// MS.94 retains the published non-atomic notification accounting protocol
-	// while MS.92 peers share Redis. Atomic reservation activation is deferred.
+	// Early feedback only. The transaction below rechecks both limits.
 	if err := emailService.checkNotifyCodeRateLimit(ctx, cache, userID, email); err != nil {
 		return 0, err
 	}
@@ -1252,17 +1251,21 @@ func (s *UserService) SendNotifyEmailCode(ctx context.Context, userID int64, ema
 	if err != nil {
 		return 0, fmt.Errorf("generate code: %w", err)
 	}
-	// Send email first — if SMTP fails, don't write cache or increment counters,
-	// so the user is not locked out by cooldown/rate-limit for a code they never received.
+	now := time.Now()
+	cancel, err := cache.PrepareNotifyCode(ctx, NotifyCodeWrite{
+		UserID: userID, Email: email, Data: VerificationCodeData{Code: code, CreatedAt: now, ExpiresAt: now.Add(verifyCodeTTL)},
+		TTL: verifyCodeTTL, Cooldown: verifyCodeCooldown, Window: notifyCodeUserRateWindow, Limit: notifyCodeUserRateLimit,
+	})
+	if err != nil {
+		return 0, err
+	}
 	if err := s.sendNotifyVerifyEmail(ctx, emailService, userID, email, code, firstEmailLocale(locale)); err != nil {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+		if cancel != nil && cancel(cleanup) != nil {
+			slog.Warn("notification code cleanup failed")
+		}
 		return 0, err
-	}
-	if err := saveNotifyVerifyCode(ctx, cache, email, code); err != nil {
-		return 0, err
-	}
-	// Increment user-level counter after successful save, exactly as MS.92.
-	if _, err := cache.IncrNotifyCodeUserRate(ctx, userID, notifyCodeUserRateWindow); err != nil {
-		slog.Error("failed to increment notify code user rate", "user_id", userID, "error", err)
 	}
 	return d.Countdown, nil
 }
@@ -1285,20 +1288,6 @@ func (s *EmailService) checkNotifyCodeRateLimit(ctx context.Context, cache Email
 	count, err := cache.GetNotifyCodeUserRate(ctx, userID)
 	if err == nil && count >= notifyCodeUserRateLimit {
 		return ErrNotifyCodeUserRateLimit
-	}
-	return nil
-}
-
-// saveNotifyVerifyCode saves the verification code to cache.
-func saveNotifyVerifyCode(ctx context.Context, cache EmailCache, email, code string) error {
-	data := &VerificationCodeData{
-		Code:      code,
-		Attempts:  0,
-		CreatedAt: time.Now(),
-		ExpiresAt: time.Now().Add(verifyCodeTTL),
-	}
-	if err := cache.SetNotifyVerifyCode(ctx, email, data, verifyCodeTTL); err != nil {
-		return fmt.Errorf("save verify code: %w", err)
 	}
 	return nil
 }

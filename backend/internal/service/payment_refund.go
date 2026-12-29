@@ -861,11 +861,6 @@ func (s *PaymentService) markRefundOk(ctx context.Context, p *RefundPlan) (*Refu
 // 网关此时已退款，扣回失败不能让订单停在退款中，因此使用独立事务，并把失败写入订单审计日志。
 // AFFILIATE_REBATE_REVERSED 审计与扣回同事务，(order_id, action) 唯一约束保证每单只扣一次。
 func (s *PaymentService) reverseAffiliateRebateForRefund(ctx context.Context, p *RefundPlan) {
-	// Do not even open a reversal transaction during coexistence: a database
-	// failure here must not produce a false reversal-failed audit after refund.
-	if MS94SharedStateCoexistence {
-		return
-	}
 	if s.affiliateService == nil || p == nil || p.Order == nil || p.RefundAmount <= 0 || p.Order.Amount <= 0 {
 		return
 	}

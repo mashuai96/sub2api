@@ -23,8 +23,7 @@ const (
 
 var apiKeyBeijing = time.FixedZone("UTC+08:00", 8*60*60)
 
-// APIKeyDayStart retains the upstream calendar helper for a future coordinated
-// activation. MS.94 shared counter reads and writes do not use this helper.
+// APIKeyDayStart anchors key budgets to Beijing midnight in every region.
 func APIKeyDayStart(t time.Time) time.Time {
 	local := t.In(apiKeyBeijing)
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, apiKeyBeijing)
@@ -35,8 +34,7 @@ func NextAPIKeyDailyReset(t time.Time) time.Time {
 	return APIKeyDayStart(t).Add(RateLimitWindow1d)
 }
 
-// IsWindowExpired retains the published elapsed-window semantics while MS.92
-// and MS.94 share counters. Beijing calendar-day activation is deferred.
+// IsWindowExpired uses calendar days for daily key budgets and elapsed time otherwise.
 // A nil windowStart is treated as expired — no initialized window means any accumulated usage is stale.
 func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
 	return windowExpiredAt(windowStart, duration, time.Now())
@@ -45,6 +43,9 @@ func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
 func windowExpiredAt(windowStart *time.Time, duration time.Duration, now time.Time) bool {
 	if windowStart == nil {
 		return true
+	}
+	if duration == RateLimitWindow1d {
+		return windowStart.Before(APIKeyDayStart(now))
 	}
 	return now.Sub(*windowStart) >= duration
 }

@@ -4,7 +4,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -41,9 +40,9 @@ func TestVerifyCaptchaForLoginExemptsHighRechargeAccount(t *testing.T) {
 	users := map[string]*User{
 		"vip@example.com": {ID: 1, Email: "vip@example.com", TotalRecharged: 150.5},
 	}
-	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(map[string]string{SettingKeyTurnstileLoginExemptThreshold: "100"}), users)
+	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(nil), users)
 
-	// 显式配置 100；累计充值 150.5 > 100，无 token 也通过且不触发真实校验
+	// 未配置阈值 → 默认 100；累计充值 150.5 > 100，无 token 也应通过校验层且不触发真实校验
 	err := svc.VerifyCaptchaForLogin(context.Background(), CaptchaProof{}, "203.0.113.10", "vip@example.com")
 
 	require.NoError(t, err)
@@ -54,7 +53,7 @@ func TestVerifyCaptchaForLoginRejectsBelowThresholdAccount(t *testing.T) {
 	users := map[string]*User{
 		"low@example.com": {ID: 2, Email: "low@example.com", TotalRecharged: 50},
 	}
-	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(map[string]string{SettingKeyTurnstileLoginExemptThreshold: "100"}), users)
+	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(nil), users)
 
 	err := svc.VerifyCaptchaForLogin(context.Background(), CaptchaProof{}, "203.0.113.10", "low@example.com")
 
@@ -89,9 +88,9 @@ func TestVerifyCaptchaForLoginThresholdBoundaryIsStrictlyGreater(t *testing.T) {
 		"edge@example.com": {ID: 3, Email: "edge@example.com", TotalRecharged: 100},
 		"over@example.com": {ID: 4, Email: "over@example.com", TotalRecharged: 100.01},
 	}
-	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(map[string]string{SettingKeyTurnstileLoginExemptThreshold: "100"}), users)
+	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(nil), users)
 
-	// == 显式阈值 100 不豁免
+	// == 阈值（默认 100）不豁免
 	err := svc.VerifyCaptchaForLogin(context.Background(), CaptchaProof{}, "203.0.113.10", "edge@example.com")
 	require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
 
@@ -120,47 +119,11 @@ func TestVerifyCaptchaGenericPathHasNoRechargeExemption(t *testing.T) {
 	users := map[string]*User{
 		"vip@example.com": {ID: 1, Email: "vip@example.com", TotalRecharged: 100000},
 	}
-	svc, _ := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(map[string]string{SettingKeyTurnstileLoginExemptThreshold: "100"}), users)
+	svc, _ := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(nil), users)
 
 	err := svc.VerifyCaptcha(context.Background(), CaptchaProof{}, "203.0.113.10")
 
 	require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
-}
-
-type loginExemptionReadErrorRepo struct {
-	SettingRepository
-}
-
-func (r *loginExemptionReadErrorRepo) GetValue(ctx context.Context, key string) (string, error) {
-	if key == SettingKeyTurnstileLoginExemptThreshold {
-		return "", errors.New("threshold read unavailable")
-	}
-	return r.SettingRepository.GetValue(ctx, key)
-}
-
-func TestLoginRechargeExemptionMissingOrInvalidStaysDisabled(t *testing.T) {
-	for _, raw := range []string{"missing", "", "not-a-number", "NaN", "+Inf", "-Inf"} {
-		t.Run(raw, func(t *testing.T) {
-			settings := turnstileLoginSettings(nil)
-			if raw != "missing" {
-				settings[SettingKeyTurnstileLoginExemptThreshold] = raw
-			}
-			users := map[string]*User{"vip@example.com": {ID: 1, Email: "vip@example.com", TotalRecharged: 100000}}
-			svc, spy := newAuthServiceForLoginExemptionTest(settings, users)
-			require.Zero(t, svc.settingService.GetTurnstileLoginExemptThreshold(context.Background()))
-			require.ErrorIs(t, svc.VerifyCaptchaForLogin(context.Background(), CaptchaProof{}, "203.0.113.10", "vip@example.com"), ErrTurnstileVerificationFailed)
-			require.Zero(t, spy.called)
-		})
-	}
-}
-
-func TestLoginRechargeExemptionReadFailureStaysDisabled(t *testing.T) {
-	users := map[string]*User{"vip@example.com": {ID: 1, Email: "vip@example.com", TotalRecharged: 100000}}
-	svc, spy := newAuthServiceForLoginExemptionTest(turnstileLoginSettings(map[string]string{SettingKeyTurnstileLoginExemptThreshold: "100"}), users)
-	svc.settingService.settingRepo = &loginExemptionReadErrorRepo{SettingRepository: svc.settingService.settingRepo}
-	require.Zero(t, svc.settingService.GetTurnstileLoginExemptThreshold(context.Background()))
-	require.ErrorIs(t, svc.VerifyCaptchaForLogin(context.Background(), CaptchaProof{}, "203.0.113.10", "vip@example.com"), ErrTurnstileVerificationFailed)
-	require.Zero(t, spy.called)
 }
 
 func TestParseTurnstileLoginExemptThreshold(t *testing.T) {

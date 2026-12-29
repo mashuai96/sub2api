@@ -1,4 +1,3 @@
-import cacheBilling from './cacheBilling'
 import fundsLedger from './fundsLedger'
 import userRecharges from './userRecharges'
 import publicTransit from './publicTransit'
@@ -67,7 +66,6 @@ import autoConfig from './autoConfig'
 import errorInsights from './errorInsights'
 
 export default {
-  cacheBilling,
  subsiteAdmin,companySites,
  teams,
   loadBalancer,

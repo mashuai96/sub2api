@@ -178,23 +178,6 @@ func TestValidateQualityPolicyStrictThresholds(t *testing.T) {
 	require.Zero(t, observe.PelicanConfig.Quality.ConfirmRounds, "confirmation only applies to membership/scheduling actions")
 }
 
-type missingPatrolSettings struct{ SettingRepository }
-
-func (*missingPatrolSettings) GetValue(context.Context, string) (string, error) {
-	return "", ErrSettingNotFound
-}
-
-func TestMissingStrictPatrolIsDisabledWithoutPlanAccess(t *testing.T) {
-	// An embedded nil repository fails the test if any method (including a
-	// read or reconciliation write) is called for the missing opt-in.
-	svc := &ScheduledTestService{settings: &missingPatrolSettings{}, planRepo: &struct{ ScheduledTestPlanRepository }{}}
-	cfg, err := svc.GetStrictQualityPatrol(context.Background())
-	require.NoError(t, err)
-	require.False(t, cfg.Enabled)
-	require.Empty(t, cfg.GroupIDs)
-	require.NoError(t, svc.SyncStrictQualityPatrol(context.Background()))
-}
-
 // --- sync fakes ---
 
 type patrolSettings struct {

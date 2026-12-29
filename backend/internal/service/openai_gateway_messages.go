@@ -88,9 +88,6 @@ func (s *OpenAIGatewayService) forwardAsAnthropic(
 		gjson.GetBytes(body, "model").String(),
 	)
 	if admissionErr != nil {
-		if errors.Is(admissionErr, ErrAccountSmallInput) {
-			return nil, markOpenAIInitialAdmissionError(admissionErr)
-		}
 		return nil, admissionErr
 	}
 	account = openAIAccountForRequest(ctx, latest, account, APIProtocolAnthropic, gjson.GetBytes(body, "model").String())

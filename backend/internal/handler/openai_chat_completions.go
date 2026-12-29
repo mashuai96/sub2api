@@ -197,7 +197,6 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 
 	// 分组利润控制：chat completions 文本入口请求级装门并固定 pricingAt。
 	ccPricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
-	ccPricingCtx = service.WithAccountSmallInputRequest(ccPricingCtx, reqModel, body)
 	c.Request = c.Request.WithContext(h.gatewayService.WithOpenAIMediaRequest(ccPricingCtx, body))
 
 	// composite 账号池 per-attempt 平台策略状态：被配额/渠道限制拒绝的平台记入
@@ -227,7 +226,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
-			if errors.Is(err, service.ErrPriorityLatencyUnavailable) || errors.Is(err, service.ErrAccountSmallInput) {
+			if errors.Is(err, service.ErrPriorityLatencyUnavailable) {
 				h.handleTurnAdmissionError(c, err, streamStarted)
 				return
 			}

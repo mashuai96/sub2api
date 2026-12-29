@@ -390,76 +390,20 @@ func TestEmailCodeProtectionQueueFullAndStaleTask(t *testing.T) {
 	require.ErrorIs(t, send(), ErrVerifyCodeTooFrequent)
 }
 
-type legacyNotifyAccountingCache struct {
-	*emailCacheStub
-	events    []string
-	code      *VerificationCodeData
-	failSave  bool
-	failCount bool
+type notifyCodeWriteFailure struct{ *emailCacheStub }
+
+func (*notifyCodeWriteFailure) PrepareNotifyCode(context.Context, NotifyCodeWrite) (func(context.Context) error, error) {
+	return nil, ErrServiceUnavailable
 }
 
-func (*legacyNotifyAccountingCache) PrepareNotifyCode(context.Context, NotifyCodeWrite) (func(context.Context) error, error) {
-	panic("MS.94 must not activate the incompatible notification reservation ledger")
-}
-
-func (c *legacyNotifyAccountingCache) SetNotifyVerifyCode(_ context.Context, _ string, data *VerificationCodeData, _ time.Duration) error {
-	c.events = append(c.events, "save")
-	if c.failSave {
-		return ErrServiceUnavailable
-	}
-	c.code = data
-	return nil
-}
-
-func (c *legacyNotifyAccountingCache) IncrNotifyCodeUserRate(context.Context, int64, time.Duration) (int64, error) {
-	c.events = append(c.events, "increment")
-	if c.failCount {
-		return 0, ErrServiceUnavailable
-	}
-	return 1, nil
-}
-
-func TestNotificationLegacyAccountingWhileSharingRedis(t *testing.T) {
-	for _, policy := range []string{"missing", "disabled"} {
-		for _, result := range []string{"success", "delivery_failure", "save_failure", "counter_failure"} {
-			t.Run(policy+"/"+result, func(t *testing.T) {
-				r := miniredis.RunT(t)
-				var calls atomic.Int32
-				mailer := protectionTestMailer(t, emailguardtest.New(t, r), `{"enabled":false}`, &calls)
-				if policy == "missing" {
-					delete(mailer.settingRepo.(*settingRepoStub).values, SettingKeyEmailCodeProtection)
-				}
-				cache := &legacyNotifyAccountingCache{
-					emailCacheStub: &emailCacheStub{}, failSave: result == "save_failure", failCount: result == "counter_failure",
-				}
-				mailer.SetResendHTTPTransport(resendRoundTripperFunc(func(*http.Request) (*http.Response, error) {
-					cache.events = append(cache.events, "delivery")
-					if result == "delivery_failure" {
-						return nil, fmt.Errorf("test delivery failure")
-					}
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"mock"}`))}, nil
-				}))
-				countdown, err := (&UserService{}).SendNotifyEmailCode(context.Background(), 3, "a@example.org", mailer, cache)
-				switch result {
-				case "delivery_failure":
-					require.Error(t, err)
-					require.NotEmpty(t, cache.events)
-					for _, event := range cache.events {
-						require.Equal(t, "delivery", event, "failed delivery cannot save a code or charge the legacy counter")
-					}
-				case "save_failure":
-					require.ErrorIs(t, err, ErrServiceUnavailable)
-					require.Equal(t, []string{"delivery", "save"}, cache.events)
-				default:
-					require.NoError(t, err, "MS.92 logs counter failures after delivery without failing the request")
-					require.Equal(t, int(verifyCodeCooldown/time.Second), countdown)
-					require.Equal(t, []string{"delivery", "save", "increment"}, cache.events)
-					require.NotNil(t, cache.code)
-				}
-				require.Empty(t, r.Keys(), "missing/disabled guard must not activate shared reservation keys")
-			})
-		}
-	}
+func TestEmailCodeProtectionNotifyCannotPersist(t *testing.T) {
+	r := miniredis.RunT(t)
+	var calls atomic.Int32
+	mailer := protectionTestMailer(t, emailguardtest.New(t, r), `{"enabled":true}`, &calls)
+	cache := &notifyCodeWriteFailure{&emailCacheStub{}}
+	_, err := (&UserService{}).SendNotifyEmailCode(emailCodeContext("192.0.2.1"), 3, "a@example.org", mailer, cache)
+	require.ErrorIs(t, err, ErrServiceUnavailable)
+	require.Zero(t, calls.Load())
 }
 
 type scopedEmailCache struct {
@@ -482,41 +426,6 @@ func (c *scopedEmailCache) IncrVerificationCodeAttempts(_ context.Context, key s
 func (c *scopedEmailCache) DeleteVerificationCode(_ context.Context, key string) error {
 	delete(c.codes, key)
 	return nil
-}
-
-func TestEmailCodeProtectionMissingOrDisabledKeepsMS92TOTPKey(t *testing.T) {
-	for _, policy := range []string{"missing", "disabled"} {
-		t.Run(policy, func(t *testing.T) {
-			r := miniredis.RunT(t)
-			var calls atomic.Int32
-			mail := protectionTestMailer(t, emailguardtest.New(t, r), `{"enabled":false}`, &calls)
-			if policy == "missing" {
-				delete(mail.settingRepo.(*settingRepoStub).values, SettingKeyEmailCodeProtection)
-			}
-			stub, ok := mail.cache.(*emailCacheStub)
-			require.True(t, ok)
-			cache := &scopedEmailCache{emailCacheStub: stub, codes: make(map[string]*VerificationCodeData)}
-			mail.cache = cache
-			user := &User{ID: 19, Email: "owner@example.org", Status: StatusActive}
-			auth := newAuthService(&userRepoStub{user: user}, map[string]string{SettingKeyEmailVerifyEnabled: "true"}, cache, nil)
-			q := &EmailQueueService{emailService: mail, taskChan: make(chan EmailTask, 1)}
-			totp := &TotpService{emailService: mail, settingService: auth.settingService, userRepo: auth.userRepo, emailQueueService: q}
-			ctx := context.Background()
-			_, err := totp.SendVerifyCode(ctx, user.ID)
-			require.NoError(t, err)
-			task := <-q.taskChan
-			require.Nil(t, task.pending)
-			require.Equal(t, user.Email, task.verificationKey)
-			q.processTask(0, task)
-			require.Len(t, cache.codes, 1)
-			require.NotContains(t, cache.codes, totpVerificationKey(user.ID, user.Email))
-			code := cache.codes[user.Email]
-			require.NotNil(t, code, "MS.92 uses the same plain-email verification key")
-			require.NoError(t, totp.verifyIdentity(ctx, user, code.Code, ""))
-			require.Empty(t, cache.codes)
-			require.Empty(t, r.Keys())
-		})
-	}
 }
 
 func TestEmailCodeProtectionTOTPAndCurrentBindingAreIndependent(t *testing.T) {

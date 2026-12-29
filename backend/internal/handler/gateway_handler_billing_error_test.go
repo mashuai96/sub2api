@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -130,23 +131,35 @@ func TestBillingErrorDetails_T10_QuotaExhaustedReturns429WithRetryAfter(t *testi
 	}
 }
 
-func TestAPIKeyDailyLimitRetainsRollingWindow(t *testing.T) {
+func TestAPIKeyDailyLimitMidnight(t *testing.T) {
 	midnight := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	before := midnight.Add(-time.Millisecond)
+	msg, seconds := apiKeyDailyLimitDetails(before)
+	require.Contains(t, msg, "北京时间 2027-01-01 00:00")
+	require.Equal(t, 1, seconds)
+	msg, seconds = apiKeyDailyLimitDetails(midnight)
+	require.Contains(t, msg, "北京时间 2027-01-02 00:00")
+	require.Equal(t, 86400, seconds)
+
 	firstUse := midnight.Add(-2 * time.Hour)
 	data := &service.APIKeyRateLimitData{Window1dStart: &firstUse, Usage1d: 11}
-	for _, now := range []time.Time{midnight.Add(-time.Millisecond), midnight} {
-		entry := apiKeyDailyUsageEntry(10, data, now)
-		require.Equal(t, 11.0, entry["used"])
-		require.Equal(t, 0.0, entry["remaining"])
-		require.Equal(t, &firstUse, entry["window_start"])
-		require.Equal(t, firstUse.Add(24*time.Hour), entry["reset_at"])
-	}
+	entry := apiKeyDailyUsageEntry(10, data, before)
+	require.Equal(t, 11.0, entry["used"])
+	require.Equal(t, 0.0, entry["remaining"])
+	resetAt, ok := entry["reset_at"].(time.Time)
+	require.True(t, ok, "reset_at must be a time.Time")
+	require.Equal(t, "2027-01-01T00:00:00+08:00", resetAt.Format(time.RFC3339))
 	for _, start := range []*time.Time{&firstUse, nil} {
 		data.Window1dStart = start
-		entry := apiKeyDailyUsageEntry(10, data, firstUse.Add(24*time.Hour))
+		entry = apiKeyDailyUsageEntry(10, data, midnight)
 		require.Equal(t, 0.0, entry["used"])
 		require.Equal(t, 10.0, entry["remaining"])
-		require.NotContains(t, entry, "reset_at", "do not invent a midnight reset for expired or unused keys")
+		windowStart, ok := entry["window_start"].(time.Time)
+		require.True(t, ok, "window_start must be a time.Time")
+		resetAt, ok := entry["reset_at"].(time.Time)
+		require.True(t, ok, "reset_at must be a time.Time")
+		require.True(t, midnight.Equal(windowStart))
+		require.True(t, midnight.Add(24*time.Hour).Equal(resetAt))
 	}
 }
 
@@ -155,19 +168,24 @@ func TestAPIKeyDailyLimitProtocols(t *testing.T) {
 	status, code, msg, seconds := billingErrorDetails(err)
 	require.Equal(t, http.StatusTooManyRequests, status)
 	require.Equal(t, "rate_limit_exceeded", code)
-	require.NotEmpty(t, msg)
-	require.NotContains(t, msg, "北京时间")
-	require.Zero(t, seconds, "no reset timestamp is available on this error")
+	require.Contains(t, msg, "每日额度已耗尽")
+	require.Positive(t, seconds)
+	require.LessOrEqual(t, seconds, 86400)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	writeGeminiCachedContentBillingError(c, err)
 	require.Equal(t, http.StatusTooManyRequests, w.Code)
-	require.Empty(t, w.Header().Get("Retry-After"))
+	retry, parseErr := strconv.Atoi(w.Header().Get("Retry-After"))
+	require.NoError(t, parseErr)
+	require.Positive(t, retry)
 	require.Contains(t, w.Body.String(), "RESOURCE_EXHAUSTED")
-	require.NotContains(t, w.Body.String(), "北京时间")
+	require.Contains(t, w.Body.String(), "北京时间")
 
-	for _, other := range []error{err, service.ErrAPIKeyRateLimit5hExceeded, service.ErrAPIKeyRateLimit7dExceeded} {
+	reason := openAIBillingCloseReason(err)
+	require.Contains(t, reason, "北京时间")
+	require.LessOrEqual(t, len(reason), 120)
+	for _, other := range []error{service.ErrAPIKeyRateLimit5hExceeded, service.ErrAPIKeyRateLimit7dExceeded} {
 		_, _, _, retry := billingErrorDetails(other)
 		require.Zero(t, retry)
 		require.Equal(t, "billing check failed", openAIBillingCloseReason(other))

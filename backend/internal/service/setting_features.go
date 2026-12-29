@@ -507,9 +507,9 @@ func (s *SettingService) GetTurnstileSecretKey(ctx context.Context) string {
 	return value
 }
 
-// 登录充值豁免必须显式启用。旧部署缺失设置、非法值或读取失败时保留原 CAPTCHA 校验。
+// 登录 Turnstile 累计充值豁免阈值：未配置/非法值时回退默认值；0 表示关闭豁免。
 const (
-	TurnstileLoginExemptThresholdDefault = 0.0
+	TurnstileLoginExemptThresholdDefault = 100.0
 	TurnstileLoginExemptThresholdMax     = 100_000_000.0
 )
 
@@ -521,7 +521,7 @@ func parseTurnstileLoginExemptThreshold(raw string) float64 {
 		return TurnstileLoginExemptThresholdDefault
 	}
 	value, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+	if err != nil {
 		return TurnstileLoginExemptThresholdDefault
 	}
 	if value < 0 {

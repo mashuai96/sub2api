@@ -11460,7 +11460,7 @@ const form = reactive<SettingsForm>({
   turnstile_site_key: "",
   turnstile_secret_key: "",
   turnstile_secret_key_configured: false,
-  turnstile_login_exempt_threshold: 0,
+  turnstile_login_exempt_threshold: 100,
   tencent_captcha_enabled: false,
   tencent_captcha_app_id: "",
   tencent_captcha_app_secret_key: "",
@@ -12748,14 +12748,12 @@ const securitySwitchKeys = [
   "step_up_enabled",
 ] as const;
 const savedSecuritySwitches = new Map<(typeof securitySwitchKeys)[number], boolean>();
-let savedTurnstileLoginExemptThreshold = form.turnstile_login_exempt_threshold;
 
 let savedEmailCodeProtection = { ...defaultEmailCodeProtection };
 
 function rememberSecuritySwitches() {
   form.email_code_protection = { ...defaultEmailCodeProtection, ...form.email_code_protection };
   savedEmailCodeProtection = { ...form.email_code_protection };
-  savedTurnstileLoginExemptThreshold = form.turnstile_login_exempt_threshold;
   for (const key of securitySwitchKeys) {
     savedSecuritySwitches.set(key, form[key]);
   }
@@ -13418,6 +13416,7 @@ async function saveSettings() {
       turnstile_enabled: form.turnstile_enabled,
       turnstile_site_key: form.turnstile_site_key,
       turnstile_secret_key: form.turnstile_secret_key || undefined,
+      turnstile_login_exempt_threshold: form.turnstile_login_exempt_threshold,
       tencent_captcha_enabled: form.tencent_captcha_enabled,
       tencent_captcha_app_id: form.tencent_captcha_app_id,
       tencent_captcha_app_secret_key:
@@ -13831,9 +13830,6 @@ async function saveSettings() {
       if (form[key] !== saved) {
         payload[key] = form[key];
       }
-    }
-    if (form.turnstile_login_exempt_threshold !== savedTurnstileLoginExemptThreshold) {
-      payload.turnstile_login_exempt_threshold = form.turnstile_login_exempt_threshold;
     }
 
     const updated = await settingsStepUp.run(() =>

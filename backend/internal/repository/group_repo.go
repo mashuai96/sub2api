@@ -77,13 +77,6 @@ func newGroupRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *groupRep
 }
 
 func (r *groupRepository) syncSubsiteGroupAuthorization(ctx context.Context, groupID int64, isExclusive bool) {
-	if service.MS94SharedStateCoexistence && !isExclusive {
-		return
-	}
-	r.syncSubsiteGroupAuthorizationNow(ctx, groupID, isExclusive)
-}
-
-func (r *groupRepository) syncSubsiteGroupAuthorizationNow(ctx context.Context, groupID int64, isExclusive bool) {
 	query := `INSERT INTO subsite_groups (subsite_id, group_id, enabled)
 		SELECT s.id, $1, TRUE FROM subsites s WHERE s.status <> 'closed'
 		ON CONFLICT (subsite_id, group_id) DO NOTHING`

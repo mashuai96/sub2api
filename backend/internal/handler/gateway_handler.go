@@ -3008,22 +3008,25 @@ func sendMockInterceptResponse(c *gin.Context, model string, interceptType Inter
 }
 
 func apiKeyDailyUsageEntry(limit float64, data *service.APIKeyRateLimitData, now time.Time) gin.H {
-	active := data.Window1dStart != nil && now.Sub(*data.Window1dStart) < service.RateLimitWindow1d
+	start := service.APIKeyDayStart(now)
 	used := 0.0
-	if active {
+	if data.Window1dStart != nil && !data.Window1dStart.Before(start) {
 		used = data.Usage1d
 	}
-	entry := gin.H{
+	return gin.H{
 		"window":       "1d",
 		"limit":        limit,
 		"used":         used,
 		"remaining":    max(0, limit-used),
-		"window_start": data.Window1dStart,
+		"window_start": start,
+		"reset_at":     service.NextAPIKeyDailyReset(now),
 	}
-	if active {
-		entry["reset_at"] = data.Window1dStart.Add(service.RateLimitWindow1d)
-	}
-	return entry
+}
+
+func apiKeyDailyLimitDetails(now time.Time) (string, int) {
+	reset := service.NextAPIKeyDailyReset(now)
+	msg := fmt.Sprintf("该 API Key 每日额度已耗尽，将于北京时间 %s 自动重置。", reset.Format("2006-01-02 15:04"))
+	return msg, int(math.Ceil(reset.Sub(now).Seconds()))
 }
 
 // extractQuotaResetSeconds 从 quota 错误的 metadata 中提取 window_resets_at 并计算
@@ -3069,8 +3072,8 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
 	}
 	if errors.Is(err, service.ErrAPIKeyRateLimit1dExceeded) {
-		msg := pkgerrors.Message(err)
-		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
+		msg, seconds := apiKeyDailyLimitDetails(time.Now())
+		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, seconds
 	}
 	if errors.Is(err, service.ErrAPIKeyRateLimit7dExceeded) {
 		msg := pkgerrors.Message(err)

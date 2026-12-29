@@ -57,9 +57,7 @@ func TestNativeIPv6Handlers(t *testing.T) {
 	}
 	require.Contains(t, call("GET", path, "", 200).Body.String(), `"auto_assign":false`)
 	call("PUT", path, "{}", 400)
-	// The real settings writer rejects new activation during MS.94 coexistence.
-	require.Contains(t, call("PUT", path, `{"auto_assign":true}`, 409).Body.String(), "MS94_COEXISTENCE_UPGRADE_REQUIRED")
-	require.Empty(t, settings.values)
+	require.Contains(t, call("PUT", path, `{"auto_assign":true}`, 200).Body.String(), `"auto_assign":true`)
 	require.Contains(t, call("PUT", path, `{"auto_assign":false}`, 200).Body.String(), `"auto_assign":false`)
 	first := call("POST", path+"/allocate", "{}", 200)
 	second := call("POST", path+"/allocate", "{}", 200)

@@ -12,13 +12,6 @@ import (
 var _ service.CommissionStore = (*subsiteRepository)(nil)
 
 func (repo *subsiteRepository) ConfigureUpstream(ctx context.Context, site int64, mode string, account int64) error {
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return repo.configureUpstream(ctx, site, mode, account)
-}
-
-func (repo *subsiteRepository) configureUpstream(ctx context.Context, site int64, mode string, account int64) error {
 	if (mode != "resale" && mode != "self") || account < 0 || (mode == "resale" && account != 0) {
 		return service.ErrTeamInvalidInput
 	}
@@ -41,13 +34,6 @@ func (repo *subsiteRepository) configureUpstream(ctx context.Context, site int64
 }
 
 func (repo *subsiteRepository) CreateUpstreamGroup(ctx context.Context, site, owner, account int64, name string) error {
-	if service.MS94SharedStateCoexistence {
-		return service.ErrMS94Coexistence
-	}
-	return repo.createUpstreamGroup(ctx, site, owner, account, name)
-}
-
-func (repo *subsiteRepository) createUpstreamGroup(ctx context.Context, site, owner, account int64, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 70 || account <= 0 {
 		return service.ErrTeamInvalidInput

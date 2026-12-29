@@ -23,17 +23,15 @@ func TestSubsiteAuthorizeGroupsIdempotent(t *testing.T) {
 		INSERT INTO subsites VALUES (7,'active'),(8,'closed');
 		INSERT INTO groups VALUES (1,'one',FALSE,NULL),(2,'two',FALSE,NULL),(3,'private',TRUE,NULL),(4,'deleted',FALSE,'now');`)
 	require.NoError(t, err)
-	// Exercise the retained upstream SQL separately from the release-gated
-	// public AuthorizeGroups entrypoint (covered by MS94 coexistence tests).
-	repo := NewSubsiteRepository(db).(*subsiteRepository)
+	repo := NewSubsiteRepository(db)
 	ctx := context.Background()
-	added, err := repo.authorizeGroups(ctx, 7, false, []int64{1, 1, 3, 4})
+	added, err := repo.AuthorizeGroups(ctx, 7, false, []int64{1, 1, 3, 4})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, added)
 	_, err = db.Exec(`UPDATE subsite_groups SET enabled=FALSE,display_name='custom',markup_override=0.25 WHERE group_id=1`)
 	require.NoError(t, err)
 	for _, expected := range []int64{1, 0} {
-		added, err = repo.authorizeGroups(ctx, 7, true, nil)
+		added, err = repo.AuthorizeGroups(ctx, 7, true, nil)
 		require.NoError(t, err)
 		require.Equal(t, expected, added)
 	}
@@ -48,7 +46,7 @@ func TestSubsiteAuthorizeGroupsIdempotent(t *testing.T) {
 	require.True(t, groups[1].Enabled)
 	require.Nil(t, groups[1].PurchaseMultiplier)
 	require.Nil(t, groups[1].SellMultiplier)
-	added, err = repo.authorizeGroups(ctx, 8, true, nil)
+	added, err = repo.AuthorizeGroups(ctx, 8, true, nil)
 	require.NoError(t, err)
 	require.Zero(t, added)
 }

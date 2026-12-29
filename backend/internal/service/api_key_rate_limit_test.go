@@ -244,28 +244,19 @@ func rateLimitTimePtr(t time.Time) *time.Time {
 	return &t
 }
 
-func TestAPIKeyRollingBoundaryMS92Compatibility(t *testing.T) {
+func TestAPIKeyBeijingDailyBoundary(t *testing.T) {
 	midnight := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
-	before := midnight.Add(-time.Hour)
+	before := midnight.Add(-time.Nanosecond)
+	if !NextAPIKeyDailyReset(before).Equal(midnight) || !APIKeyDayStart(midnight).Equal(midnight) {
+		t.Fatal("expected Beijing midnight at 16:00 UTC")
+	}
 	for _, loc := range []*time.Location{time.UTC, time.FixedZone("PST", -8*3600), apiKeyBeijing} {
 		start := before.In(loc)
-		for _, now := range []time.Time{before, midnight, before.Add(24*time.Hour - time.Nanosecond)} {
-			if windowExpiredAt(&start, RateLimitWindow1d, now) {
-				t.Fatalf("calendar midnight cleared a live MS.92 window in %v at %v", loc, now)
-			}
-		}
-		if !windowExpiredAt(&start, RateLimitWindow1d, before.Add(24*time.Hour)) {
-			t.Fatalf("24-hour window did not expire in %v", loc)
+		if windowExpiredAt(&start, RateLimitWindow1d, before) || !windowExpiredAt(&start, RateLimitWindow1d, midnight) {
+			t.Fatalf("legacy partial day did not roll over at midnight in %v", loc)
 		}
 		if windowExpiredAt(&start, RateLimitWindow5h, midnight) || windowExpiredAt(&start, RateLimitWindow7d, midnight) {
 			t.Fatal("midnight cleared other limits")
 		}
-	}
-	if !windowExpiredAt(nil, RateLimitWindow1d, midnight) {
-		t.Fatal("nil start must retain the published read-side expired behavior")
-	}
-	future := midnight.Add(time.Hour)
-	if windowExpiredAt(&future, RateLimitWindow1d, midnight) {
-		t.Fatal("an older observation must not expire a future window")
 	}
 }

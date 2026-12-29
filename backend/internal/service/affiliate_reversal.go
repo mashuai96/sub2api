@@ -28,17 +28,6 @@ type AffiliateReversalPlanner func(inviter *AffiliateSummary, accruals []Affilia
 // 从最近一笔产生过返利的充值开始往前抵，每笔按当时的返利比例扣回，扣完为止。
 // 不检查返利开关和有效期，它们只约束新增返利。
 func (s *AffiliateService) ReverseInviteRebate(ctx context.Context, inviteeUserID int64, refundAmount float64) (float64, error) {
-	// Preserve the MS.94 refund contract: the caller still changes the customer's
-	// balance, but no reverse ledger row or successful-reversal audit is emitted.
-	if MS94SharedStateCoexistence {
-		return 0, nil
-	}
-	return s.reverseInviteRebate(ctx, inviteeUserID, refundAmount)
-}
-
-// Retained upstream implementation, exercised separately from the deferred
-// production entrypoint. It is not an alternative production activation path.
-func (s *AffiliateService) reverseInviteRebate(ctx context.Context, inviteeUserID int64, refundAmount float64) (float64, error) {
 	if s == nil || s.repo == nil || inviteeUserID <= 0 || !isPositiveFinite(refundAmount) {
 		return 0, nil
 	}
@@ -49,13 +38,6 @@ func (s *AffiliateService) reverseInviteRebate(ctx context.Context, inviteeUserI
 
 // ReverseInviteRebateForOrder 按 refundRatio（退款金额 / 订单金额）扣回指定订单产生的返利。
 func (s *AffiliateService) ReverseInviteRebateForOrder(ctx context.Context, inviteeUserID, orderID int64, refundRatio float64) (float64, error) {
-	if MS94SharedStateCoexistence {
-		return 0, nil
-	}
-	return s.reverseInviteRebateForOrder(ctx, inviteeUserID, orderID, refundRatio)
-}
-
-func (s *AffiliateService) reverseInviteRebateForOrder(ctx context.Context, inviteeUserID, orderID int64, refundRatio float64) (float64, error) {
 	if s == nil || s.repo == nil || inviteeUserID <= 0 || orderID <= 0 || !isPositiveFinite(refundRatio) {
 		return 0, nil
 	}

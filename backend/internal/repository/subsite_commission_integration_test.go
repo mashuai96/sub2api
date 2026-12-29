@@ -8,11 +8,10 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
 
-func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
+func TestSubsiteCommissionLifecycle(t *testing.T) {
 	ctx := t.Context()
 	db, client := newBillingAuditDatabase(t)
 	owner := mustCreateUser(t, client, &service.User{Email: uuid.NewString() + "@example.com", PasswordHash: "hash", Balance: 20})
@@ -25,18 +24,16 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	_, err := db.Exec(`UPDATE users SET subsite_id=$1 WHERE id=$2`, site, buyer.ID)
 	require.NoError(t, err)
 	repo := &subsiteRepository{db: db}
-
+	billing := &usageBillingRepository{db: db}
 	accounting := &affiliateRepository{db: db}
 	sale := func(image int) int64 {
 		t.Helper()
 		cmd := &service.UsageBillingCommand{RequestID: uuid.NewString(), UserID: buyer.ID, APIKeyID: key.ID, AccountID: account.ID, ImageCount: image, BalanceCost: 10, AgentPricing: &service.AgentBillingSnapshot{SubsiteID: &site, AgentUserID: owner.ID, GroupID: group.ID, CustomerCost: 10, BaseCost: 5, PurchaseAmount: 5, CommissionAmount: 5, PurchaseMultiplier: 1, SellMultiplier: 2}}
-		tx, err := db.BeginTx(ctx, nil)
-		require.NoError(t, err)
-		defer tx.Rollback()
-		_, err = tx.ExecContext(ctx, "UPDATE users SET balance=balance-$1 WHERE id=$2", cmd.BalanceCost, cmd.UserID)
-		require.NoError(t, err)
-		require.NoError(t, insertAgentSettlementWithWallet(ctx, tx, cmd, decimal.Zero))
-		require.NoError(t, tx.Commit())
+		for _, first := range []bool{true, false} {
+			result, err := billing.Apply(ctx, cmd)
+			require.NoError(t, err)
+			require.Equal(t, first, result.Applied)
+		}
 		return settledEntryID(t, db, cmd.RequestID, key.ID)
 	}
 	check := func(frozen, available, lifetime, debt string) {
@@ -67,12 +64,12 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	check("0", "5", "5", "0")
 	check("0", "5", "5", "0")
 	for _, source := range []string{"transfer_balance", "redeem_issue"} {
-		_, err = repo.commissionAction(ctx, site, owner.ID, service.CommissionAction{Source: source, Amount: "5.00000001", Operation: uuid.NewString()})
+		_, err = repo.CommissionAction(ctx, site, owner.ID, service.CommissionAction{Source: source, Amount: "5.00000001", Operation: uuid.NewString()})
 		require.Error(t, err)
 	}
 	transfer := service.CommissionAction{Source: "transfer_balance", Amount: "5", Operation: uuid.NewString()}
 	for range 2 {
-		_, err = repo.commissionAction(ctx, site, owner.ID, transfer)
+		_, err = repo.CommissionAction(ctx, site, owner.ID, transfer)
 		require.NoError(t, err)
 	}
 	var balance string
@@ -85,10 +82,10 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	sale(0)
 	check("0", "5", "10", "0")
 	issue := service.CommissionAction{Source: "redeem_issue", Amount: "5", Operation: uuid.NewString()}
-	code, err := repo.commissionAction(ctx, site, owner.ID, issue)
+	code, err := repo.CommissionAction(ctx, site, owner.ID, issue)
 	require.NoError(t, err)
 	require.NotEmpty(t, code)
-	again, err := repo.commissionAction(ctx, site, owner.ID, issue)
+	again, err := repo.CommissionAction(ctx, site, owner.ID, issue)
 	require.NoError(t, err)
 	require.Equal(t, code, again)
 	sale(0)
@@ -97,7 +94,7 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	for index := range 12 {
 		go func() {
 			<-start
-			_, err := repo.commissionAction(ctx, site, owner.ID, service.CommissionAction{Source: []string{"transfer_balance", "redeem_issue"}[index%2], Amount: "5", Operation: fmt.Sprintf("competing-%d", index)})
+			_, err := repo.CommissionAction(ctx, site, owner.ID, service.CommissionAction{Source: []string{"transfer_balance", "redeem_issue"}[index%2], Amount: "5", Operation: fmt.Sprintf("competing-%d", index)})
 			results <- err
 		}()
 	}
@@ -112,20 +109,20 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	}
 	require.Equal(t, 1, success)
 	check("0", "0", "15", "0")
-	require.NoError(t, repo.configureUpstream(ctx, site, "self", account.ID))
-	require.Error(t, repo.createUpstreamGroup(ctx, site, buyer.ID, account.ID, "private"))
-	require.NoError(t, repo.createUpstreamGroup(ctx, site, owner.ID, account.ID, "private"))
+	require.NoError(t, repo.ConfigureUpstream(ctx, site, "self", account.ID))
+	require.Error(t, repo.CreateUpstreamGroup(ctx, site, buyer.ID, account.ID, "private"))
+	require.NoError(t, repo.CreateUpstreamGroup(ctx, site, owner.ID, account.ID, "private"))
 	require.NoError(t, db.QueryRow(`SELECT id FROM groups WHERE upstream_subsite_id=$1`, site).Scan(&group.ID))
 	sale(0)
 	check("0", "9.6", "24.6", "0")
 	_, err = db.Exec(`UPDATE subsite_commission_ledger SET amount=42 WHERE subsite_id=$1`, site)
 	require.Error(t, err)
 	adjust := service.CommissionAction{Source: "admin_adjust", Operation: uuid.NewString(), Amount: "-0.6"}
-	_, err = repo.commissionAction(ctx, site, owner.ID, adjust)
+	_, err = repo.CommissionAction(ctx, site, owner.ID, adjust)
 	require.Error(t, err)
 	adjust.Reason = "correct prior credit"
 	for range 2 {
-		_, err = repo.commissionAction(ctx, site, owner.ID, adjust)
+		_, err = repo.CommissionAction(ctx, site, owner.ID, adjust)
 		require.NoError(t, err)
 	}
 	check("0", "9", "24", "0")
@@ -133,13 +130,7 @@ func TestRetainedSubsiteCommissionLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	var before, after string
 	require.NoError(t, db.QueryRow(`SELECT balance::text FROM users WHERE id=$1`, buyer.ID).Scan(&before))
-	tx, err := db.BeginTx(ctx, nil)
-	require.NoError(t, err)
-	_, err = tx.ExecContext(ctx, "UPDATE users SET balance=balance-1 WHERE id=$1", buyer.ID)
-	require.NoError(t, err)
-	err = insertAgentSettlementWithWallet(ctx, tx, &service.UsageBillingCommand{RequestID: uuid.NewString(), UserID: buyer.ID, APIKeyID: key.ID, AccountID: account.ID, BalanceCost: 1, AgentPricing: &service.AgentBillingSnapshot{SubsiteID: &site, AgentUserID: owner.ID, GroupID: group.ID, CustomerCost: 1, PurchaseAmount: 1, PurchaseMultiplier: 1, SellMultiplier: 1}}, decimal.Zero)
-	require.ErrorContains(t, err, "simulate_failure")
-	require.NoError(t, tx.Rollback())
+	_, err = billing.Apply(ctx, &service.UsageBillingCommand{RequestID: uuid.NewString(), UserID: buyer.ID, APIKeyID: key.ID, AccountID: account.ID, BalanceCost: 1, AgentPricing: &service.AgentBillingSnapshot{SubsiteID: &site, AgentUserID: owner.ID, GroupID: group.ID, CustomerCost: 1, PurchaseAmount: 1, PurchaseMultiplier: 1, SellMultiplier: 1}})
 	require.ErrorContains(t, err, "simulate_failure")
 	require.NoError(t, db.QueryRow(`SELECT balance::text FROM users WHERE id=$1`, buyer.ID).Scan(&after))
 	require.Equal(t, before, after)
