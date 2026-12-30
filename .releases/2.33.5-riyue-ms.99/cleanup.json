@@ -1,0 +1,125 @@
+{
+  "server": {
+    "completed": true,
+    "at": "2026-12-30T11:46:06Z",
+    "before": {
+      "free_bytes": 1183899189248,
+      "total_bytes": 1931910692864
+    },
+    "after": {
+      "free_bytes": 1192602419200,
+      "total_bytes": 1931910692864
+    },
+    "removed": [
+      {
+        "path": "/opt/sub-ms3-9010-ms99-20261230/gocache",
+        "bytes": null,
+        "individual_size_not_persisted": true,
+        "removed_in_initial_pass": true
+      },
+      {
+        "path": "/opt/sub-ms3-9010-ms99-20261230/fixture/restored-files-private",
+        "bytes": null,
+        "individual_size_not_persisted": true,
+        "removed_in_initial_pass": true
+      },
+      {
+        "path": "/opt/sub-ms3-9009-ms97-20261229/backup/files.tar.gz",
+        "bytes": 417043,
+        "sha256": "88911e5a5af7e204fdf65f6e1bee772c8bd7f9013376582414f2a080a804e856",
+        "removed_in_initial_pass": true,
+        "reason": "older unmounted configuration archive; newer complete backup sets retained"
+      }
+    ],
+    "stopped_owned_fixtures": [],
+    "containers_removed": 0,
+    "images_removed": 0,
+    "volumes_removed": 0,
+    "builder_prune": "y7g35wa12iv69f8*              \ttrue \t18.32MB   \t3 hours ago\nnx418xomz3pro3rryca8y6omh*              \ttrue \t8.192kB   \t33 minutes ago\nzp7emt51rfoja7ybzabdftovo               \ttrue \t1.882MB   \t21 hours ago\nfgglye9q9ma1sub77kcf646bv*              \ttrue \t8.192kB   \t3 hours ago\ny8g62raaot1xsutlg19xc2b8e*              \ttrue \t8.192kB   \t26 hours ago\ni5epht8mr5wwkh5kfgb7ex9u8*              \ttrue \t4.096kB   \t33 minutes ago\n9wyfo7ts5h21k0lcaz6eab1no*              \ttrue \t8.192kB   \t25 hours ago\nwxns277s46ba9my5o1t9nyejl*              \ttrue \t78.53MB   \t12 hours ago\nd460yia6bc48cnrwn3h1ugxhd*              \ttrue \t8.192kB   \t12 hours ago\nn8mlo2s4vmajzj8k5hvv8zxv9*              \ttrue \t4.096kB   \t22 hours ago\nuw4ary7rgv3n87suaec5ylazf*              \ttrue \t4.096kB   \t30 minutes ago\n0ix5mbesg3efsao5jplvarb5m*              \ttrue \t78.51MB   \t22 hours ago\n8y6z7hmp6ycbwptwijoj96x97*              \ttrue \t8.192kB   \t22 hours ago\n19emfcydcjl0k0pa13x44dczn*              \ttrue \t479.2kB   \t26 hours ago\nw923bd6k7swg91oq9pz6mmbtw*              \ttrue \t78.45MB   \t25 hours ago\nhpivdszmu3jm5nd26wctprdaa*              \ttrue \t8.192kB   \t30 minutes ago\nwn62vk2j91wnw6tnphs28gp8i*              \ttrue \t4.096kB   \t26 hours ago\nzromk0i1y7pqq9jgp6k5otv5k*              \ttrue \t4.096kB   \t26 hours ago\nkg76jtdp8p48yiziokeo0o0z0*              \ttrue \t78.52MB   \t22 hours ago\np83zko681qn07t9qivq6ufwa6*              \ttrue \t4.096kB   \t26 hours ago\npt3f15zt21v7fbg8s2pphxdkt*              \ttrue \t295.7MB   \t33 minutes ago\nys95fzpjsyzuzom9c6c2d1f78*              \ttrue \t78.45MB   \t26 hours ago\ncxftxscwk6l2z87bjaq37a8ao               \ttrue \t22.85MB   \t21 hours ago\nwpfh8y1kfxy0ittk7qn3teaqt*              \ttrue \t2.286MB   \t12 hours ago\nqrk1jukrtojai5nwb2hyf596a*              \ttrue \t8.192kB   \t12 hours ago\nxd54ari3pyjv1383poqcccbgv               \ttrue \t85.89kB   \t26 hours ago\nhdr2qzcd3alggu4wkf0pkpmce*              \ttrue \t8.192kB   \t22 hours ago\nrrdo35nbf0o68tbv74hrboifl               \ttrue \t530.1kB   \t26 hours ago\nTotal:\t1.03GB\n",
+    "business_runtime_and_routes_unchanged": true,
+    "retained_artifacts_verified": true,
+    "kept_all_container_images": 49,
+    "net_free_bytes": 8703229952,
+    "verified_full_backup_sets_retained": 2,
+    "resume_before": {
+      "free_bytes": 1191826423808,
+      "total_bytes": 1931910692864
+    },
+    "retained_mounted_backup_references": [
+      {
+        "container": "/subms3-ms97-fixture3-pg",
+        "id": "774b68fbb8ea62eae2ebc867f1268a8b8e94dceac48ca812050ae1ee61c51a7b",
+        "running": false,
+        "source": "/opt/sub-ms3-9009-ms97-20261229/backup/full.dump",
+        "destination": "/backup/full.dump"
+      },
+      {
+        "container": "/subms3-ms97-fixture2-pg",
+        "id": "91584b7175173567784260dc34f0c53776f573118e7d050c1f4ab9cb0894a836",
+        "running": false,
+        "source": "/opt/sub-ms3-9009-ms97-20261229/backup/full.dump",
+        "destination": "/backup/full.dump"
+      },
+      {
+        "container": "/subms3-ms97-fixture-pg",
+        "id": "93bfea648e0786b860aef961864a919bc9d1d6cd552d4804d1d4b29edb67d5e3",
+        "running": false,
+        "source": "/opt/sub-ms3-9009-ms97-20261229/backup/full.dump",
+        "destination": "/backup/full.dump"
+      }
+    ],
+    "initial_pass_stop_reason": "old-backup-mounted; referenced full.dump and remaining old backup files retained",
+    "original_before_measurement_preserved": true,
+    "space_measurement_scope": "entire MS99 cleanup pass, measured before any reviewed deletion",
+    "first_pass_exact_space_delta_unavailable": false
+  },
+  "local": {
+    "removed": [
+      {
+        "reviewed_link_count": 3166,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms99-20261230\\source-complete\\frontend\\node_modules",
+        "estimated_file_bytes": 545977125.0,
+        "removed": true
+      },
+      {
+        "reviewed_link_count": 0,
+        "path": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms99-20261230\\source",
+        "estimated_file_bytes": 648417291.0,
+        "removed": true
+      }
+    ],
+    "after_available_bytes": 508671381504,
+    "before_available_bytes": 507885002752,
+    "reviewed_poll_receipts": 161,
+    "net_available_bytes": 786378752,
+    "completed": true,
+    "preserved": "verified source, final build/rollback archives, final test receipts, failure evidence"
+  },
+  "after_cleanup": {
+    "at": "2026-12-30T11:47:06.389683+00:00",
+    "passed": true,
+    "version": "2.33.5-riyue-ms.99",
+    "version_output": "2026-12-30T19:47:06.387+0800\tINFO\tstdlog\tSub2API 2.33.5-riyue-ms.99 (commit: 8a4502018551d4b7f2b87e1d145c7ca2b94d7829, built: 2026-12-30T10:57:25Z)\t{\"service\": \"sub2api\", \"env\": \"bootstrap\", \"legacy_stdlog\": true}",
+    "source_revision": "8a4502018551d4b7f2b87e1d145c7ca2b94d7829",
+    "target_port": 9010,
+    "target_id": "dfadf30abe91c522de855c596944c0b70dac0d46e5dc075faf5aea36694c7f98",
+    "image_id": "sha256:5e772573264f716317b5eb259096507bf365bd91f3d0043b23127f4d6bcb4f0b",
+    "peer_port": 9009,
+    "peer_id": "cb3062b95441ecc09f3d5646eceb0088ba3bab039d4a26d40711cca969957d20",
+    "peer_unchanged": true,
+    "routes_unchanged": true,
+    "traffic_switched": false,
+    "journal_rows": 596,
+    "checked_frontend_assets": 396,
+    "embedded_frontend_assets": 5377,
+    "web_chat_enabled": false,
+    "rollback_image": "sha256:2fff293617a31d4744800e7cb427902f4603f00039b070a55dcb2b0a38a3be8f",
+    "production_inference_calls": 0,
+    "artifact": {
+      "path": "execution-79cdad38e6d3469bb1322a248e1e91ce/post-cleanup-verification.public.json",
+      "sha256": "6aa6a2500f3b35463614cc2da9d57dad4eeb757ba82d7c8949b0c5567ea0826b"
+    }
+  },
+  "all_current_and_rollback_images_retained": true,
+  "production_data_not_deleted": true
+}
