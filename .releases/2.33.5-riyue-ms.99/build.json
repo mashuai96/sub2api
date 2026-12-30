@@ -1,0 +1,31 @@
+{
+  "version": "2.33.5-riyue-ms.99",
+  "build_revision": "8a4502018551d4b7f2b87e1d145c7ca2b94d7829",
+  "published_parent": "e4c8e759dac7bac8831228aa11a6923800ae609b",
+  "upstream_release": "v2.33.5",
+  "upstream_revision": "9db97559364876de34bc6b5635017e0fcc770f14",
+  "image": {
+    "at": "2026-12-30T11:12:34.364614+00:00",
+    "version": "2.33.5-riyue-ms.99",
+    "revision": "8a4502018551d4b7f2b87e1d145c7ca2b94d7829",
+    "upstream": "9db97559364876de34bc6b5635017e0fcc770f14",
+    "tag": "riyue/sub2api:2.33.5-ms.99",
+    "image_id": "sha256:5e772573264f716317b5eb259096507bf365bd91f3d0043b23127f4d6bcb4f0b",
+    "binary_sha256": "5f891387463c378af0d260b7df7a5cfb2a1c062345c0e4d5b7d281dd3518929c",
+    "source_manifest_sha256": "70b9170781a816385a8f7dca265cea4c08a6c743f78bd5cbcd81c9250e1aa4b3",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "3e3069c92ee73d9bb3999d4da5d742938a0c6778970ca81a2c8a379b25ebc546",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms99-20261230\\build-make_image-41d851e841eb.json"
+  },
+  "compiler_command": "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -p 1 -tags embed -trimpath -ldflags=\"-s -w -X main.Version=2.33.5-riyue-ms.99 -X main.Commit=8a4502018551d4b7f2b87e1d145c7ca2b94d7829 -X main.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.BuildType=release\" -o /out/sub2api ./cmd/server",
+  "build_source_sha256": "6fbe1fa796e03bd15577eb7ee8d1ba2c88ce924f4e985c6449e6bfb2cffbbee4",
+  "runtime_manifest_sha256": "70b9170781a816385a8f7dca265cea4c08a6c743f78bd5cbcd81c9250e1aa4b3",
+  "official_merge_conflicts_reviewed": true
+}

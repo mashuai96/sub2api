@@ -1,0 +1,51 @@
+{
+  "image": {
+    "at": "2026-12-30T11:15:20.745284+00:00",
+    "version": "2.33.1-riyue-ms.98-schema99",
+    "revision": "26aa7190acb1c308e593ba592b3d22c7f82427e4",
+    "upstream": "e0ac1f767652dfa8f7f0ff77ee9e93604ff755a5",
+    "tag": "riyue/sub2api:2.33.1-ms.98-schema99",
+    "image_id": "sha256:2fff293617a31d4744800e7cb427902f4603f00039b070a55dcb2b0a38a3be8f",
+    "binary_sha256": "24dd6c236a0d6451ac9384ee4aa10e3b3a14eaf888a68a45d7bf66092838452c",
+    "source_manifest_sha256": "6a4493c205b04f1723980ae5adec09242eeb3583c9f4b455e60a8bec31f04d96",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "2d7920060bff8c4b66f3d1dcbf1260579144b664c2f66b60fb990f57f41078d8",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms99-20261230\\build-make_image-780a52eea5f6.json"
+  },
+  "schema_changes": 7,
+  "source": {
+    "revision": "26aa7190acb1c308e593ba592b3d22c7f82427e4",
+    "baseline": "e4c8e759dac7bac8831228aa11a6923800ae609b",
+    "exact_changed_paths": [
+      "backend/cmd/server/VERSION",
+      "backend/migrations/464_usage_log_discount_snapshot.sql",
+      "backend/migrations/465_supplier_rate_acceptance_catalog.sql",
+      "backend/migrations/466_api_key_quota_delta_ledger.sql",
+      "backend/migrations/467_api_key_quota_delta_retention.sql",
+      "backend/migrations/468_qq_bot_ad_moderation_members.sql",
+      "backend/migrations/469_qq_bot_group_messages.sql",
+      "backend/migrations/470_qq_bot_delivery_state.sql"
+    ],
+    "application_source_unchanged": true,
+    "version": "2.33.1-riyue-ms.98-schema99",
+    "new_migrations": [
+      "464_usage_log_discount_snapshot.sql",
+      "465_supplier_rate_acceptance_catalog.sql",
+      "466_api_key_quota_delta_ledger.sql",
+      "467_api_key_quota_delta_retention.sql",
+      "468_qq_bot_ad_moderation_members.sql",
+      "469_qq_bot_group_messages.sql",
+      "470_qq_bot_delivery_state.sql"
+    ]
+  },
+  "backup_manifest_sha256": "8865f7feb16f3145ccfbe709841929aa207c5843f3d507b61846e44e1f2a4eb6",
+  "full_restore_sha256": "196c7f278d4b1bdffa0be538e0b58aa75f149afbc1538f778b099b31cc9efdbc",
+  "fixture_capacity_continuation_sha256": "e81740770bcfba6a446d004a551100181e7d4d1221d851ff78d256dbe0c58413"
+}

@@ -1,0 +1,28 @@
+{
+  "revision": "8a4502018551d4b7f2b87e1d145c7ca2b94d7829",
+  "version": "2.33.5-riyue-ms.99",
+  "base": "e4c8e759dac7bac8831228aa11a6923800ae609b",
+  "upstream": "9db97559364876de34bc6b5635017e0fcc770f14",
+  "merge_parents": [
+    "e4c8e759dac7bac8831228aa11a6923800ae609b",
+    "9db97559364876de34bc6b5635017e0fcc770f14"
+  ],
+  "scope": "cache billing and original account cost; official remaining product behavior",
+  "new_custom_paths": [],
+  "shared_workspace_preserved": true,
+  "migration_additions": [
+    "A\tbackend/migrations/464_usage_log_discount_snapshot.sql",
+    "A\tbackend/migrations/465_supplier_rate_acceptance_catalog.sql",
+    "A\tbackend/migrations/466_api_key_quota_delta_ledger.sql",
+    "A\tbackend/migrations/467_api_key_quota_delta_retention.sql",
+    "A\tbackend/migrations/468_qq_bot_ad_moderation_members.sql",
+    "A\tbackend/migrations/469_qq_bot_group_messages.sql",
+    "A\tbackend/migrations/470_qq_bot_delivery_state.sql"
+  ],
+  "deleted_small_input_still_absent": true,
+  "worktree_clean": true,
+  "scope_path_review_sha256": "d7bb79d6ebfbde1725f654f15eca3c7e0fa4baaa938d7770b2ad21d843d7ae8d",
+  "custom_path_count": 100,
+  "ordinary_behavior_tracks_v2335": true,
+  "required_schema_runtime_compatibility_retained": true
+}
