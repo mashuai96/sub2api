@@ -1,0 +1,51 @@
+{
+  "image": {
+    "at": "2027-01-01T03:44:50.808248+00:00",
+    "version": "2.33.5-riyue-ms.99-schema100",
+    "revision": "515c506dc784e07ebcdda805d5f75701b33b37d9",
+    "upstream": "9db97559364876de34bc6b5635017e0fcc770f14",
+    "tag": "riyue/sub2api:2.33.5-ms.99-schema100",
+    "image_id": "sha256:4966bbe050ed334de366fd00110b91df291d7b6332edab49838a58995828f6f7",
+    "binary_sha256": "7b1f0ad441940e350a36b83cb3f6bb2403bee899d79cf42a1ff7d672bd6c79fa",
+    "source_manifest_sha256": "06e50f325977622693df7acf2d828671a197b170975d4194bb8bc30d581b0022",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "2f3a4ef3d4a229782e1a77f5f6845d5793326f6ca11aa8d1e7e4d824bd317280",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms100-20270101\\build-make_image-2d53f9de41be.json"
+  },
+  "schema_changes": 7,
+  "source": {
+    "revision": "515c506dc784e07ebcdda805d5f75701b33b37d9",
+    "baseline": "6707f005f4e25e6cc578693af792b0900c5cb5f9",
+    "exact_changed_paths": [
+      "backend/cmd/server/VERSION",
+      "backend/migrations/471_profit_reconciliation_days.sql",
+      "backend/migrations/472_plugin_version_history.sql",
+      "backend/migrations/473_custom_api_task_holds.sql",
+      "backend/migrations/474_balance_gifts.sql",
+      "backend/migrations/475_weekly_priority.sql",
+      "backend/migrations/476_qq_bot_unmute.sql",
+      "backend/migrations/477_qq_bot_reward_skipped_status.sql"
+    ],
+    "application_source_unchanged": true,
+    "version": "2.33.5-riyue-ms.99-schema100",
+    "new_migrations": [
+      "471_profit_reconciliation_days.sql",
+      "472_plugin_version_history.sql",
+      "473_custom_api_task_holds.sql",
+      "474_balance_gifts.sql",
+      "475_weekly_priority.sql",
+      "476_qq_bot_unmute.sql",
+      "477_qq_bot_reward_skipped_status.sql"
+    ]
+  },
+  "backup_manifest_sha256": "8635454c6b39debd63f2fbfc12df490e193df177db9762359b3e9f483cd8eca4",
+  "full_restore_sha256": "a1a81f4ab4876d15170cd0ea605ba09327af7ba4f3bc59b8e5b64e793f53db61",
+  "fixture_capacity_continuation_sha256": "281b6ececa5541627294fccc1709e48761476e0530828c52105291c629df402f"
+}

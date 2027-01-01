@@ -1,0 +1,31 @@
+{
+  "version": "2.33.8-riyue-ms.100",
+  "build_revision": "39eeff5fadc0bee238e9a198c8feb5cb40622cde",
+  "published_parent": "6707f005f4e25e6cc578693af792b0900c5cb5f9",
+  "upstream_release": "v2.33.8",
+  "upstream_revision": "11a02570295d532a52f1f21f223599944e151324",
+  "image": {
+    "at": "2027-01-01T03:44:42.634168+00:00",
+    "version": "2.33.8-riyue-ms.100",
+    "revision": "39eeff5fadc0bee238e9a198c8feb5cb40622cde",
+    "upstream": "11a02570295d532a52f1f21f223599944e151324",
+    "tag": "riyue/sub2api:2.33.8-ms.100",
+    "image_id": "sha256:1bf5c7202fc4d9da1f705b49e365d419302d7b27c9c95b755f03de73ca0ca43a",
+    "binary_sha256": "b47ae59799e56e5c172f73225994f4c533e3be86e1540fd4da9f04a003b83b00",
+    "source_manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797",
+    "runtime_base": "ghcr.io/ranxi2001/sub2api@sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "runtime_base_image": "sha256:80a0502fd5f6ae034f6e70dd73ace224e197402c8075cd2b5ba00d2f2e47a132",
+    "dockerfile_sha256": "e9c1ce5d95e0e931bc49c61cbfdb360fc00d9b0138009c0f8986b300fc7f75b0",
+    "explicit_env_delta": {
+      "DATABASE_MIGRATION_MODE": "validate"
+    },
+    "requires_completed_coexistence_validation": true,
+    "production_capabilities_changed": false,
+    "production_changed": false,
+    "report": "F:\\code\\AI\\sub9007\\ops\\reports\\subms3-ms100-20270101\\build-make_image-32a50c19d3e5.json"
+  },
+  "compiler_command": "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -p 1 -tags embed -trimpath -ldflags=\"-s -w -X main.Version=2.33.8-riyue-ms.100 -X main.Commit=39eeff5fadc0bee238e9a198c8feb5cb40622cde -X main.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.BuildType=release\" -o /out/sub2api ./cmd/server",
+  "build_source_sha256": "cdc0bc22714ad122001f16087c5bd1bc3f8ace320b61c9db08c19c7f319493e1",
+  "runtime_manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797",
+  "official_merge_conflicts_reviewed": true
+}

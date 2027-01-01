@@ -1,0 +1,25 @@
+{
+  "revision": "39eeff5fadc0bee238e9a198c8feb5cb40622cde",
+  "base": "6707f005f4e25e6cc578693af792b0900c5cb5f9",
+  "upstream": "11a02570295d532a52f1f21f223599944e151324",
+  "scope": "cache billing only",
+  "custom_path_count": 102,
+  "runtime_manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797",
+  "corrected_old_window_translations": [
+    "zh.dailyQuotaHint",
+    "zh.dailyResetIn",
+    "zh.dailyUsed",
+    "zh.resetDailyConfirm",
+    "zh.dailyResetSuccess",
+    "zh.dailyResetFailed",
+    "en.dailyQuotaHint",
+    "en.dailyResetIn",
+    "en.dailyUsed",
+    "en.resetDailyConfirm"
+  ],
+  "test_only_eof_normalization": "backend/internal/qqbot/autonomous_integration_test.go",
+  "new_custom_test": "backend/internal/service/cache_read_settlement_test.go",
+  "removed_small_input_still_absent": true,
+  "historical_compatibility_retained": true,
+  "shared_workspace_preserved": true
+}

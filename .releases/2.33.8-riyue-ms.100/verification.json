@@ -1,0 +1,502 @@
+{
+  "frontend": {
+    "files_passed": 800,
+    "passed": 8481,
+    "skipped": 53
+  },
+  "lint_errors": 0,
+  "lint_warnings": 1,
+  "embedded_assets": 5381,
+  "backend": [
+    {
+      "name": "final2-unit",
+      "counts": {
+        "pass": 64217,
+        "skip": 1203
+      },
+      "packages": {
+        "pass": 100,
+        "skip": 67
+      },
+      "success": true,
+      "oom": false,
+      "manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797"
+    },
+    {
+      "name": "final2-race",
+      "counts": {
+        "pass": 2542
+      },
+      "packages": {
+        "pass": 7
+      },
+      "success": true,
+      "oom": false,
+      "manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797"
+    },
+    {
+      "name": "final2-lifecycle",
+      "counts": {
+        "pass": 2478,
+        "skip": 4
+      },
+      "packages": {
+        "pass": 8
+      },
+      "success": true,
+      "oom": false,
+      "manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797"
+    },
+    {
+      "name": "final2-schema",
+      "counts": {
+        "pass": 1
+      },
+      "packages": {
+        "pass": 1
+      },
+      "success": true,
+      "oom": false,
+      "manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797"
+    }
+  ],
+  "integration": {
+    "counts": {
+      "pass": 150
+    },
+    "missing_or_not_passed": [],
+    "packages": {
+      "pass": 5
+    },
+    "success": true
+  },
+  "coexistence_gates": {
+    "actual_migrator_pgoptions": {
+      "application_name": "subms3-ms100-ar-final2-migrate-apply",
+      "lock_timeout_ms": 1000,
+      "recorded_from_actual_ddl": true,
+      "statement_timeout_ms": 45000,
+      "status": "demonstrated"
+    },
+    "candidate_image_default_validate_precedence": {
+      "config_mode": "apply",
+      "container_id": "b473283f9c39de8c17ecc9e652062868fda7ea26dd4aa98b1b04569850647744",
+      "image_default_only": true,
+      "named_pending": [
+        "471_profit_reconciliation_days.sql",
+        "472_plugin_version_history.sql",
+        "473_custom_api_task_holds.sql",
+        "474_balance_gifts.sql",
+        "475_weekly_priority.sql",
+        "476_qq_bot_unmute.sql",
+        "477_qq_bot_reward_skipped_status.sql"
+      ],
+      "private_log": {
+        "path": "/opt/sub-ms3-ms100-20270101/app-rehearsal-final2/subms3-ms100-ar-final2-candidate-pre-migration-1ce664e1.private.log",
+        "sha256": "88956482a1c1ddc8ba2eedfe9abd040b9d8940a1f282d7a22078381c15f77789"
+      },
+      "state": {
+        "ExitCode": 1,
+        "OOMKilled": false,
+        "Running": false
+      },
+      "status": "demonstrated"
+    },
+    "health_and_maintenance": {
+      "frontend_checks": [
+        {
+          "path": "/",
+          "status": 200,
+          "version": "candidate"
+        },
+        {
+          "path": "/chat/",
+          "status": 404,
+          "version": "candidate"
+        },
+        {
+          "path": "/",
+          "status": 200,
+          "version": "rollback"
+        },
+        {
+          "path": "/",
+          "status": 200,
+          "version": "candidate"
+        },
+        {
+          "path": "/chat/",
+          "status": 200,
+          "version": "candidate"
+        }
+      ],
+      "phases": [
+        {
+          "actual_image_entrypoint": true,
+          "container_id": "0018e914eea032719494ea865096c154289c5a3fd4747e046e65c34397405a4a",
+          "effective_migration_mode": "validate",
+          "explicit_migration_mode": "validate",
+          "health": {
+            "/api/v1/settings/public": {
+              "body_sha256": "91d2e1959fe2831e02b28c81119afec571cd323b329d7a77cc0b3d6c0a87f8f3",
+              "status": 200
+            },
+            "/health": {
+              "body_sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+              "status": 200
+            },
+            "/readyz": {
+              "body_sha256": "682c055ddf7d0afe32b7b2646e1635ab3c83f65884a37aecdc8549e7031a3417",
+              "status": 200
+            },
+            "/v1/models": {
+              "body_sha256": "5a897c59cfc7a0eb4e568778c36a946a0f31b4a4d3cae82459422271dc9f50c6",
+              "status": 401
+            }
+          },
+          "image_id": "sha256:5e772573264f716317b5eb259096507bf365bd91f3d0043b23127f4d6bcb4f0b",
+          "maintenance": [
+            {
+              "instance": "63198b665317f80eeadf00a9c134d1aa",
+              "maintenance": "true",
+              "started": "2027-01-01T03:53:50.337365261Z"
+            },
+            {
+              "instance": "63198b665317f80eeadf00a9c134d1aa",
+              "maintenance": "false",
+              "started": "2027-01-01T03:53:50.337365261Z"
+            },
+            {
+              "instance": "63198b665317f80eeadf00a9c134d1aa",
+              "maintenance": "true",
+              "started": "2027-01-01T03:53:50.337365261Z"
+            },
+            {
+              "instance": "63198b665317f80eeadf00a9c134d1aa",
+              "maintenance": "false",
+              "started": "2027-01-01T03:53:50.337365261Z"
+            }
+          ],
+          "stage": "ms94-before",
+          "startup_policy_delta_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        },
+        {
+          "actual_image_entrypoint": true,
+          "container_id": "31d60cdb63cfc86e45e2a7241ddb88cd45e8981b778b4b68e8fb63045b3a9029",
+          "effective_migration_mode": "validate",
+          "explicit_migration_mode": null,
+          "health": {
+            "/api/v1/settings/public": {
+              "body_sha256": "d6df8d26862b26c27501e75274bb401916188ba97985ea4fcb97367626f2464c",
+              "status": 200
+            },
+            "/health": {
+              "body_sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+              "status": 200
+            },
+            "/readyz": {
+              "body_sha256": "682c055ddf7d0afe32b7b2646e1635ab3c83f65884a37aecdc8549e7031a3417",
+              "status": 200
+            },
+            "/v1/models": {
+              "body_sha256": "5a897c59cfc7a0eb4e568778c36a946a0f31b4a4d3cae82459422271dc9f50c6",
+              "status": 401
+            }
+          },
+          "image_id": "sha256:1bf5c7202fc4d9da1f705b49e365d419302d7b27c9c95b755f03de73ca0ca43a",
+          "maintenance": [
+            {
+              "instance": "411de44a257f8df3151dda3ec9f40b50",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:06.532748531Z"
+            },
+            {
+              "instance": "411de44a257f8df3151dda3ec9f40b50",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:06.532748531Z"
+            },
+            {
+              "instance": "411de44a257f8df3151dda3ec9f40b50",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:06.532748531Z"
+            },
+            {
+              "instance": "411de44a257f8df3151dda3ec9f40b50",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:06.532748531Z"
+            }
+          ],
+          "stage": "candidate-first",
+          "startup_policy_delta_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        },
+        {
+          "actual_image_entrypoint": true,
+          "container_id": "712c1db162e8317f87995ddc100b3b653668730b484f628bc5fb7d2b4b8f4b71",
+          "effective_migration_mode": "validate",
+          "explicit_migration_mode": "validate",
+          "health": {
+            "/api/v1/settings/public": {
+              "body_sha256": "fac675c6d70f5200232b9a0b4574516e1b12016213ae5f377bcddfe318c5aa07",
+              "status": 200
+            },
+            "/health": {
+              "body_sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+              "status": 200
+            },
+            "/readyz": {
+              "body_sha256": "682c055ddf7d0afe32b7b2646e1635ab3c83f65884a37aecdc8549e7031a3417",
+              "status": 200
+            },
+            "/v1/models": {
+              "body_sha256": "5a897c59cfc7a0eb4e568778c36a946a0f31b4a4d3cae82459422271dc9f50c6",
+              "status": 401
+            }
+          },
+          "image_id": "sha256:4966bbe050ed334de366fd00110b91df291d7b6332edab49838a58995828f6f7",
+          "maintenance": [
+            {
+              "instance": "9aa304bba6e1e96abeb51c3b55b444fd",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:32.362178725Z"
+            },
+            {
+              "instance": "9aa304bba6e1e96abeb51c3b55b444fd",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:32.362178725Z"
+            },
+            {
+              "instance": "9aa304bba6e1e96abeb51c3b55b444fd",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:32.362178725Z"
+            },
+            {
+              "instance": "9aa304bba6e1e96abeb51c3b55b444fd",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:32.362178725Z"
+            }
+          ],
+          "stage": "rollback-rollback",
+          "startup_policy_delta_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        },
+        {
+          "actual_image_entrypoint": true,
+          "container_id": "76a10046b7b1809d5fe7076bfe5dbe86bf328df390779271c10046bf8ab936ed",
+          "effective_migration_mode": "validate",
+          "explicit_migration_mode": null,
+          "health": {
+            "/api/v1/settings/public": {
+              "body_sha256": "d6df8d26862b26c27501e75274bb401916188ba97985ea4fcb97367626f2464c",
+              "status": 200
+            },
+            "/health": {
+              "body_sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+              "status": 200
+            },
+            "/readyz": {
+              "body_sha256": "682c055ddf7d0afe32b7b2646e1635ab3c83f65884a37aecdc8549e7031a3417",
+              "status": 200
+            },
+            "/v1/models": {
+              "body_sha256": "5a897c59cfc7a0eb4e568778c36a946a0f31b4a4d3cae82459422271dc9f50c6",
+              "status": 401
+            }
+          },
+          "image_id": "sha256:1bf5c7202fc4d9da1f705b49e365d419302d7b27c9c95b755f03de73ca0ca43a",
+          "maintenance": [
+            {
+              "instance": "42a2b25854af05223201ff61155213c7",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:58.073586345Z"
+            },
+            {
+              "instance": "42a2b25854af05223201ff61155213c7",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:58.073586345Z"
+            },
+            {
+              "instance": "42a2b25854af05223201ff61155213c7",
+              "maintenance": "true",
+              "started": "2027-01-01T03:54:58.073586345Z"
+            },
+            {
+              "instance": "42a2b25854af05223201ff61155213c7",
+              "maintenance": "false",
+              "started": "2027-01-01T03:54:58.073586345Z"
+            }
+          ],
+          "stage": "candidate-second",
+          "startup_policy_delta_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "status": "demonstrated"
+    },
+    "migration_apply_check_reapply": {
+      "added": {
+        "471_profit_reconciliation_days.sql": "f3caeae911bbe68dd5ddc1b0d32e4a1ec087ff0caa3a6c4349c8333405b50e71",
+        "472_plugin_version_history.sql": "e30bca8b8398f8843b3404736edc3254589da243f97c9167f8b1a3581f493cfc",
+        "473_custom_api_task_holds.sql": "3da5638092f43c38db52f0671abd96b11914eee0c20d94212b687a352b78ccf1",
+        "474_balance_gifts.sql": "641682ad0927d882863079524324637ac6575f2535f1f3c89f459327ef50d614",
+        "475_weekly_priority.sql": "a5595e4b3a5b33fca8fdae71533e3e171e49af08ac57d598d2378ebb183fe09f",
+        "476_qq_bot_unmute.sql": "3beae88f38448fb826b77f260034788aac25865f5cafcac5e109c90115f4be84",
+        "477_qq_bot_reward_skipped_status.sql": "9094045f07f3b53e0a8bb118834706a86b092db6b6fcb331f1309cf00b134dbf"
+      },
+      "protected_policy_unchanged": true,
+      "sequence": [
+        {
+          "container_id": "ef8d4011281e502f6220a0adbf1b3d8ed7305dde1c03623b0b056e0f36c40bd0",
+          "exit_code": 0,
+          "flag": "-migrate-only"
+        },
+        {
+          "container_id": "b284bf4c876460d8ef64e2e30fa7975e7da039ecd79e4495b8486d1ad7ef0c0b",
+          "exit_code": 0,
+          "flag": "-check-migrations"
+        },
+        {
+          "container_id": "c576bce3aa25d33b902bfa866489cf2d17112bc24f8a899b123c77c35af45d29",
+          "exit_code": 0,
+          "flag": "-migrate-only"
+        },
+        {
+          "container_id": "553fc0e80bbb508a5ca3c4ffcf8a8ac3658ccd15730474e2ad2dffd16d13dc65",
+          "exit_code": 0,
+          "flag": "-check-migrations"
+        }
+      ],
+      "status": "demonstrated"
+    },
+    "oldwriter_during_ddl": {
+      "after": 5,
+      "before": 6,
+      "ddl_apps": [
+        "subms3-ms100-ar-final2-migrate-apply"
+      ],
+      "ddl_events": 50,
+      "during": 3,
+      "status": "demonstrated",
+      "valid_guc_events": 50,
+      "writer_apps": [
+        "subms3-ms100-ar-final2-ms94-before"
+      ]
+    },
+    "owned_apps_stopped": {
+      "containers_deleted": false,
+      "exact_ids": [
+        "2209d0c72e07b31ccc9e488d93e8bfb9cfc41bd20156dc926b5e54be2f9954ed",
+        "23a6443b57e4a5698d4fe0a0385135e1aad420777bac954f90e120c1c7d3dfe9",
+        "b473283f9c39de8c17ecc9e652062868fda7ea26dd4aa98b1b04569850647744",
+        "0018e914eea032719494ea865096c154289c5a3fd4747e046e65c34397405a4a",
+        "ef8d4011281e502f6220a0adbf1b3d8ed7305dde1c03623b0b056e0f36c40bd0",
+        "b284bf4c876460d8ef64e2e30fa7975e7da039ecd79e4495b8486d1ad7ef0c0b",
+        "c576bce3aa25d33b902bfa866489cf2d17112bc24f8a899b123c77c35af45d29",
+        "553fc0e80bbb508a5ca3c4ffcf8a8ac3658ccd15730474e2ad2dffd16d13dc65",
+        "31d60cdb63cfc86e45e2a7241ddb88cd45e8981b778b4b68e8fb63045b3a9029",
+        "712c1db162e8317f87995ddc100b3b653668730b484f628bc5fb7d2b4b8f4b71",
+        "76a10046b7b1809d5fe7076bfe5dbe86bf328df390779271c10046bf8ab936ed"
+      ],
+      "status": "demonstrated"
+    },
+    "protected_containers_unchanged": {
+      "inventory_sha256": "b5011fc8c9d687f5c45862a1bc582982511185ded3d0cb2845941e4cd1b16ff7",
+      "status": "demonstrated"
+    },
+    "restore_identity_and_isolation": {
+      "network_id": "fb1a40d69567f93f6f0a23818cb36bd35a66d25b6c97186a7e89b6f12ed11a8f",
+      "redis_db": 0,
+      "restore_sha256": "281b6ececa5541627294fccc1709e48761476e0530828c52105291c629df402f",
+      "status": "demonstrated"
+    },
+    "runtime_coexistence": {
+      "history_rows_preserved": true,
+      "peer_anchor": {
+        "cid": "0018e914eea032719494ea865096c154289c5a3fd4747e046e65c34397405a4a",
+        "pid": 1682094,
+        "restart_count": 0,
+        "started": "2027-01-01T03:53:50.337365261Z",
+        "worker": "63198b665317f80eeadf00a9c134d1aa",
+        "worker_pids": [
+          [
+            1682094,
+            1682070
+          ],
+          [
+            1682233,
+            1682094
+          ]
+        ]
+      },
+      "peer_restarted": false,
+      "status": "demonstrated"
+    },
+    "shared_redis_auth": {
+      "handoffs": 6,
+      "same_version_snapshot_preserved": true,
+      "status": "demonstrated",
+      "versions": [
+        41
+      ]
+    },
+    "source_image_binary_binding": {
+      "image_id": "sha256:1bf5c7202fc4d9da1f705b49e365d419302d7b27c9c95b755f03de73ca0ca43a",
+      "manifest_sha256": "b7ccf4afedc0ae87f9527e4d343903c02af67773315f76e985c9c16e61597797",
+      "revision": "39eeff5fadc0bee238e9a198c8feb5cb40622cde",
+      "status": "demonstrated"
+    },
+    "startup_policy_deltas_reviewed": {
+      "added_columns": {
+        "qq_bot_moderation_incidents": {
+          "actor_id": {
+            "default": null,
+            "nullable": "YES",
+            "value": null
+          }
+        }
+      },
+      "no_unreviewed_changes": true,
+      "status": "demonstrated"
+    },
+    "target_rollback_shared_data": {
+      "metadata_retained": true,
+      "peer_kept_running": true,
+      "sequence": [
+        "candidate",
+        "rollback-validate",
+        "candidate"
+      ],
+      "status": "demonstrated"
+    }
+  },
+  "frontend_runtime": [
+    {
+      "path": "/",
+      "status": 200,
+      "version": "candidate"
+    },
+    {
+      "path": "/chat/",
+      "status": 404,
+      "version": "candidate"
+    },
+    {
+      "path": "/",
+      "status": 200,
+      "version": "rollback"
+    },
+    {
+      "path": "/",
+      "status": 200,
+      "version": "candidate"
+    },
+    {
+      "path": "/chat/",
+      "status": 200,
+      "version": "candidate"
+    }
+  ],
+  "limitations": [
+    "No paid inference, customer replay, provider login or load test.",
+    "Only idle 9009 is replaced; active 9010 MS99 and routes stay unchanged.",
+    "Seven official migrations are shared. Live MS99 continues running; use the included MS99-schema100 image or this candidate for a strict restart. Preserve pending new task holds and timed gifts before rollback.",
+    "Historical schema/table-name and maintenance runtime compatibility is retained separately; no deferred destructive SQL or business-data reset."
+  ]
+}
