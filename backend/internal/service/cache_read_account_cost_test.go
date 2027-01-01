@@ -170,7 +170,7 @@ func TestCacheReadAccountCostQuotaAndLegacyFallback(t *testing.T) {
 	}
 }
 
-func recordCacheAccountCostFixture(t *testing.T, protocol, pricing, mode string, enabled, exempt, freeFast bool) (*UsageLog, *UsageBillingCommand) {
+func recordCacheAccountCostFixture(t *testing.T, protocol, pricing, mode string, enabled, exempt, freeFast bool, settlement ...BillingSettlementConfig) (*UsageLog, *UsageBillingCommand) {
 	t.Helper()
 	logs, bills := &openAIRecordUsageLogRepoStub{inserted: true}, &openAIRecordUsageBillingRepoStub{}
 	model := "gpt-6.1-sol"
@@ -181,6 +181,9 @@ func recordCacheAccountCostFixture(t *testing.T, protocol, pricing, mode string,
 		InputPricePerToken: 2e-6, OutputPricePerToken: 10e-6, CacheReadPricePerToken: .1e-6,
 		InputPricePerTokenPriority: 4e-6, OutputPricePerTokenPriority: 20e-6, CacheReadPricePerTokenPriority: .2e-6,
 	}})
+	if len(settlement) > 0 {
+		bs.SetBillingSettlementProvider(&billingSettlementTestProvider{settlement[0]})
+	}
 	groupID, accountRate := int64(10), .1
 	account := &Account{ID: 3, Platform: protocol, Type: AccountTypeAPIKey, RateMultiplier: &accountRate, Extra: map[string]any{
 		"quota_limit": 100.0, CacheReadPolicyEnabledKey: enabled, "cache_read_mode": mode,
