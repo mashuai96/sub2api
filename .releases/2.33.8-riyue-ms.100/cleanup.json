@@ -1,0 +1,108 @@
+{
+  "server": {
+    "completed": true,
+    "at": "2027-01-01T04:13:01Z",
+    "before": {
+      "free_bytes": 1136699621376,
+      "total_bytes": 1931910692864
+    },
+    "after": {
+      "free_bytes": 1145821057024,
+      "total_bytes": 1931910692864
+    },
+    "removed": [
+      {
+        "path": "/opt/sub-ms3-ms100-20270101/gocache",
+        "bytes": 8429738801
+      },
+      {
+        "path": "/opt/sub-ms3-ms100-20270101/fixture/restored-files-private",
+        "bytes": 2265064
+      }
+    ],
+    "stopped_owned_fixtures": [
+      "023c6eac34661f35ab470dd0b8ab25eb2fb33bd862d2bc4fc4f8e33afd69567f",
+      "9216a7bdadd05dc4e9317b794257031b602a59535410b9d60191b4aaa900d867"
+    ],
+    "containers_removed": 0,
+    "images_removed": 0,
+    "volumes_removed": 0,
+    "builder_prune": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nwyqeounpkjw8s6c5ecmpfuoca*              \ttrue \t\t8.192kB   \t28 minutes ago\n4w9eshkf1zr9gr9eapxo7x8es*              \ttrue \t8.192kB   \t39 hours ago\nx78sysvqs71mj160hzhedlljk*              \ttrue \t4.096kB   \t28 minutes ago\nlq6h1puuhm41cm2p83r58z9ke*              \ttrue \t295.7MB   \t28 minutes ago\njlxtordblrjb84mqwmteyw5ox*              \ttrue \t18.33MB   \t39 hours ago\nd1zslaj74keplxoiprh3awwc8*              \ttrue \t296.5MB   \t28 minutes ago\nu8eema8niv77srfwlhoftwwpi*              \ttrue \t8.192kB   \t28 minutes ago\n30sy5648y6x7gc1je78ci7dde*              \ttrue \t4.096kB   \t28 minutes ago\nd4nnrang6lfd3kdth1mx3g8wq*              \ttrue \t4.096kB   \t39 hours ago\nTotal:\t610.5MB\n",
+    "business_runtime_and_routes_unchanged": true,
+    "retained_artifacts_verified": true,
+    "kept_all_container_images": 51,
+    "net_free_bytes": 9121435648,
+    "verified_full_backup_sets_retained": 2,
+    "space_measurement_scope": "entire MS100 cleanup pass, measured before any reviewed deletion",
+    "first_pass_exact_space_delta_unavailable": false
+  },
+  "local": {
+    "net_available_bytes": 38555648,
+    "completed": true,
+    "preserved": "complete source, frontend output, current/rollback artifacts, test results and original failure evidence",
+    "source_preserved": "F:\\code\\AI\\sub9007\\.release-work\\subms3-ms100-20270101\\source",
+    "poll_receipts_removed": 159,
+    "links_unlinked": 3166,
+    "dependency_file_bytes": 545942750,
+    "after_available_bytes": 508297019392,
+    "before_available_bytes": 508258463744
+  },
+  "core_fixture_cleanup": {
+    "at": "2027-01-01T04:12:37.087533+00:00",
+    "removed": "/opt/sub-ms3-ms100-20270101/core-backup-verification",
+    "file_bytes_removed": 287024272,
+    "disk_free_before": 1136398143488,
+    "disk_free_after": 1136685555712,
+    "disk_free_delta": 287412224,
+    "container_count": 275,
+    "containers_unchanged": true,
+    "routes_unchanged": true,
+    "health": {
+      "9009": 200,
+      "9010": 200
+    },
+    "production_data_deleted": false,
+    "images_deleted": false,
+    "build_cache_created": false
+  },
+  "after_cleanup": {
+    "at": "2027-01-01T04:18:02.306884+00:00",
+    "passed": true,
+    "version": "2.33.8-riyue-ms.100",
+    "version_output": "2027-01-01T12:18:02.303+0800\tINFO\tstdlog\tSub2API 2.33.8-riyue-ms.100 (commit: 39eeff5fadc0bee238e9a198c8feb5cb40622cde, built: 2027-01-01T03:36:09Z)\t{\"service\": \"sub2api\", \"env\": \"bootstrap\", \"legacy_stdlog\": true}",
+    "source_revision": "39eeff5fadc0bee238e9a198c8feb5cb40622cde",
+    "target_port": 9009,
+    "target_id": "1ad5c2e32b335c396a9a2712a567734f22c961e7bdb3a345bf8c5cf1bc25a0f3",
+    "image_id": "sha256:1bf5c7202fc4d9da1f705b49e365d419302d7b27c9c95b755f03de73ca0ca43a",
+    "peer_port": 9010,
+    "peer_id": "dfadf30abe91c522de855c596944c0b70dac0d46e5dc075faf5aea36694c7f98",
+    "peer_unchanged": true,
+    "routes_unchanged": true,
+    "traffic_switched": false,
+    "journal_rows": 603,
+    "checked_frontend_assets": 400,
+    "embedded_frontend_assets": 5381,
+    "web_chat_enabled": false,
+    "rollback_image": "sha256:4966bbe050ed334de366fd00110b91df291d7b6332edab49838a58995828f6f7",
+    "production_inference_calls": 0,
+    "artifact": {
+      "path": "execution-7b9a08bc17824ec1a8f409d73eaf11ab/post-cleanup-verification.public.json",
+      "sha256": "63b6be0be445303a3ea783895eb059fd10b6e3d61949e57aa3869fabfd610a43"
+    }
+  },
+  "all_current_and_rollback_images_retained": true,
+  "production_data_not_deleted": true,
+  "core_backup": {
+    "version": "1.1.4",
+    "tables": 168,
+    "repository": "mashuai96/riyue-core-backup",
+    "commit": "415229bc088ae73583d6bc4ece5a96e405710d25",
+    "runtime_migration_check": 0,
+    "migrations": 603,
+    "verified_components": 65,
+    "manual_and_scheduled_restores_passed": true,
+    "initial_worker_check": "One generic failure during parallel acceptance; independent full restoration and two subsequent serial worker checks passed. Cause not established; original evidence retained.",
+    "recovery_boundary": "Snapshot balances, reviewed configuration and quota adjustments; no historical request replay or timed-gift expiry without omitted quote history."
+  },
+  "fixture_preparation_note": "First attempt stopped before app startup/migration because its fixture UPDATE used a read-only helper. Only owned identity setup was reverted and verified; corrected second attempt passed all13 gates. Original failure evidence retained."
+}
