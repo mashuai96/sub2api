@@ -1,0 +1,22 @@
+{
+  "files": {
+    "index.html": "4aaad0a8767e415aa9f19d2343cc79373f4959168d047ab8c4adde1427383f6b",
+    "latest.json": "0b55c4742c97b820807156f2f3a6e43d4feccb90a30026e57be124f8cf5541d1",
+    "riyue-sub-1.0.1.apk": "0e822028d2cf59c266d4541f518d676a93d9e5179075637f7f8bd6dd9dac7e44"
+  },
+  "config": "725973d6866997b5dbbfbee19a3a9c638a319576792591b7e65ae890a0adb052",
+  "certificate": "2089f87f1e37336ea7325776fae92786c2061c65d0d781eba4354d383e5fd8b6",
+  "client_assets": 72,
+  "release": {
+    "package": "cc.riyuexy.subadmin",
+    "versionCode": 10001,
+    "versionName": "1.0.1",
+    "minSdk": 28,
+    "bytes": 2042806,
+    "sha256": "0e822028d2cf59c266d4541f518d676a93d9e5179075637f7f8bd6dd9dac7e44",
+    "url": "https://riyuexy.cc/sub-app/riyue-sub-1.0.1.apk",
+    "notes": "日月 Sub 安卓管理端。支持七个常用页面、表格简视图、完整视图和签名更新。"
+  },
+  "fixture_absent": true,
+  "frontend_base": "e9e1e42268e553ed816b405debdefc3f362b2969"
+}

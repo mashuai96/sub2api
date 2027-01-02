@@ -1,0 +1,60 @@
+/* The compact surfaces are scoped independently of the original full Sub dialogs. */
+#device {position:relative}
+#device .app {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:'bar' 'content' 'bottom'}
+#device i:has(>svg.icon) {display:inline-flex;align-items:center;justify-content:center;font-style:normal}
+#device .shade {position:absolute;inset:0;z-index:48;background:#0f172a60}
+#device #sidebar {display:none;position:absolute;inset:0 auto 0 0;width:min(288px,88%);z-index:50;overflow:auto;overscroll-behavior:contain}
+#device #sidebar.expanded {display:flex}
+#device #bottom-nav {display:flex;grid-area:bottom;border-top:1px solid var(--line);background:var(--card);padding:4px 0}
+#device #bottom-nav button{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:50px;gap:3px;flex:1;color:var(--muted);font-size:12px}
+#device #bottom-nav [aria-current=page] {color:var(--brand);font-weight:650}
+#device .mobile-brand,#device .menu-trigger.header-icon {display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#device .breadcrumb,#device .profile span,#device .profile .icon {display:none}
+#device .page-actions {flex-shrink:0}
+#device .page-line h1 {font-size:20px;font-weight:700;white-space:nowrap}
+#device .page-actions .action-primary {font-size:13px;padding:0 11px}
+#device .legend-table {display:table;width:100%}
+#device .legend-table tr td button{min-width:0;max-width:100%}
+#device .stat-info strong{font-size:clamp(15px,4.6vw,22px);overflow:hidden;text-overflow:ellipsis}
+#device .stat-info small:empty{margin:0}
+#device .cost-line b {font-size:clamp(13px,3.8vw,18px);overflow-wrap:anywhere}
+#device .cost-line button {min-width:0}
+#device .summary-line {flex-wrap:wrap;gap:8px 14px}
+#device .table-scroll {scroll-padding-inline-start:42vw}
+#device .web-full {display:flex;align-items:center;gap:4px;margin:16px auto 0;min-height:40px;font-size:14px;color:var(--brand)}
+#device .web-full .icon{width:15px}
+#device .web-table .switch {display:inline-flex;position:relative}
+#device .web-table .switch span {display:block}
+#device .table-timeline .quiet {background:var(--line)}
+#device .concurrency-inline {display:inline-flex;align-items:baseline}
+#device #sheet-layer{z-index:70}
+#device .sheet {overflow-y:auto}
+#device .art-image {width:100%;max-height:55dvh;background:white;object-fit:contain;border-radius:8px;margin-top:12px}
+#device .source-text {font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto}
+#device .update-card img{margin:0 auto 12px}
+#device .loading-panel{padding:20px;color:var(--muted);text-align:center}
+#device .original-view .table-wrapper{overflow:auto;max-height:68dvh;display:block;min-width:0}
+#device .original-view .table-wrapper table {border-collapse:separate;border-spacing:0;min-width:max-content}
+#device .original-view .sticky-col-right{position:static!important;box-shadow:none!important}
+#device .original-view .sticky-col-left,#device .original-view .sticky-col-left-second {max-width:42vw;overflow-wrap:anywhere;white-space:normal}
+#device .original-view .card{padding:0}
+#device .original-view .card.p-4 {padding:1rem}
+#device .original-view .app-content, #device .original-view .table-page-layout{max-width:100%;min-width:0}
+#device .original-view .plan-row {overflow-wrap:anywhere}
+#device .original-view .ops-columns {grid-template-columns:minmax(0,1fr)}
+#device .original-view .plans-card {order:-1}
+#device .original-view [data-testid=manage-upstream-channels] {display:none}
+#device .tools-pane {max-width:820px;margin:auto}
+#device .tools-pane .menu-section-title {margin-bottom:8px}
+#device .account-cost {color:var(--warn)}
+@media(max-width:375px){#device .head-left,#device .header-actions{gap:2px}#device .header-actions .profile {margin-left:1px}#device .action-primary {font-size:12px;padding-inline:10px}#device .page-actions {gap:5px}}
+@media(max-height:490px){#device #bottom-nav button{min-height:34px;flex-direction:row;gap:8px}}
+
+body:has(#app > .min-h-screen),body:not(:has(#device)) {overflow:auto}
+#device .web-menu button i:last-child {margin-left:auto}
+#device .web-menu button i:first-child .icon {color:var(--brand)}
+#device .web-menu button i:last-child .icon {color:var(--quiet);width:15px}
+#device .switch span{pointer-events:none}
+#device .web-table .table-number {letter-spacing:-.22px}
+#device .donut img {max-width:100%}
+#device .sheet-body .detail-row b {word-break:break-word}
