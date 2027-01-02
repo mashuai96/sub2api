@@ -37,8 +37,16 @@
 #device .original-view .table-wrapper table {border-collapse:separate;border-spacing:0;min-width:max-content}
 #device .original-view .sticky-col-right{position:static!important;box-shadow:none!important}
 #device .original-view .sticky-col-left,#device .original-view .sticky-col-left-second {max-width:42vw;overflow-wrap:anywhere;white-space:normal}
-#device .original-view .card{padding:0}
-#device .original-view .card.p-4 {padding:1rem}
+#device .original-view .card {min-width:0}
+#device .original-view .table-page-layout {height:auto}
+#device .original-view .layout-section-scrollable {min-width:0}
+#device #app-content.original-view {padding-inline:clamp(10px,3.5vw,22px)}
+#device [data-page=overview] .original-view .grid-cols-2 > .card > .flex:first-child {gap:8px}
+#device [data-page=overview] .original-view .grid-cols-2 > .card > .flex:first-child > div:last-child {min-width:0;overflow-wrap:anywhere}
+@media (max-width:520px){
+  #device [data-page=overview] .original-view .grid-cols-2 {gap:10px}
+  #device [data-page=overview] .original-view .grid-cols-2 > .card {padding:12px}
+}
 #device .original-view .app-content, #device .original-view .table-page-layout{max-width:100%;min-width:0}
 #device .original-view .plan-row {overflow-wrap:anywhere}
 #device .original-view .ops-columns {grid-template-columns:minmax(0,1fr)}
@@ -58,3 +66,20 @@ body:has(#app > .min-h-screen),body:not(:has(#device)) {overflow:auto}
 #device .web-table .table-number {letter-spacing:-.22px}
 #device .donut img {max-width:100%}
 #device .sheet-body .detail-row b {word-break:break-word}
+
+/* Keep the original fields, tabs and tables usable at phone widths. */
+@media(max-width:639px){
+  #device .original-view .mobile-usage-filters {display:grid;flex:1 0 100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  #device .original-view .mobile-usage-filters > div {min-width:0}
+  #device .original-view .usage-filter-dropdown > div {overflow-wrap:anywhere}
+  #device .original-view .mobile-usage-filters .input {padding-inline:9px}
+  #device .original-view .mobile-usage-filters input {padding-right:26px}
+  #device [data-page=orders] .original-view .card:first-child > .flex > .flex-1:first-child {flex:1 0 100%}
+  #device [data-page=orders] .original-view .card:first-child > .flex > :is(.w-36,.w-40) {width:calc(50% - 6px)}
+  #device [data-page=users] .original-view :is(th,td) {padding-inline:10px}
+}
+
+@media(max-width:1023px){
+  #device [data-page=overview] .original-view .grid-cols-2 > .col-span-2 + .card,
+  #device [data-page=usage] .original-view > .space-y-6 > .grid.grid-cols-2 > .card:last-child:nth-child(odd) {grid-column:1/-1}
+}

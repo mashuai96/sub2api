@@ -57,6 +57,10 @@ export function connectAndroid(): Promise<void> {
       port=event.ports[0]
       port.onmessage=(reply:MessageEvent)=>{
         const msg=JSON.parse(reply.data)
+        if(msg.type==='workbook'){
+          if(pendingSave && pendingSave.id===msg.id)pendingSave.done(msg.status)
+          return
+        }
         if(msg.type!=='bootstrap'||version.value)return
         version.value=String(msg.version)
         for(const k of persistent)if(typeof msg.session?.[k]==='string')values.set(k,msg.session[k])
@@ -67,4 +71,43 @@ export function connectAndroid(): Promise<void> {
     }
     window.addEventListener('message',onPort)
   })
+}
+
+// WebView cannot hand a synthetic blob: URL to the system download manager.
+// Wait for a document destination and one acknowledgement per 48 KiB block.
+let exportingWorkbook=false
+let pendingSave: {id:number;done:(status:string)=>void} | undefined
+export async function saveUsageWorkbook(blob:Blob, name:string, signal:AbortSignal): Promise<boolean> {
+  if(!port || exportingWorkbook)throw Error('导出服务正忙')
+  if(!blob.size || blob.size>32*1024*1024)throw Error('导出文件过大，请缩小日期范围')
+  exportingWorkbook=true
+  const id=Date.now()
+  const send=(data:Record<string,unknown>)=>new Promise<string>((resolve,reject)=>{
+    if(signal.aborted){resolve('cancelled');return}
+    const cancel=()=>done('cancelled')
+    const timeout=setTimeout(()=>done('error'), data.action==='chooseWorkbook'?300000:60000)
+    function done(result:string){
+      clearTimeout(timeout);signal.removeEventListener('abort',cancel);pendingSave=undefined
+      if(result==='error')reject(Error('无法写入文件'))
+      else resolve(result)
+    }
+    pendingSave={id,done}
+    signal.addEventListener('abort',cancel,{once:true})
+    try { port!.postMessage(JSON.stringify({...data,id})) } catch { done('error') }
+  })
+  try {
+    let status=await send({action:'chooseWorkbook',name,size:blob.size})
+    for(let offset=0;offset<blob.size&&status==='ready';offset+=49152){
+      const bytes=new Uint8Array(await blob.slice(offset,offset+49152).arrayBuffer())
+      let binary=''
+      for(let n=0;n<bytes.length;n+=4096)binary+=String.fromCharCode(...bytes.subarray(n,n+4096))
+      status=await send({action:'writeWorkbook',offset,chunk:btoa(binary)})
+    }
+    if(status==='cancelled')return false
+    if(status!=='saved')throw Error('未完成导出')
+    return true
+  } finally {
+    exportingWorkbook=false
+    port?.postMessage(JSON.stringify({action:'closeWorkbook',id}))
+  }
 }

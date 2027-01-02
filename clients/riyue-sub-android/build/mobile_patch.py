@@ -2,8 +2,7 @@
 from pathlib import Path
 import re, shutil
 
-ROUTES = """const mobilePage=()=>import('@/mobile/Page.vue')
-const mobileTools=()=>import('@/mobile/Tools.vue')
+ROUTES = """const mobileTools=()=>import('@/mobile/Tools.vue')
 const admin={requiresAuth:true,requiresAdmin:true}
 const routes: RouteRecordRaw[] = [
   {path:'/',redirect:'/admin/dashboard'},
@@ -12,14 +11,14 @@ const routes: RouteRecordRaw[] = [
   {path:'/reset-password',name:'ResetPassword',component:()=>import('@/views/auth/ResetPasswordView.vue'),meta:{requiresAuth:false}},
   {path:'/legal/:documentId',name:'LegalDocument',component:()=>import('@/views/public/LegalDocumentView.vue'),meta:{requiresAuth:false}},
   {path:'/dashboard',redirect:'/admin/dashboard'},
-  {path:'/admin/dashboard',name:'AdminDashboard',component:()=>import('@/mobile/Dashboard.vue'),meta:{...admin,title:'仪表盘'}},
-  {path:'/admin/users',name:'AdminUsers',component:mobilePage,meta:{...admin,title:'用户管理'}},
-  {path:'/admin/accounts',name:'AdminAccounts',component:mobilePage,meta:{...admin,title:'账号管理'}},
-  {path:'/admin/orders',name:'AdminOrders',component:mobilePage,meta:{...admin,requiresPayment:true,title:'订单管理'}},
-  {path:'/admin/usage',name:'AdminUsage',component:mobilePage,meta:{...admin,title:'使用记录'}},
-  {path:'/monitor',name:'ChannelStatus',component:mobilePage,meta:{...admin,title:'渠道状态'}},
+  {path:'/admin/dashboard',name:'AdminDashboard',component:()=>import('@/views/admin/DashboardView.vue'),meta:{...admin,title:'仪表盘'}},
+  {path:'/admin/users',name:'AdminUsers',component:()=>import('@/views/admin/UsersView.vue'),meta:{...admin,title:'用户管理'}},
+  {path:'/admin/accounts',name:'AdminAccounts',component:()=>import('@/mobile/Page.vue'),meta:{...admin,title:'账号管理'}},
+  {path:'/admin/orders',name:'AdminOrders',component:()=>import('@/views/admin/orders/AdminOrdersView.vue'),meta:{...admin,requiresPayment:true,title:'订单管理'}},
+  {path:'/admin/usage',name:'AdminUsage',component:()=>import('@/views/admin/UsageView.vue'),meta:{...admin,title:'使用记录'}},
+  {path:'/monitor',name:'ChannelStatus',component:()=>import('@/views/user/ChannelStatusView.vue'),meta:{...admin,title:'渠道状态'}},
   {path:'/admin/channels/monitor',redirect:'/monitor'},
-  {path:'/admin/pelican-tests',name:'AdminPelicanTests',component:mobilePage,meta:{...admin,title:'鹈鹕测智'}},
+  {path:'/admin/pelican-tests',name:'AdminPelicanTests',component:()=>import('@/views/admin/PelicanTestsView.vue'),meta:{...admin,title:'鹈鹕测智'}},
   {path:'/mobile/access',component:mobileTools,meta:{requiresAuth:true,title:'账号权限'}},
   ...['more','updates','settings','site'].map(item=>({path:'/mobile/'+item,component:mobileTools,meta:admin})),
   {path:'/:pathMatch(.*)*',redirect:'/admin/dashboard'}
@@ -66,7 +65,24 @@ def apply(base: Path,stage: Path,root: Path):
   // Old IP tabs""")
     write('src/router/index.ts',router.replace('isLegacyRedeemNavigation, redirectLegacyRedeem','isLegacyRedeemNavigation'))
     usage='src/views/admin/UsageView.vue'
-    write(usage,patch(original(usage),'    user_id: queryUserId,', '''    user_id: queryUserId,
+    filter_view='src/components/admin/usage/UsageFilters.vue'
+    filter_src=original(filter_view)
+    for key,field,caption in [('searchAccountPlaceholder','account_id','账号'), ('searchApiKeyPlaceholder','api_key_id','Key')]:
+        default=f"t('admin.usage.{key}')"
+        filter_src=patch(filter_src,default,f"filters.{field} ? '{caption} #' + filters.{field} : {default}")
+    write(filter_view,patch(filter_src,'<div class="flex flex-1 flex-wrap items-end gap-4">',
+        '<div class="mobile-usage-filters flex flex-1 flex-wrap items-end gap-4">'))
+    usage_src=patch(original(usage),"import { saveAs } from 'file-saver'", "import { saveUsageWorkbook } from '@/mobile/bridge'")
+    usage_src=patch(usage_src,'      saveAs(', '      const saved = await saveUsageWorkbook(')
+    usage_src=patch(usage_src,'.xlsx`\n      )', '.xlsx`, c.signal\n      )\n      if (!saved) return')
+    usage_src=patch(usage_src,"appStore.showError('Export Failed')", "appStore.showError(error instanceof Error && error.message.startsWith('导出文件过大') ? error.message : '导出失败，请检查保存位置后重试')")
+    usage_src=patch(usage_src,'    <div class="space-y-6">','''    <div class="space-y-6">
+      <div v-if="filters.account_id" class="flex items-center gap-2 text-sm">
+        <span class="text-gray-500">当前筛选</span>
+        <button type="button" class="btn btn-secondary" @click="filters.account_id = undefined; applyFilters()"
+          :aria-label="'清除账号 #' + filters.account_id + ' 筛选'">账号 #{{ filters.account_id }}　×</button>
+      </div>''')
+    write(usage,patch(usage_src,'    user_id: queryUserId,', '''    user_id: queryUserId,
     api_key_id: getNumericQueryValue(route.query.api_key_id),
     account_id: getNumericQueryValue(route.query.account_id),
     model: getSingleQueryValue(route.query.model),
@@ -110,29 +126,30 @@ const publicSettingsLoaded''')
       if(!accountViewDisposed){edAcc.value=item;showEdit.value=true}
     } catch { appStore.showError('无法载入账号，请刷新后重试') }
   }""")
-    view('UsersView','  loadSavedColumns()\n  void loadUsers()',"""
-  const mobileQuery=new URLSearchParams(location.search)
-  const mobileAction=mobileQuery.get('mobileAction')
-  const selected=Number(mobileQuery.get('selected'))
-  if(mobileAction==='create')showCreateModal.value=true
-  if(selected>0&&mobileAction&&['edit','deposit','withdraw'].includes(mobileAction)){
-    void adminAPI.users.getById(selected).then(user=>{
-      if(!usersViewActive)return
-      if(mobileAction==='edit')handleEdit(user)
-      if(mobileAction==='deposit')handleDeposit(user)
-      if(mobileAction==='withdraw')handleWithdraw(user)
-    }).catch(()=>appStore.showError('无法载入用户，请刷新后重试'))
-  }""")
-    view('PelicanTestsView','    plansLoaded.value = true\n    settings.value = showcase',"""
-    const query=new URLSearchParams(location.search)
-    if(!openedFromMobile&&query.get('mobileAction')){
-      openedFromMobile=true
-      if(query.get('mobileAction')==='create')openEditor()
-      const found=planList.find(p=>p.id===Number(query.get('selected')))
-      if(query.get('mobileAction')==='edit' && found)openEditor(found)
-    }""")
+    # Always replace the old staged UsersView when upgrading the scratch tree.
+    users='src/views/admin/UsersView.vue'
+    write(users,original(users))
+    # Keep the upstream dashboard, with shortcuts limited to pages available in this app.
+    dashboard='src/views/admin/DashboardView.vue'
+    home=original(dashboard)
+    for item in ["import { useBatchImageAccess } from '@/composables/useBatchImageAccess'",
+                 'const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()',
+                 '  void refreshBatchImageAccess()', '              v-if="canUseBatchImage"']:
+        home=patch(home,item+'\n','')
+    for old,new in [('/batch-image','/admin/usage'),('/admin/groups','/monitor'),
+                    ('name="sparkles"','name="chart"'),('name="grid"','name="server"'),
+                    ("{{ t('admin.dashboard.batchImage') }}",'使用记录'),
+                    ("{{ t('admin.dashboard.batchImageDesc') }}",'查看用量、费用和错误请求'),
+                    ("{{ t('admin.dashboard.groupPricing') }}",'渠道状态'),
+                    ("{{ t('admin.dashboard.groupPricingDesc') }}",'查看可用性和响应时间')]:
+        home=patch(home,old,new)
+    write(dashboard,home)
     pel='src/views/admin/PelicanTestsView.vue'
-    s=(stage/pel).read_text(encoding='utf-8').replace('async function load() {', 'let openedFromMobile=false\nasync function load() {')
+    s=original(pel)
+    # No link to a route outside the seven-screen management client.
+    start=s.index('          <RouterLink to="/pelican-showcase"')
+    end=s.index('</RouterLink>',start)+len('</RouterLink>')
+    s=patch(s[:start]+s[end:],"import { RouterLink } from 'vue-router'",'')
     s=patch(s,'@click="runNow(plan)"','@click="confirmRun(plan)"')
     s=patch(s,'async function runNow(','''function confirmRun(plan: PelicanGroupTestPlan){
       if(window.confirm('使用 '+plan.group_name+' / '+plan.model_id+' 测试，可能产生上游费用。确认运行？'))void runNow(plan)
@@ -140,13 +157,12 @@ const publicSettingsLoaded''')
     async function runNow(''')
     write(pel,s)
     order='src/views/admin/orders/AdminOrdersView.vue'
-    write(order,patch(original(order),"const orderSearch = ref('')","const orderSearch = ref(new URLSearchParams(location.search).get('orderNo')||'')"))
     vite=original('vite.config.ts')
     vite=patch(vite,"outDir: '../backend/internal/web/dist'", "outDir: '../dist'")
     vite=patch(vite,"      checker({\n        vueTsc: true\n      }),",'')
     vite=vite.replace("import checker from 'vite-plugin-checker'",'')
     write('vite.config.ts',vite)
-    orderText=(stage/order).read_text(encoding='utf-8')
+    orderText=original(order)
     orderText=patch(orderText,'async function handleCancelOrder(order: PaymentOrder) {', '''async function handleCancelOrder(order: PaymentOrder) {
   if(!window.confirm('确认取消待支付订单 '+order.out_trade_no+'？'))return''')
     write(order,orderText)

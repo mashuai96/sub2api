@@ -20,6 +20,7 @@ public final class MainActivity extends Activity {
     private WebView page;
     private SessionVault vault;
     private UpdateManager updates;
+    private WorkbookSave workbook;
     private WebMessagePort port;
     private ValueCallback<Uri[]> upload;
     private final ExecutorService storage = Executors.newSingleThreadExecutor();
@@ -38,6 +39,10 @@ public final class MainActivity extends Activity {
         super.onCreate(bundle);
         vault=new SessionVault(this);
         updates=new UpdateManager(this);
+        workbook=new WorkbookSave(this,storage,(id,status)->{
+            try {reply(new JSONObject().put("type","workbook").put("id",id).put("status",status));}
+            catch(JSONException ignored) { workbook.clear(); }
+        });
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         container=new FrameLayout(this);
         container.setBackgroundColor(Color.WHITE);
@@ -169,6 +174,7 @@ public final class MainActivity extends Activity {
     }
     private void disconnect(){
         generation++;initialized=false;ready=false;
+        if(workbook!=null)workbook.clear();
         if(port!=null){port.close();port=null;}
         if(upload!=null){upload.onReceiveValue(null);upload=null;}
     }
@@ -208,6 +214,11 @@ public final class MainActivity extends Activity {
                     if(controller!=null)controller.setSystemBarsAppearance(dark?0:mask,mask);
                 }else getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
                 break;
+            case "chooseWorkbook":
+                if(ready && "/admin/usage".equals(SitePolicy.parse(page.getUrl()).getPath()))workbook.choose(json);
+                break;
+            case "writeWorkbook": if(ready)workbook.write(json);break;
+            case "closeWorkbook": workbook.cancel(json.optLong("id"));break;
             case "update": if(ready)updates.open();break;
             case "close": if(ready)moveTaskToBack(true);break;
         }
@@ -231,6 +242,10 @@ public final class MainActivity extends Activity {
     }
     @Override public void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==WorkbookSave.PICK){
+            if(!trusted())workbook.clear();
+            workbook.picked(result,data);return;
+        }
         if(code==FILE_REQUEST&&upload!=null){
             ValueCallback<Uri[]> cb=upload;upload=null;
             if(!trusted()||result!=RESULT_OK||data==null){cb.onReceiveValue(null);return;}

@@ -19,7 +19,7 @@ def package():
     tools=P(os.environ['RIYUE_BUILD_TOOLS']);jdk=P(os.environ['RIYUE_JDK'])/'bin';jar=P(os.environ['RIYUE_ANDROID_JAR'])
     aapt=tools/'aapt2.exe';java=jdk/'java.exe';signer=tools/'lib/apksigner.jar'
     manifest=(ROOT/'android/AndroidManifest.xml').read_text(encoding='utf-8')
-    if args.previous:manifest=manifest.replace('10001','10000').replace('1.0.1','1.0.0')
+    if args.previous:manifest=manifest.replace('10002','10001').replace('1.0.2','1.0.1')
     if args.qa or args.diagnostic:manifest=manifest.replace('cc.riyuexy.subadmin','cc.riyuexy.subadmin.qa').replace('android:allowBackup','android:debuggable="true" android:allowBackup')
     (staging/'AndroidManifest.xml').write_text(manifest,encoding='utf-8')
     attr=ET.fromstring(manifest).attrib
@@ -74,5 +74,5 @@ def package():
     run(tools/'zipalign.exe','-c','4',target)
     print('Verified',target,target.stat().st_size,hashlib.sha256(target.read_bytes()).hexdigest())
     if mode=='release':
-        print(json.dumps(signed_release(target,code,version,'日月 Sub 安卓管理端。支持七个常用页面、表格简视图、完整视图和签名更新。'),ensure_ascii=False))
+        print(json.dumps(signed_release(target,code,version,'首页、用户、订单、使用记录、渠道状态和鹈鹕测智直接打开 Sub 原版。账号保留简表、调度和完整编辑。'),ensure_ascii=False))
 if __name__=='__main__':package()

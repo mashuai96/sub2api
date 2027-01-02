@@ -48,9 +48,9 @@ const title=computed(()=>pages.find(p=>p.path===page.value)?.title)
 const {isDark,toggle}=useSiteColorMode()
 const options=computed(()=>[
   {name:'深色外观',note:'切换浅色和深色界面',on:isDark.value,flip:toggle},
-  {name:'大字号',note:'放大简表正文',on:large.value,flip:()=>{large.value=!large.value}},
-  {name:'紧凑行高',note:'同屏显示更多记录',on:dense.value,flip:()=>{dense.value=!dense.value}},
-  {name:'前台刷新',note:'仅刷新正在查看的概览、账号和监控数据',on:refresh.value,flip:()=>{refresh.value=!refresh.value}}
+  {name:'大字号',note:'放大账号简表正文',on:large.value,flip:()=>{large.value=!large.value}},
+  {name:'紧凑行高',note:'在账号简表中显示更多行',on:dense.value,flip:()=>{dense.value=!dense.value}},
+  {name:'前台刷新',note:'查看账号简表时自动刷新数据',on:refresh.value,flip:()=>{refresh.value=!refresh.value}}
 ])
 async function probe(){testing.value=true;try{const settings=await app.fetchPublicSettings(true);status.value=settings?'连接正常':'站点暂时不可用'}catch{status.value='检查失败'}finally{testing.value=false}}
 async function signOut(){

@@ -21,8 +21,8 @@
           <button class="profile" aria-label="应用设置" @click="go('/mobile/settings')"><b>{{initial}}</b><span>管理员</span><i v-html="icon('down')"/></button>
         </div>
       </header>
-      <main id="app-content" :class="{'original-view':full}" ref="content">
-        <div v-if="full" class="page-line"><h1>{{current.title}}</h1><button class="action-primary" @click="backToList">返回简表</button></div>
+      <main id="app-content" :class="{'original-view':original}" ref="content">
+        <div v-if="showHeading" class="page-line"><h1>{{current.title}}</h1><button v-if="route.path==='/admin/usage'" class="btn btn-secondary text-sm" @click="showUsageDetails">查看明细 ↓</button><button v-if="full" class="action-primary" @click="backToList">返回简表</button></div>
         <slot/>
       </main>
       <nav id="bottom-nav" aria-label="主导航"><button v-for="p in bottom" :key="p.path" :aria-current="active===p.path?'page':undefined" @click="go(p.path)"><i v-html="icon(p.path==='/admin/dashboard'?'home':p.icon)"/><span>{{p.short}}</span></button></nav>
@@ -47,8 +47,13 @@ const initial=computed(()=>Array.from(auth.user?.username||auth.user?.email||'�
 const open=ref(false),content=ref<HTMLElement>()
 const current=computed(()=>pages.find(p=>p.path===route.path)||mainMenu[0])
 const active=computed(()=>route.path==='/admin/pelican-tests'?'/monitor':bottom.find(p=>p.path===route.path)?.path||'/mobile/more')
-const full=computed(()=>route.query.full==='1')
+const full=computed(()=>route.path==='/admin/accounts' && route.query.full==='1')
+const original=computed(()=>mainMenu.some(p=>p.path===route.path) && (route.path!=='/admin/accounts'||full.value))
+const showHeading=computed(()=>original.value && !['/monitor','/admin/pelican-tests'].includes(route.path))
 function go(path:string){open.value=false;void router.push(path)}
+function showUsageDetails(){
+  content.value?.querySelector('[data-testid="usage-detail-tab"]')?.parentElement?.scrollIntoView({block:'start'})
+}
 function backToList(){void router.replace({path:route.path,query:{...route.query,full:undefined,mobileAction:undefined,selected:undefined}})}
 function back(){if(open.value){open.value=false;return true}if(full.value){backToList();return true}return false}
 watch(isDark,v=>nativeAction('theme',v),{immediate:true})
